@@ -35,7 +35,15 @@ The game's real story opening is the in-engine cutscene system (`CttScene*`): `S
 ## Formats decoded so far
 - TPL: only formats 5 (RGB5A3), 6 (RGBA8), 14 (CMPR) occur. `tools/tpl.py`.
 - ZMB: fully walked per `CzanModel::Bind` 0x801c4b7c, drawn as GX_TRIANGLESTRIP (GXBegin 0x80236efc with 0x98). `tools/zmb.py` documents the layout.
-- Still to do: ZAB (skeletal animation), TSB (scene script, `CttScene*`), Character/chr.bin, BRSAR streams (BGM).
+- ZAB: per loader `FUN_801c6828`; pose eval `FUN_801cb3a8`/`FUN_801cbaa0` (local = PSMTXQuat(rot) * scale, translation column = sampled T or bind T); samplers `FUN_801d3078` (T), `FUN_801d3218` (R, C_QUATSlerp `0x802157a4`, eps 0.99999), `FUN_801d33cc` (S); loop wraps last->first over (length - t_last). `tools/zab.py`.
+- Skinning: CPU, `FUN_801c7c38`; skin matrix = world * inverse(bind world) (captured with PSMTXInverse `0x80214394` in `FUN_801ccc88`). Node translation lives at +0x60. Verified by posing chr_01 (lying / standing). `tools/zmb.py convert_skinned`.
+- Player model = `Character/chr.bin` entry 0 (`chr_01`, 47 nodes, 1921 verts / 2170 tris); entries 3/6/9 = chr_02..04, 12 = monkey (`Saru01`), 15 = dog.
+- TSB (scene script), parser `CttScene` vtable 0x802f4058, init `FUN_8010708c`:
+  header +4 f32 version; sub-header at +0x10: +0 cut-table offset, +4 model-list offset, +8 u16 cut count, +0xa u16 model count (bound to `AAssModel.bin` via `FUN_8010a074`), +0xc u16 sound-bank count, +0xe u8 scene-sound flag (binds `AAssSnd.bin`), +0x10 colour block, +0x14 ...
+  cut table: `{u32 offset, u8 track count}`; each cut (`FUN_8010b5b4`) = track entries `{u32 offset, u8, u8, u8 type, u8}`.
+  track types: 0 `CttSceneRoot` (vt 0x802f4220), 1 `CttSceneMdl` (0x802f4140), 2 `CttSceneEff` (0x802f40c0), 3 `CttSceneMsg` (0x802f41c0), 4 `CttSceneCam` (0x802f4078), 5 `CttSceneFade` (0x802f4100), 6 `CttSceneSnd` (0x802f4260), 7 `CttSceneLight` (0x802f7370). Each object's vtable pointer is at +0xf8; slot +0xc = init(obj, scene, tsb, entry).
+  The opening `0000.TSB` has 21 cuts; cut 0 = Root, Cam, Mdl x3, Msg, Fade.
+- Still to do: each track class's key format and calc (Root, Mdl, Cam, Fade, Snd, Msg needed for the opening), BRSAR streams (BGM).
 - SDA bases: r2 = 0x80397d60, r13 = 0x803962e0 (set at 0x8000630c).
 
 ## Characters
