@@ -101,8 +101,17 @@ def main():
     nv, nb, tex = zmb.convert(a[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "stage", "area00.cmsh"))
     nt = tpl_to_t3x(a, e[1][1], os.path.join(OUT, "stage", "area00"))
     print("area00: %d tris, %d batches, %d textures" % (nv // 3, nb, nt))
-    cv, _, _ = zmb.convert(a[e[2][1]:e[2][1] + e[2][2]], os.path.join(OUT, "stage", "area00_col.cmsh"))
-    print("area00 collision: %d tris" % (cv // 3))
+    # entry 2 = stage layout (stage init FUN_80036014 -> FUN_80066b94): COL_base ground + CHR_/OBJSET_/LIGS markers
+    layout = a[e[2][1]:e[2][1] + e[2][2]]
+    cv, _, _ = zmb.convert(layout, os.path.join(OUT, "stage", "area00_col.cmsh"), only_node="COL_base01")
+    lz = zmb.Zmb(layout)
+    world = lz.world_matrices()
+    chr0 = world[lz.node_index["CHR_00"]]
+    # 'CSPN': f32 x, y, z, yaw. Yaw of the marker's +Z axis (column 2 of its rotation).
+    import math
+    with open(os.path.join(OUT, "stage", "area00_spawn.bin"), "wb") as f:
+        f.write(b"CSPN" + struct.pack("<4f", chr0[0][3], chr0[1][3], chr0[2][3], math.atan2(chr0[0][2], chr0[2][2])))
+    print("area00 collision: %d tris; CHR_00 spawn %s" % (cv // 3, [round(chr0[r][3], 1) for r in range(3)]))
     w, h, _, px = next(tpl.images(read("Game2D/area00.tpl")))
     w, h, px = tpl.resize(w, h, px, 240, 240)  # bottom screen is 240 tall
     tpl.write_png(os.path.join(TMP, "minimap.png"), w, h, px)

@@ -3,6 +3,8 @@
 #include "common.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 /* CmaChara movement, FUN_8004d3dc / ctor FUN_8004bf40 (60 Hz video mode => 30 fps logic step) */
 #define PC_STEP          2.5f        /* r2-0x7ac4: units per logic frame */
@@ -50,10 +52,16 @@ static void draw_image(C2D_SpriteSheet s, int i, float x, float y)
 
 static void game_start(void)
 {
-	/* shortcut: spawn at the island origin until the opening scene (TSB Mdl track) supplies the real start */
-	pc.x = 0.0f; pc.z = 0.0f; pc.y = 0.0f;
-	ground_height(pc.x, pc.z, 10000.0f, &pc.y);
-	pc.yaw = cam_yaw + TWO_PI / 2; /* face away from the camera */
+	/* Start at the stage layout's CHR_00 marker (Stage/Area00.bin entry 2, read by FUN_80066b94).
+	 * shortcut: CHR_00 = player is inferred from index/placement; the opening scene will set the exact start. */
+	struct { char magic[4]; float x, y, z, yaw; } sp = {{0}};
+	size_t n;
+	void *d = read_file("romfs:/stage/area00_spawn.bin", &n);
+	if (d && n == sizeof(sp)) memcpy(&sp, d, sizeof(sp));
+	free(d);
+	pc.x = sp.x; pc.y = sp.y; pc.z = sp.z; pc.yaw = sp.yaw;
+	ground_height(pc.x, pc.z, pc.y + 50.0f, &pc.y);
+	cam_yaw = pc.yaw + TWO_PI / 2; /* camera behind the player */
 	pc.anim_t = 0.0f;
 }
 

@@ -117,13 +117,16 @@ class Zmb:
             out.append((self.node_index[name], struct.unpack_from(">f", z, eb + 0x3c)[0]))
         return out
 
-def convert(zbytes, out_path):
+def convert(zbytes, out_path, only_node=None):
     """Static model (stage): world-space triangles batched per material.
+    only_node: keep just that node's geometry (the stage layout file mixes COL_base with marker nodes).
     Layout (LE): 'CMSH', u32 ver, ntex, nbatch; tex names[32]; batches {tex, first, count, dif[4], amb[4]}; VERT[]."""
     zm = Zmb(zbytes)
     world = zm.world_matrices()
     by_mat = {}
     for ni, mat, tri in zm.corners():
+        if only_node is not None and zm.node_name(zm.nodes[ni]) != only_node:
+            continue
         m = world[ni]
         by_mat.setdefault(mat, []).extend((xform(m, v[2]), v[3], rotate(m, v[4]), v[5]) for v in tri)
     verts, batches = bytearray(), []
