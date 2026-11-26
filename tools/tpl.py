@@ -78,6 +78,18 @@ def downscale(w, h, rgba, limit):
         w, h, rgba = nw, nh, out
     return w, h, rgba
 
+def resize(w, h, rgba, nw, nh):
+    """Area-average resample to an arbitrary size (UI art for the 400x240 / 320x240 screens)."""
+    out = bytearray(nw * nh * 4)
+    for y in range(nh):
+        y0, y1 = y * h // nh, max((y + 1) * h // nh, y * h // nh + 1)
+        for x in range(nw):
+            x0, x1 = x * w // nw, max((x + 1) * w // nw, x * w // nw + 1)
+            n = (y1 - y0) * (x1 - x0)
+            for c in range(4):
+                out[(y * nw + x) * 4 + c] = sum(rgba[(yy * w + xx) * 4 + c] for yy in range(y0, y1) for xx in range(x0, x1)) // n
+    return nw, nh, out
+
 def write_png(path, w, h, rgba):
     raw = b"".join(b"\0" + bytes(rgba[y * w * 4:(y + 1) * w * 4]) for y in range(h))
     chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)

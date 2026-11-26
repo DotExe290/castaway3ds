@@ -1,0 +1,90 @@
+/* Ground height from the stage collision model (Stage/AreaNN.bin entry 2, bound as a CzanModel by stage init
+ * FUN_80036014 and handed to FUN_80066b94). shortcut: vertical raycast against its triangles in a uniform XZ grid;
+ * the Wii collision query itself (FUN_80066b94 / FUN_80047e98) is not ported yet. */
+#include "common.h"
+#include <float.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define GRID 64
+
+static Vertex *tri;
+static int ntri;
+static float minx, minz, cellx, cellz;
+static int *cell_start, *cell_list;
+
+bool ground_load(const char *path)
+{
+	size_t size;
+	u8 *d = read_file(path, &size);
+	if (!d || memcmp(d, "CMSH", 4)) { free(d); return false; }
+	u32 ntex, nbatch;
+	memcpy(&ntex, d + 8, 4);
+	memcpy(&nbatch, d + 12, 4);
+	size_t voff = 16 + ntex * 32 + nbatch * sizeof(Batch);
+	ntri = (size - voff) / sizeof(Vertex) / 3;
+	tri = malloc(ntri * 3 * sizeof(Vertex));
+	memcpy(tri, d + voff, ntri * 3 * sizeof(Vertex));
+	free(d);
+
+	float maxx = -FLT_MAX, maxz = -FLT_MAX;
+	minx = minz = FLT_MAX;
+	for (int i = 0; i < ntri * 3; i++) {
+		if (tri[i].pos[0] < minx) minx = tri[i].pos[0];
+		if (tri[i].pos[0] > maxx) maxx = tri[i].pos[0];
+		if (tri[i].pos[2] < minz) minz = tri[i].pos[2];
+		if (tri[i].pos[2] > maxz) maxz = tri[i].pos[2];
+	}
+	cellx = (maxx - minx) / GRID + 1e-3f;
+	cellz = (maxz - minz) / GRID + 1e-3f;
+	int *count = calloc(GRID * GRID + 1, sizeof(int));
+	for (int pass = 0; pass < 2; pass++) {
+		for (int t = 0; t < ntri; t++) {
+			float x0 = FLT_MAX, x1 = -FLT_MAX, z0 = FLT_MAX, z1 = -FLT_MAX;
+			for (int k = 0; k < 3; k++) {
+				const float *p = tri[t * 3 + k].pos;
+				if (p[0] < x0) x0 = p[0];
+				if (p[0] > x1) x1 = p[0];
+				if (p[2] < z0) z0 = p[2];
+				if (p[2] > z1) z1 = p[2];
+			}
+			for (int cz = (int)((z0 - minz) / cellz); cz <= (int)((z1 - minz) / cellz) && cz < GRID; cz++)
+				for (int cx = (int)((x0 - minx) / cellx); cx <= (int)((x1 - minx) / cellx) && cx < GRID; cx++) {
+					int c = cz * GRID + cx;
+					if (pass == 0) count[c + 1]++;
+					else cell_list[cell_start[c] + count[c]++] = t;
+				}
+		}
+		if (pass == 0) {
+			cell_start = calloc(GRID * GRID + 1, sizeof(int));
+			for (int c = 0; c < GRID * GRID; c++) cell_start[c + 1] = cell_start[c] + count[c + 1];
+			cell_list = malloc(cell_start[GRID * GRID] * sizeof(int));
+			memset(count, 0, (GRID * GRID + 1) * sizeof(int));
+		}
+	}
+	free(count);
+	return true;
+}
+
+/* Highest surface at (x, z) at or below from_y. */
+bool ground_height(float x, float z, float from_y, float *out_y)
+{
+	if (!tri) return false;
+	int cx = (int)((x - minx) / cellx), cz = (int)((z - minz) / cellz);
+	if (cx < 0 || cz < 0 || cx >= GRID || cz >= GRID) return false;
+	int c = cz * GRID + cx;
+	bool hit = false;
+	float best = -FLT_MAX;
+	for (int i = cell_start[c]; i < cell_start[c + 1]; i++) {
+		const float *a = tri[cell_list[i] * 3].pos, *b = tri[cell_list[i] * 3 + 1].pos, *p = tri[cell_list[i] * 3 + 2].pos;
+		float d = (b[0] - a[0]) * (p[2] - a[2]) - (p[0] - a[0]) * (b[2] - a[2]);
+		if (d == 0.0f) continue;
+		float u = ((x - a[0]) * (p[2] - a[2]) - (p[0] - a[0]) * (z - a[2])) / d;
+		float v = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / d;
+		if (u < 0 || v < 0 || u + v > 1) continue;
+		float y = a[1] + u * (b[1] - a[1]) + v * (p[1] - a[1]);
+		if (y <= from_y && y > best) { best = y; hit = true; }
+	}
+	if (hit) *out_y = best;
+	return hit;
+}

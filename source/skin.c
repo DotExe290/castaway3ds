@@ -1,0 +1,215 @@
+/* Skeletal animation + CPU skinning, ported from the Wii zan engine (main.dol). */
+#include "common.h"
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct { float m[3][4]; } Mtx34;
+
+typedef struct { char name[32]; s32 parent; float local[12]; } BoneFile;
+typedef struct { float sv[3], sn[3], uv[2]; u8 rgba[4]; u8 bone[4]; float w[4]; } SkinVert; /* 56 B, tools/zmb.py */
+
+struct Skel {
+	int nbones, nvert, nidx;
+	BoneFile *bones;
+	Mtx34 *inv_bind, *local, *world;
+	SkinVert *src;
+	Mesh mesh;
+	Vertex *vbo[2];
+	int cur;
+};
+
+typedef struct { char name[48]; u32 count[3], off[3]; } TrackFile;
+struct Anim { float length; u32 ntracks; TrackFile *tracks; u8 *data; };
+
+static void mtx_mul(Mtx34 *o, const Mtx34 *a, const Mtx34 *b) /* PSMTXConcat 0x80214278 */
+{
+	Mtx34 r;
+	for (int i = 0; i < 3; i++)
+		for (int j = 0; j < 4; j++)
+			r.m[i][j] = a->m[i][0] * b->m[0][j] + a->m[i][1] * b->m[1][j] + a->m[i][2] * b->m[2][j] + (j == 3 ? a->m[i][3] : 0.0f);
+	*o = r;
+}
+
+static void mtx_inverse(Mtx34 *o, const Mtx34 *a) /* PSMTXInverse 0x80214394 */
+{
+	float det = a->m[0][0] * (a->m[1][1] * a->m[2][2] - a->m[1][2] * a->m[2][1])
+	          - a->m[0][1] * (a->m[1][0] * a->m[2][2] - a->m[1][2] * a->m[2][0])
+	          + a->m[0][2] * (a->m[1][0] * a->m[2][1] - a->m[1][1] * a->m[2][0]);
+	float id = 1.0f / det;
+	Mtx34 r;
+	for (int i = 0; i < 3; i++)
+		for (int j = 0; j < 3; j++)
+			r.m[i][j] = (a->m[(j + 1) % 3][(i + 1) % 3] * a->m[(j + 2) % 3][(i + 2) % 3]
+			           - a->m[(j + 1) % 3][(i + 2) % 3] * a->m[(j + 2) % 3][(i + 1) % 3]) * id;
+	for (int i = 0; i < 3; i++)
+		r.m[i][3] = -(r.m[i][0] * a->m[0][3] + r.m[i][1] * a->m[1][3] + r.m[i][2] * a->m[2][3]);
+	*o = r;
+}
+
+/* PSMTXQuat 0x802147f8: quaternion (x, y, z, w) -> rotation part, translation zeroed. */
+static void mtx_quat(Mtx34 *o, const float q[4])
+{
+	float x = q[0], y = q[1], z = q[2], w = q[3];
+	float s = 2.0f / (x * x + y * y + z * z + w * w);
+	o->m[0][0] = 1 - s * (y * y + z * z); o->m[0][1] = s * (x * y - w * z); o->m[0][2] = s * (x * z + w * y); o->m[0][3] = 0;
+	o->m[1][0] = s * (x * y + w * z); o->m[1][1] = 1 - s * (x * x + z * z); o->m[1][2] = s * (y * z - w * x); o->m[1][3] = 0;
+	o->m[2][0] = s * (x * z - w * y); o->m[2][1] = s * (y * z + w * x); o->m[2][2] = 1 - s * (x * x + y * y); o->m[2][3] = 0;
+}
+
+/* C_QUATSlerp 0x802157a4: flips on negative dot (r2-0x3c4c = 0.0), linear when dot > 0.99999 (r2-0x3c44). */
+static void quat_slerp(float o[4], const float a[4], const float b[4], float t)
+{
+	float cosom = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+	float tq = 1.0f, ta, tb;
+	if (cosom < 0.0f) { cosom = -cosom; tq = -tq; }
+	if (cosom > 0.99999f) { ta = 1.0f - t; tb = tq * t; }
+	else {
+		float om = acosf(cosom), sinom = sinf(om);
+		ta = sinf((1.0f - t) * om) / sinom;
+		tb = tq * (sinf(t * om) / sinom);
+	}
+	for (int i = 0; i < 4; i++) o[i] = ta * a[i] + tb * b[i];
+}
+
+/* Key sampler shared by FUN_801d3078 (T), FUN_801d3218 (R), FUN_801d33cc (S).
+ * Keys are {t, v[n]}; holds the single/last key, interpolates between keys, and when looping
+ * blends last -> first over (length - t_last). */
+static void sample(const float *keys, int count, int n, float t, float length, bool loop, float *out)
+{
+	int stride = n + 1, k = 0;
+	while (k < count && keys[k * stride] <= t) k++;
+	k = k > 0 ? k - 1 : 0;
+	const float *a = keys + k * stride, *b;
+	float f;
+	if (count < 2) { memcpy(out, keys + 1, n * sizeof(float)); return; }
+	if (k < count - 1) { b = a + stride; f = (t - a[0]) / (b[0] - a[0]); }
+	else if (!loop) { memcpy(out, a + 1, n * sizeof(float)); return; }
+	else { b = keys; f = (t - a[0]) / (length - a[0]); }
+	if (t < a[0]) f = 0.0f;
+	if (n == 4) quat_slerp(out, a + 1, b + 1, f);
+	else for (int i = 0; i < n; i++) out[i] = a[i + 1] + (b[i + 1] - a[i + 1]) * f; /* FUN_801bff10 */
+}
+
+Skel *skel_load(const char *path, const char *tex_prefix)
+{
+	size_t size;
+	u8 *d = read_file(path, &size);
+	if (!d || memcmp(d, "CSKN", 4)) { free(d); return NULL; }
+	u32 h[6];
+	memcpy(h, d + 4, sizeof(h)); /* ver, nbones, ntex, nbatch, nvert, nidx */
+	Skel *s = calloc(1, sizeof(Skel));
+	s->nbones = h[1]; s->nvert = h[4]; s->nidx = h[5];
+	u8 *p = d + 28;
+	s->bones = malloc(s->nbones * sizeof(BoneFile));
+	memcpy(s->bones, p, s->nbones * sizeof(BoneFile)); p += s->nbones * sizeof(BoneFile);
+	p += h[2] * 32; /* texture names */
+	s->mesh.nbatch = h[3];
+	s->mesh.batch = malloc(h[3] * sizeof(Batch));
+	memcpy(s->mesh.batch, p, h[3] * sizeof(Batch)); p += h[3] * sizeof(Batch);
+	s->src = malloc(s->nvert * sizeof(SkinVert));
+	memcpy(s->src, p, s->nvert * sizeof(SkinVert)); p += s->nvert * sizeof(SkinVert);
+	s->mesh.idx = linearAlloc(s->nidx * sizeof(u16));
+	memcpy(s->mesh.idx, p, s->nidx * sizeof(u16));
+	GSPGPU_FlushDataCache(s->mesh.idx, s->nidx * sizeof(u16));
+	free(d);
+
+	s->local = malloc(s->nbones * sizeof(Mtx34));
+	s->world = malloc(s->nbones * sizeof(Mtx34));
+	s->inv_bind = malloc(s->nbones * sizeof(Mtx34));
+	/* bind pose world, inverted once: FUN_801ccc88 captures it with PSMTXInverse on first calc */
+	for (int i = 0; i < s->nbones; i++) {
+		memcpy(s->local[i].m, s->bones[i].local, sizeof(Mtx34));
+		if (s->bones[i].parent >= 0) mtx_mul(&s->world[i], &s->world[s->bones[i].parent], &s->local[i]);
+		else s->world[i] = s->local[i];
+		mtx_inverse(&s->inv_bind[i], &s->world[i]);
+	}
+	for (int i = 0; i < 2; i++) s->vbo[i] = linearAlloc(s->nvert * sizeof(Vertex));
+	s->mesh.vbo = s->vbo[0];
+	BufInfo_Init(&s->mesh.buf);
+	BufInfo_Add(&s->mesh.buf, s->vbo[0], sizeof(Vertex), 4, 0x3210);
+	mesh_load_textures(&s->mesh, tex_prefix, h[2]);
+	skel_pose(s, NULL, 0.0f, false);
+	return s;
+}
+
+Anim *anim_load(const char *path)
+{
+	size_t size;
+	u8 *d = read_file(path, &size);
+	if (!d || memcmp(d, "CANM", 4)) { free(d); return NULL; }
+	Anim *a = calloc(1, sizeof(Anim));
+	memcpy(&a->length, d + 4, 4);
+	memcpy(&a->ntracks, d + 8, 4);
+	a->tracks = (TrackFile *)(d + 12);
+	a->data = d;
+	return a;
+}
+
+float anim_length(const Anim *a) { return a ? a->length : 0.0f; }
+
+/* Pose evaluation, FUN_801cb3a8 / FUN_801cbaa0: local = PSMTXQuat(R) * scale(S); translation column = T keys,
+ * or the bind translation when the track has none. Then world = parent * local, skin = world * inverse(bind)
+ * (FUN_801ccc88) and per-vertex weighted blend (FUN_801c7c38). */
+void skel_pose(Skel *s, const Anim *a, float t, bool loop)
+{
+	for (int i = 0; i < s->nbones; i++) memcpy(s->local[i].m, s->bones[i].local, sizeof(Mtx34));
+	if (a) {
+		if (loop && a->length > 0.0f) t = fmodf(t, a->length);
+		else if (t > a->length) t = a->length;
+		for (u32 k = 0; k < a->ntracks; k++) {
+			const TrackFile *tr = &a->tracks[k];
+			int bi = -1;
+			for (int i = 0; i < s->nbones; i++)
+				if (!strncmp(tr->name, s->bones[i].name, 31)) { bi = i; break; }
+			if (bi < 0) continue;
+			Mtx34 *m = &s->local[bi];
+			float v[4];
+			if (tr->count[1]) {
+				float tx = m->m[0][3], ty = m->m[1][3], tz = m->m[2][3];
+				sample((const float *)(a->data + tr->off[1]), tr->count[1], 4, t, a->length, loop, v);
+				mtx_quat(m, v);
+				m->m[0][3] = tx; m->m[1][3] = ty; m->m[2][3] = tz;
+			}
+			if (tr->count[2]) {
+				sample((const float *)(a->data + tr->off[2]), tr->count[2], 3, t, a->length, loop, v);
+				for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) m->m[r][c] *= v[c];
+			}
+			if (tr->count[0]) {
+				sample((const float *)(a->data + tr->off[0]), tr->count[0], 3, t, a->length, loop, v);
+				m->m[0][3] = v[0]; m->m[1][3] = v[1]; m->m[2][3] = v[2];
+			}
+		}
+	}
+	for (int i = 0; i < s->nbones; i++) {
+		if (s->bones[i].parent >= 0) mtx_mul(&s->world[i], &s->world[s->bones[i].parent], &s->local[i]);
+		else s->world[i] = s->local[i];
+	}
+	Mtx34 *skin = s->local; /* reuse: locals are no longer needed this frame */
+	for (int i = 0; i < s->nbones; i++) mtx_mul(&skin[i], &s->world[i], &s->inv_bind[i]);
+
+	s->cur ^= 1;
+	Vertex *out = s->vbo[s->cur];
+	for (int v = 0; v < s->nvert; v++) {
+		const SkinVert *sv = &s->src[v];
+		float p[3] = {0}, n[3] = {0};
+		for (int k = 0; k < 4; k++) {
+			float w = sv->w[k];
+			if (w == 0.0f) continue;
+			const Mtx34 *m = &skin[sv->bone[k]];
+			for (int r = 0; r < 3; r++) {
+				p[r] += w * (m->m[r][0] * sv->sv[0] + m->m[r][1] * sv->sv[1] + m->m[r][2] * sv->sv[2] + m->m[r][3]);
+				n[r] += w * (m->m[r][0] * sv->sn[0] + m->m[r][1] * sv->sn[1] + m->m[r][2] * sv->sn[2]);
+			}
+		}
+		memcpy(out[v].pos, p, sizeof(p));
+		memcpy(out[v].nrm, n, sizeof(n));
+		memcpy(out[v].uv, sv->uv, sizeof(sv->uv));
+		memcpy(out[v].rgba, sv->rgba, 4);
+	}
+	GSPGPU_FlushDataCache(out, s->nvert * sizeof(Vertex));
+	BufInfo_Init(&s->mesh.buf);
+	BufInfo_Add(&s->mesh.buf, out, sizeof(Vertex), 4, 0x3210);
+}
+
+const Mesh *skel_mesh(const Skel *s) { return &s->mesh; }

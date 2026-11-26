@@ -1,0 +1,138 @@
+#include "common.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "render_shbin.h"
+
+static DVLB_s *vsh_dvlb;
+static shaderProgram_s program;
+static int uLoc_projection, uLoc_modelView, uLoc_material;
+static C3D_AttrInfo attr;
+
+void *read_file(const char *path, size_t *size)
+{
+	FILE *f = fopen(path, "rb");
+	if (!f) return NULL;
+	fseek(f, 0, SEEK_END);
+	long n = ftell(f);
+	fseek(f, 0, SEEK_SET);
+	void *buf = malloc(n);
+	if (buf && fread(buf, 1, n, f) != (size_t)n) { free(buf); buf = NULL; }
+	fclose(f);
+	if (size) *size = n;
+	return buf;
+}
+
+void render_init(void)
+{
+	vsh_dvlb = DVLB_ParseFile((u32 *)render_shbin, render_shbin_size);
+	shaderProgramInit(&program);
+	shaderProgramSetVsh(&program, &vsh_dvlb->DVLE[0]);
+	uLoc_projection = shaderInstanceGetUniformLocation(program.vertexShader, "projection");
+	uLoc_modelView = shaderInstanceGetUniformLocation(program.vertexShader, "modelView");
+	uLoc_material = shaderInstanceGetUniformLocation(program.vertexShader, "material");
+
+	AttrInfo_Init(&attr);
+	AttrInfo_AddLoader(&attr, 0, GPU_FLOAT, 3);         /* position */
+	AttrInfo_AddLoader(&attr, 1, GPU_FLOAT, 2);         /* texcoord */
+	AttrInfo_AddLoader(&attr, 2, GPU_FLOAT, 3);         /* normal */
+	AttrInfo_AddLoader(&attr, 3, GPU_UNSIGNED_BYTE, 4); /* colour */
+}
+
+/* Re-binds our state each frame because citro2d shares the GPU context. */
+void render_begin3d(const C3D_Mtx *proj)
+{
+	C3D_BindProgram(&program);
+	C3D_SetAttrInfo(&attr);
+	C3D_DepthTest(true, GPU_GREATER, GPU_WRITE_ALL);
+	C3D_CullFace(GPU_CULL_NONE); /* shortcut: GX cull mode per material not ported yet; draws both faces */
+	C3D_AlphaTest(true, GPU_GREATER, 0);
+	C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA);
+	for (int i = 1; i < 6; i++) C3D_TexEnvInit(C3D_GetTexEnv(i));
+	C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uLoc_projection, proj);
+}
+
+void render_mesh(const Mesh *m, const C3D_Mtx *modelview)
+{
+	C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uLoc_modelView, modelview);
+	C3D_SetBufInfo((C3D_BufInfo *)&m->buf);
+	C3D_TexEnv *env = C3D_GetTexEnv(0);
+	for (int i = 0; i < m->nbatch; i++) {
+		const Batch *b = &m->batch[i];
+		C3D_TexEnvInit(env);
+		if (b->tex < (u32)m->ntex && m->tex_ok[b->tex]) {
+			C3D_TexBind(0, &m->tex[b->tex]);
+			C3D_TexEnvSrc(env, C3D_Both, GPU_TEXTURE0, GPU_PRIMARY_COLOR, 0);
+			C3D_TexEnvFunc(env, C3D_Both, GPU_MODULATE);
+		} else {
+			C3D_TexEnvSrc(env, C3D_Both, GPU_PRIMARY_COLOR, 0, 0);
+			C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
+		}
+		/* Material diffuse, already rescaled 255/149 by the converter (CzanModel::Bind 0x801c4b7c). */
+		C3D_FVUnifSet(GPU_VERTEX_SHADER, uLoc_material, b->dif[0] / 255.0f, b->dif[1] / 255.0f, b->dif[2] / 255.0f, b->dif[3] / 255.0f);
+		if (m->idx) C3D_DrawElements(GPU_TRIANGLES, b->count, C3D_UNSIGNED_SHORT, m->idx + b->first);
+		else C3D_DrawArrays(GPU_TRIANGLES, b->first, b->count);
+	}
+}
+
+bool mesh_load_textures(Mesh *m, const char *tex_prefix, int ntex)
+{
+	char path[128];
+	m->ntex = ntex;
+	m->tex = calloc(ntex, sizeof(C3D_Tex));
+	m->tex_ok = calloc(ntex, sizeof(bool));
+	for (int i = 0; i < ntex; i++) {
+		snprintf(path, sizeof(path), "%s_%02d.t3x", tex_prefix, i);
+		FILE *f = fopen(path, "rb");
+		if (!f) continue;
+		Tex3DS_Texture t = Tex3DS_TextureImportStdio(f, &m->tex[i], NULL, false);
+		fclose(f);
+		if (!t) continue;
+		Tex3DS_TextureFree(t);
+		C3D_TexSetFilter(&m->tex[i], GPU_LINEAR, GPU_LINEAR);
+		C3D_TexSetWrap(&m->tex[i], GPU_REPEAT, GPU_REPEAT); /* GX default wrap for stage textures */
+		m->tex_ok[i] = true;
+	}
+	return true;
+}
+
+/* CMSH from tools/zmb.py convert(): 'CMSH', u32 ver, ntex, nbatch; names[32]; batches; Vertex[]. */
+bool mesh_load_static(Mesh *m, const char *path, const char *tex_prefix)
+{
+	size_t size;
+	u8 *d = read_file(path, &size);
+	if (!d || memcmp(d, "CMSH", 4)) { free(d); return false; }
+	u32 ntex, nbatch;
+	memcpy(&ntex, d + 8, 4);
+	memcpy(&nbatch, d + 12, 4);
+	size_t boff = 16 + ntex * 32, voff = boff + nbatch * sizeof(Batch);
+	memset(m, 0, sizeof(*m));
+	m->nbatch = nbatch;
+	m->batch = malloc(nbatch * sizeof(Batch));
+	memcpy(m->batch, d + boff, nbatch * sizeof(Batch));
+	m->vbo = linearAlloc(size - voff);
+	memcpy(m->vbo, d + voff, size - voff);
+	GSPGPU_FlushDataCache(m->vbo, size - voff);
+	free(d);
+	BufInfo_Init(&m->buf);
+	BufInfo_Add(&m->buf, m->vbo, sizeof(Vertex), 4, 0x3210);
+	/* stage textures are indexed by the TPL image order; the TPL can hold more images than the ZMB names */
+	char probe[128];
+	int n = 0;
+	for (;; n++) {
+		snprintf(probe, sizeof(probe), "%s_%02d.t3x", tex_prefix, n);
+		FILE *f = fopen(probe, "rb");
+		if (!f) break;
+		fclose(f);
+	}
+	return mesh_load_textures(m, tex_prefix, n);
+}
+
+void mesh_free(Mesh *m)
+{
+	for (int i = 0; i < m->ntex; i++) if (m->tex_ok[i]) C3D_TexDelete(&m->tex[i]);
+	free(m->tex); free(m->tex_ok); free(m->batch);
+	if (m->vbo) linearFree(m->vbo);
+	if (m->idx) linearFree(m->idx);
+	memset(m, 0, sizeof(*m));
+}

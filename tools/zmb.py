@@ -20,6 +20,7 @@ import struct
 OUT_MAGIC = b"CMSH"
 VERT = struct.Struct("<3f2f3f4B")  # 36 bytes: pos, uv, normal, rgba
 SKIN_MAGIC = b"CSKN"
+NO_MATERIAL = (0xffffffff, bytes([255] * 4), bytes([255] * 4))  # collision models have no material section
 SKIN_VERT = struct.Struct("<3f3f2f4B4B4f")  # 56 bytes: pos, normal, uv, rgba, 4 bone indices, 4 weights
 
 def mat_mul(a, b):
@@ -40,10 +41,10 @@ class Zmb:
         ts = u32(0x18)
         self.textures = [z[u32(ts + 8) + i * 32: u32(ts + 8) + i * 32 + 32].split(b"\0")[0].decode("ascii", "replace")
                          for i in range(u32(ts))] if ts else []
-        ms = u32(0x1c)
-        mstride = 0x50 if f32(ms + 4) >= 3.0 else 0x38
+        ms = u32(0x1c)  # 0 for collision models; Bind skips the section then
+        mstride = 0x50 if ms and f32(ms + 4) >= 3.0 else 0x38
         self.materials = []
-        for i in range(u32(ms)):
+        for i in range(u32(ms) if ms else 0):
             b = u32(ms + 8) + i * mstride
             dif, amb = list(z[b:b + 4]), list(z[b + 4:b + 8])
             if z[b + 0x17]:
@@ -127,7 +128,7 @@ def convert(zbytes, out_path):
         by_mat.setdefault(mat, []).extend((xform(m, v[2]), v[3], rotate(m, v[4]), v[5]) for v in tri)
     verts, batches = bytearray(), []
     for mat in sorted(by_mat):  # material batching (CLAUDE.md framerate rule)
-        tex, dif, amb = zm.materials[mat]
+        tex, dif, amb = zm.materials[mat] if mat < len(zm.materials) else NO_MATERIAL
         first = len(verts) // VERT.size
         for p, t, n, c in by_mat[mat]:
             verts += VERT.pack(*p, *t, *n, *c)
@@ -161,7 +162,7 @@ def convert_skinned(zbytes, out_path):
     assert len(vmap) < 65536, "u16 index overflow"
     idx, batches = bytearray(), []
     for mat in sorted(by_mat):
-        tex, dif, amb = zm.materials[mat]
+        tex, dif, amb = zm.materials[mat] if mat < len(zm.materials) else NO_MATERIAL
         batches.append(struct.pack("<III4s4s", tex, len(idx) // 2, len(by_mat[mat]), dif, amb))
         idx += struct.pack("<%dH" % len(by_mat[mat]), *by_mat[mat])
     with open(out_path, "wb") as f:

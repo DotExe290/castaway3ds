@@ -1,0 +1,198 @@
+/* Castaway3DS vertical slice: title screen -> Area00 with the controllable player.
+ * Gameplay constants come from main.dol; addresses are cited where used. */
+#include "common.h"
+#include <math.h>
+#include <stdio.h>
+
+/* CmaChara movement, FUN_8004d3dc / ctor FUN_8004bf40 (60 Hz video mode => 30 fps logic step) */
+#define PC_STEP          2.5f        /* r2-0x7ac4: units per logic frame */
+#define PC_STEP_SCALE    1.0f        /* +0x1b18 = r2-0x7acc in 60 Hz mode (frame time r2-0x7ad0 = 1/30) */
+#define PC_TURN_BLEND    0.15f       /* r2-0x7aa4: facing blend per frame */
+#define TWO_PI           6.2831855f  /* r2-0x795c */
+/* CmaGameCamera init, FUN_8005202c */
+#define CAM_FOVY_DEG     30.0f       /* r2-0x78a4 */
+#define CAM_NEAR         2.0f        /* r2-0x78a0 */
+#define CAM_FAR          11000.0f    /* r2-0x789c */
+#define CAM_OFS_Y        25.0f       /* +0x390 = (r2-0x7890, r2-0x788c, r2-0x7888) */
+#define CAM_OFS_Z        (-80.0f)
+#define CAM_PITCH        (-0.13962634f) /* +0x39c.x = r2-0x7884 */
+#define CAM_YAW          3.1415927f  /* +0x39c.y = r2-0x7880 */
+/* 3DS hardware calibration, not gameplay: circle pad noise floor */
+#define PAD_DEADZONE     20
+
+/* title sprite sheet order from tools/convert.py title_sheet() */
+enum { SPR_LIGHT, SPR_LOGO, SPR_KONAMI, SPR_SURVIVOR_OFF, SPR_SURVIVOR_ON };
+
+typedef enum { ST_TITLE, ST_GAME } State;
+
+static C3D_RenderTarget *top, *bottom;
+static C2D_SpriteSheet title_sheet, minimap_sheet;
+static Mesh stage;
+static Skel *player;
+static Anim *anim_stand, *anim_run;
+static Sound *snd_step;
+static C2D_TextBuf text_buf;
+
+static struct { float x, y, z, yaw, anim_t; bool moving; int last_loop; } pc;
+static float cam_yaw = CAM_YAW;
+
+static float wrap_angle(float a)
+{
+	while (a > TWO_PI / 2) a -= TWO_PI;
+	while (a < -TWO_PI / 2) a += TWO_PI;
+	return a;
+}
+
+static void draw_image(C2D_SpriteSheet s, int i, float x, float y)
+{
+	C2D_DrawImageAt(C2D_SpriteSheetGetImage(s, i), x, y, 0.5f, NULL, 1.0f, 1.0f);
+}
+
+static void game_start(void)
+{
+	/* shortcut: spawn at the island origin until the opening scene (TSB Mdl track) supplies the real start */
+	pc.x = 0.0f; pc.z = 0.0f; pc.y = 0.0f;
+	ground_height(pc.x, pc.z, 10000.0f, &pc.y);
+	pc.yaw = cam_yaw + TWO_PI / 2; /* face away from the camera */
+	pc.anim_t = 0.0f;
+}
+
+/* Player step: FUN_8004d3dc moves toward a target point at PC_STEP * scale per frame and blends facing.
+ * On 3DS the circle pad supplies the direction relative to the camera instead of the Wii pointer target. */
+static void game_update(u32 down, u32 held)
+{
+	circlePosition cp;
+	hidCircleRead(&cp);
+	float dx = 0, dz = 0;
+	pc.moving = (cp.dx * cp.dx + cp.dy * cp.dy) > PAD_DEADZONE * PAD_DEADZONE;
+	if (pc.moving) {
+		float len = sqrtf((float)(cp.dx * cp.dx + cp.dy * cp.dy));
+		float sx = cp.dx / len, sy = cp.dy / len;
+		/* camera forward (from eye to player, horizontal) and right */
+		float fx = -sinf(cam_yaw), fz = -cosf(cam_yaw);
+		float rx = -fz, rz = fx;
+		dx = fx * sy + rx * sx;
+		dz = fz * sy + rz * sx;
+		float nx = pc.x + dx * PC_STEP * PC_STEP_SCALE, nz = pc.z + dz * PC_STEP * PC_STEP_SCALE, ny;
+		if (ground_height(nx, nz, pc.y + 50.0f, &ny)) { pc.x = nx; pc.z = nz; pc.y = ny; }
+		float target = atan2f(dx, dz);
+		pc.yaw += wrap_angle(target - pc.yaw) * PC_TURN_BLEND;
+	}
+	if (down & (KEY_L | KEY_R)) cam_yaw = pc.yaw + TWO_PI / 2; /* recentre behind the player */
+
+	pc.anim_t += 1.0f / 30.0f;
+	const Anim *a = pc.moving ? anim_run : anim_stand;
+	int loop = (int)(pc.anim_t / anim_length(a));
+	/* shortcut: one footstep clip per run cycle; the Wii triggers PC_ACT_WALK* from code not yet ported */
+	if (pc.moving && loop != pc.last_loop) sound_play(snd_step, 0);
+	pc.last_loop = loop;
+	skel_pose(player, a, pc.anim_t, true);
+}
+
+static void game_draw(void)
+{
+	C3D_Mtx proj, view, model, mv;
+	Mtx_PerspTilt(&proj, C3D_AngleFromDegrees(CAM_FOVY_DEG), C3D_AspectRatioTop, CAM_NEAR, CAM_FAR, false);
+	C3D_FVec eye = FVec3_New(pc.x + sinf(cam_yaw) * -CAM_OFS_Z, pc.y + CAM_OFS_Y, pc.z + cosf(cam_yaw) * -CAM_OFS_Z);
+	float hx = pc.x - eye.x, hz = pc.z - eye.z, hl = sqrtf(hx * hx + hz * hz);
+	C3D_FVec at = FVec3_New(eye.x + hx / hl * cosf(CAM_PITCH), eye.y + sinf(CAM_PITCH), eye.z + hz / hl * cosf(CAM_PITCH));
+	Mtx_LookAt(&view, eye, at, FVec3_New(0, 1, 0), false);
+
+	C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
+	C3D_FrameDrawOn(top);
+	render_begin3d(&proj);
+	render_mesh(&stage, &view);
+	Mtx_Identity(&model);
+	Mtx_Translate(&model, pc.x, pc.y, pc.z, true);
+	Mtx_RotateY(&model, pc.yaw, true);
+	Mtx_Multiply(&mv, &view, &model);
+	render_mesh(skel_mesh(player), &mv);
+
+	C2D_Prepare();
+	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
+	C2D_SceneBegin(bottom);
+	draw_image(minimap_sheet, 0, 40, 0);
+	C2D_TextBufClear(text_buf);
+	C2D_Text t;
+	C2D_TextParse(&t, text_buf, "Circle Pad: move   L/R: camera   START: title");
+	C2D_TextOptimize(&t);
+	C2D_DrawText(&t, C2D_WithColor, 4, 222, 0.5f, 0.45f, 0.45f, C2D_Color32(255, 255, 255, 255));
+}
+
+static void title_draw(bool pressed)
+{
+	C2D_Prepare();
+	C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
+	C2D_SceneBegin(top);
+	draw_image(title_sheet, SPR_LIGHT, 0, 7);
+	draw_image(title_sheet, SPR_LOGO, 40, 40);
+	draw_image(title_sheet, SPR_KONAMI, 112, 208);
+	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
+	C2D_SceneBegin(bottom);
+	draw_image(title_sheet, pressed ? SPR_SURVIVOR_ON : SPR_SURVIVOR_OFF, (320 - 224) / 2.0f, (240 - 46) / 2.0f);
+}
+
+int main(void)
+{
+	osSetSpeedupEnable(true);
+	gfxInitDefault();
+	romfsInit();
+	C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
+	C2D_Init(C2D_DEFAULT_MAX_OBJECTS);
+	C2D_Prepare();
+	C3D_FrameRate(30.0f); /* Wii logic step is 1/30 s in 60 Hz mode (r2-0x7ad0) */
+
+	top = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+	C3D_RenderTargetSetOutput(top, GFX_TOP, GFX_LEFT, GX_TRANSFER_FMT_RGBA8 << 12 | GX_TRANSFER_FMT_RGB8 << 8 | 0x1000);
+	bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
+
+	render_init();
+	audio_init();
+	text_buf = C2D_TextBufNew(256);
+	title_sheet = C2D_SpriteSheetLoad("romfs:/ui/title.t3x");
+	minimap_sheet = C2D_SpriteSheetLoad("romfs:/ui/minimap.t3x");
+	bool ok = title_sheet && minimap_sheet
+	       && mesh_load_static(&stage, "romfs:/stage/area00.cmsh", "romfs:/stage/area00")
+	       && ground_load("romfs:/stage/area00_col.cmsh")
+	       && (player = skel_load("romfs:/chr/chr01.cskn", "romfs:/chr/chr01"))
+	       && (anim_stand = anim_load("romfs:/anim/e01_stand.canm"))
+	       && (anim_run = anim_load("romfs:/anim/01_run.canm"));
+	snd_step = sound_load("romfs:/snd/PC_ACT_WALK09_k.cdsp");
+	if (!ok) {
+		consoleInit(GFX_BOTTOM, NULL);
+		printf("Missing romfs assets.\nRun: python tools/convert.py\nthen make.\n\nSTART to exit.\n");
+		while (aptMainLoop()) { hidScanInput(); if (hidKeysDown() & KEY_START) break; gspWaitForVBlank(); }
+		gfxExit();
+		return 0;
+	}
+
+	State st = ST_TITLE;
+	while (aptMainLoop()) {
+		hidScanInput();
+		u32 down = hidKeysDown(), held = hidKeysHeld();
+		touchPosition tp;
+		hidTouchRead(&tp);
+		bool on_button = (held & KEY_TOUCH) && tp.px >= 48 && tp.px < 272 && tp.py >= 97 && tp.py < 143;
+
+		if (st == ST_TITLE) {
+			bool start = (down & KEY_A) || ((down & KEY_TOUCH) && on_button);
+			if (start) { game_start(); st = ST_GAME; }
+			if (down & KEY_START) break;
+		} else {
+			game_update(down, held);
+			if (down & KEY_START) st = ST_TITLE;
+		}
+
+		C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+		if (st == ST_TITLE) title_draw(on_button || (held & KEY_A));
+		else game_draw();
+		C3D_FrameEnd(0);
+	}
+
+	audio_exit();
+	C2D_Fini();
+	C3D_Fini();
+	romfsExit();
+	gfxExit();
+	return 0;
+}
