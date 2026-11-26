@@ -22,13 +22,10 @@
 /* 3DS hardware calibration, not gameplay: circle pad noise floor */
 #define PAD_DEADZONE     20
 
-/* title sprite sheet order from tools/convert.py title_sheet() */
-enum { SPR_LIGHT, SPR_LOGO, SPR_KONAMI, SPR_SURVIVOR_OFF, SPR_SURVIVOR_ON };
-
 typedef enum { ST_TITLE, ST_GAME } State;
 
 static C3D_RenderTarget *top, *bottom;
-static C2D_SpriteSheet title_sheet, minimap_sheet;
+static C2D_SpriteSheet minimap_sheet;
 static Mesh stage;
 static Skel *player;
 static Anim *anim_stand, *anim_run;
@@ -127,19 +124,6 @@ static void game_draw(void)
 	C2D_DrawText(&t, C2D_WithColor, 4, 222, 0.5f, 0.45f, 0.45f, C2D_Color32(255, 255, 255, 255));
 }
 
-static void title_draw(bool pressed)
-{
-	C2D_Prepare();
-	C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
-	C2D_SceneBegin(top);
-	draw_image(title_sheet, SPR_LIGHT, 0, 7);
-	draw_image(title_sheet, SPR_LOGO, 40, 40);
-	draw_image(title_sheet, SPR_KONAMI, 112, 208);
-	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
-	C2D_SceneBegin(bottom);
-	draw_image(title_sheet, pressed ? SPR_SURVIVOR_ON : SPR_SURVIVOR_OFF, (320 - 224) / 2.0f, (240 - 46) / 2.0f);
-}
-
 int main(void)
 {
 	osSetSpeedupEnable(true);
@@ -158,9 +142,8 @@ int main(void)
 	render_init();
 	audio_init();
 	text_buf = C2D_TextBufNew(256);
-	title_sheet = C2D_SpriteSheetLoad("romfs:/ui/title.t3x");
 	minimap_sheet = C2D_SpriteSheetLoad("romfs:/ui/minimap.t3x");
-	bool ok = title_sheet && minimap_sheet
+	bool ok = menu_load() && minimap_sheet
 	       && mesh_load_static(&stage, "romfs:/stage/area00.cmsh", "romfs:/stage/area00")
 	       && ground_load("romfs:/stage/area00_col.cmsh")
 	       && (player = skel_load("romfs:/chr/chr01.cskn", "romfs:/chr/chr01"))
@@ -176,24 +159,22 @@ int main(void)
 	}
 
 	State st = ST_TITLE;
+	menu_start();
 	while (aptMainLoop()) {
 		hidScanInput();
 		u32 down = hidKeysDown(), held = hidKeysHeld();
-		touchPosition tp;
-		hidTouchRead(&tp);
-		bool on_button = (held & KEY_TOUCH) && tp.px >= 48 && tp.px < 272 && tp.py >= 97 && tp.py < 143;
 
 		if (st == ST_TITLE) {
-			bool start = (down & KEY_A) || ((down & KEY_TOUCH) && on_button);
-			if (start) { game_start(); st = ST_GAME; }
+			/* shortcut: Survivor Mode goes straight to Area00 until the area 71 ship opening is ported */
+			if (menu_update(down, 1.0f / 30.0f) == 0) { game_start(); st = ST_GAME; }
 			if (down & KEY_START) break;
 		} else {
 			game_update(down, held);
-			if (down & KEY_START) st = ST_TITLE;
+			if (down & KEY_START) { menu_start(); st = ST_TITLE; }
 		}
 
 		C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
-		if (st == ST_TITLE) title_draw(on_button || (held & KEY_A));
+		if (st == ST_TITLE) menu_draw(top, bottom);
 		else game_draw();
 		C3D_FrameEnd(0);
 	}

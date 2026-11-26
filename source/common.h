@@ -48,3 +48,9 @@ void sound_play(const Sound *s, int channel);
 /* collision.c */
 bool ground_load(const char *path);
 bool ground_height(float x, float z, float from_y, float *out_y);
+
+/* menu.c */
+bool menu_load(void);
+void menu_start(void);
+int menu_update(u32 down, float dt);
+void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom);

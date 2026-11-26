@@ -64,31 +64,47 @@ def dsp_to_cdsp(buf, off, out):
     with open(out, "wb") as f:
         f.write(b"CDSP" + struct.pack("<IIIHHII16hHhhH", samples, nibbles, rate, loop, 0, lstart, lend, *coef, ps, h1, h2, 0) + data)
 
+# Layout groups in select/select_ENG.bin (CAE + TPL pairs), in the order main.c expects (LAYOUT_* enum).
+TITLE_GROUPS = [
+    36,           # TIT_C_KONAMI, TIT_LOGO, TIT_LIGHT
+    0, 2, 4, 6,   # menu items, unselected: Survivor Mode, Treasure Hunt, Mini-Games, Options
+    1, 3, 5, 7,   # the same items, selected ("ON" animation)
+]
+TITLE_MAX_W = 1024  # tex3ds atlas limit; TIT_LIGHT (854x480) is halved to fit
+
 def title_sheet():
-    """Title art from select_ENG.bin: group 36 = TIT_C_KONAMI, TIT_LOGO, TIT_LIGHT; groups 0/1 = Survivor Mode off/on."""
+    """Title + main menu from select_ENG.bin: one sprite atlas (ui/title.t3x) and the CAE keyframes (ui/title.lay).
+    'CLAY' (LE): u32 nlayouts; per layout u32 nelem; per element u32 sprite, u32 priority (CAE id 12),
+    u32 nkeys, then nkeys x f32 {cx, cy, half_w, half_h, alpha} on the 640x480 canvas."""
+    import cae
     d = read("select/select_ENG.bin")
     groups = wiiarc.parse(d, wiiarc.parse(d)[0][1])
-    def images(gi):
+    sprites, lay = [], bytearray(struct.pack("<I", len(TITLE_GROUPS)))
+    for gi in TITLE_GROUPS:
         sub = wiiarc.parse(d, groups[gi][1])
-        return [img for _, to, _ in wiiarc.parse(d, sub[0][1]) for img in tpl.images(d, to)]
-    plain = lambda img: (img[0], img[1], img[3])
-    konami, logo, light = images(36)
-    sprites = [
-        ("light", tpl.resize(light[0], light[1], light[3], 400, 225)),   # top screen 400 wide (16:9 source)
-        ("logo", tpl.resize(logo[0], logo[1], logo[3], 320, 83)),       # half size keeps aspect
-        ("konami", tpl.resize(konami[0], konami[1], konami[3], 176, 24)),
-        ("survivor_off", plain(images(0)[0])),
-        ("survivor_on", plain(images(1)[0])),
-    ]
+        imgs = [img for _, to, _ in wiiarc.parse(d, sub[0][1]) for img in tpl.images(d, to)]
+        first = len(sprites)
+        for w, h, fmt, px in imgs:
+            if w > TITLE_MAX_W // 2:
+                w, h, px = tpl.resize(w, h, px, w // 2, h // 2)
+            sprites.append((w, h, px))
+        elems = cae.parse(d, sub[1][1])
+        lay += struct.pack("<I", len(elems))
+        for e in elems:
+            lay += struct.pack("<III", first + e["tex"], int(e["keys"][0].get(12, 0)), len(e["keys"]))
+            for k in e["keys"]:
+                lay += struct.pack("<5f", k.get(8, 0), k.get(9, 0), k.get(6, 0), k.get(7, 0), k.get(24, 255))
     t3s = os.path.join(TMP, "title.t3s")
     with open(t3s, "w") as f:
         f.write("--atlas -f rgba8888 -z auto\n")
-        for name, (w, h, px) in sprites:
-            p = os.path.join(TMP, "title_%s.png" % name)
-            tpl.write_png(p, w, h, px)
-            f.write(os.path.basename(p) + "\n")  # tex3ds resolves relative to the .t3s
+        for i, (w, h, px) in enumerate(sprites):
+            png = os.path.join(TMP, "title_%02d.png" % i)
+            tpl.write_png(png, w, h, px)
+            f.write(os.path.basename(png) + "\n")  # tex3ds resolves relative to the .t3s
     tex3ds(["-i", t3s], os.path.join(OUT, "ui", "title.t3x"))
-    return [s[0] for s in sprites]
+    with open(os.path.join(OUT, "ui", "title.lay"), "wb") as f:
+        f.write(b"CLAY" + lay)
+    return len(sprites)
 
 def main():
     for sub in ("ui", "stage", "chr", "anim", "snd"):
