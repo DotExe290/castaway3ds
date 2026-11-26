@@ -1,4 +1,4 @@
-"""ZMB model -> little-endian 3DS mesh, following CzanModel::Bind (Wii main.dol 0x801c4b7c).
+"""ZMB model -> little-endian 3DS meshes, following CzanModel::Bind (Wii main.dol 0x801c4b7c).
 
 ZMB (big-endian, offsets relative to file start):
   +0x18 texture-name section {u32 count, f32 ver, u32 ptr} -> count x 32-byte names
@@ -6,9 +6,11 @@ ZMB (big-endian, offsets relative to file start):
   +0x20 node section         {count, ver, ptr}  stride 0xA0
 Material: +0 RGBA diffuse, +4 RGBA ambient, +0x10 u8 texture count, +0x17 u8 "no rescale" flag,
           +0x18 ptr -> u32 texture indices.  Colours are scaled by 255/149 when +0x17 == 0 (r2-0x4190/-0x418c).
-Node: +0 name[32], +0x2c type, +0x30 3x4 matrix (rows of 4 floats), +0x9a s16 mesh count, +0x9c ptr meshes (stride 0x40).
+Node: +0 name[32], +0x2c type (1 static, 2 skinned), +0x30 three 16-B rotation columns, +0x60 translation,
+      +0x94 s32 parent, +0x9a s16 mesh count, +0x9c ptr meshes (stride 0x40).
 Mesh: +0 material, +4 s16 extended-group flag (group stride 0x20 else 0x14), +0xa s16 group count,
       +0xc/+0x24 positions (12 B each when node ver >= 2.0, else 16 B; r2-0x4184 = 2.0),
+      +0x10/+0x28 per-position weight groups {u32 count, ptr -> 0x40-B entries: bone name, f32 weight at +0x3c},
       +0x14/+0x2c normals, +0x18/+0x30 UVs (2 x f32), +0x1c/+0x34 colours (RGBA8), +0x20 groups.
 Group: +2 u16 vertex count, +4/+8/+0xc/+0x10 ptrs to u32 indices (pos, normal, colour, uv).
 Every group is drawn with GXBegin(0x98) = GX_TRIANGLESTRIP (call sites 0x801c898c, 0x801c9058, ...).
@@ -17,6 +19,17 @@ import struct
 
 OUT_MAGIC = b"CMSH"
 VERT = struct.Struct("<3f2f3f4B")  # 36 bytes: pos, uv, normal, rgba
+SKIN_MAGIC = b"CSKN"
+SKIN_VERT = struct.Struct("<3f3f2f4B4B4f")  # 56 bytes: pos, normal, uv, rgba, 4 bone indices, 4 weights
+
+def mat_mul(a, b):
+    return [[sum(a[r][k] * b[k][c] for k in range(3)) + (a[r][3] if c == 3 else 0.0) for c in range(4)] for r in range(3)]
+
+def xform(m, p):
+    return tuple(m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3] for r in range(3))
+
+def rotate(m, n):
+    return tuple(m[r][0] * n[0] + m[r][1] * n[1] + m[r][2] * n[2] for r in range(3))
 
 class Zmb:
     def __init__(self, z):
@@ -43,24 +56,38 @@ class Zmb:
         ns = u32(0x20)
         self.node_ver = f32(ns + 4)
         self.nodes = [u32(ns + 8) + i * 0xa0 for i in range(u32(ns))]
+        self.node_index = {self.node_name(nb): i for i, nb in enumerate(self.nodes)}
 
     def node_name(self, nb):
         return self.z[nb:nb + 32].split(b"\0")[0].decode("shift_jis", "replace")
 
-    def triangles(self):
-        """Yield (material, [v0, v1, v2]) with v = (pos, uv, normal, rgba), node matrix applied."""
-        z, u32, f32 = self.z, self.u32, self.f32
-        pstride = 12 if self.node_ver >= 2.0 else 16
+    def local_matrix(self, nb):
+        """3x4 row-major, built as Bind does: rotation columns at +0x30/+0x40/+0x50, translation at +0x60."""
+        f = self.f32
+        return [[f(nb + 0x30 + c * 0x10 + r * 4) for c in range(3)] + [f(nb + 0x60 + r * 4)] for r in range(3)]
+
+    def parent(self, nb):
+        return struct.unpack_from(">i", self.z, nb + 0x94)[0]
+
+    def world_matrices(self):
+        """world = parent_world * local (PSMTXConcat 0x80214278 in FUN_801ccc88)."""
+        out = []
         for nb in self.nodes:
-            m = [f32(nb + 0x30 + i * 4) for i in range(12)]
-            xf = lambda p: tuple(m[r * 4] * p[0] + m[r * 4 + 1] * p[1] + m[r * 4 + 2] * p[2] + m[r * 4 + 3] for r in range(3))
+            l, p = self.local_matrix(nb), self.parent(nb)
+            out.append(mat_mul(out[p], l) if p >= 0 else l)
+        return out
+
+    def corners(self):
+        """Yield (node_index, material, tri); corner = (pos_index, mesh_base, pos, uv, normal, rgba), model space."""
+        z, u32 = self.z, self.u32
+        pstride = 12 if self.node_ver >= 2.0 else 16
+        for ni, nb in enumerate(self.nodes):
             mp = u32(nb + 0x9c)
             for k in range(struct.unpack_from(">h", z, nb + 0x9a)[0]):
                 mb = mp + k * 0x40
                 mat = u32(mb)
                 gstride = 0x20 if struct.unpack_from(">h", z, mb + 4)[0] else 0x14
                 pos, nrm, uv, col = u32(mb + 0x24), u32(mb + 0x2c), u32(mb + 0x30), u32(mb + 0x34)
-                ncol = u32(mb + 0x1c)
                 for g in range(struct.unpack_from(">h", z, mb + 0xa)[0]):
                     gb = u32(mb + 0x20) + g * gstride
                     n = struct.unpack_from(">H", z, gb + 2)[0]
@@ -68,21 +95,36 @@ class Zmb:
                     strip = []
                     for i in range(n):
                         pi = u32(ip + i * 4)
-                        p = xf(struct.unpack_from(">3f", z, pos + pi * pstride))
+                        p = struct.unpack_from(">3f", z, pos + pi * pstride)
                         nn = struct.unpack_from(">3f", z, nrm + u32(inn + i * 4) * 12) if inn else (0.0, 1.0, 0.0)
                         t = struct.unpack_from(">2f", z, uv + u32(iuv + i * 4) * 8) if iuv else (0.0, 0.0)
                         c = z[col + u32(icol + i * 4) * 4: col + u32(icol + i * 4) * 4 + 4] if icol else b"\xff\xff\xff\xff"
-                        strip.append((p, t, nn, c))
+                        strip.append((pi, mb, p, t, nn, c))
                     for i in range(n - 2):  # GX strip winding alternates
                         a, b, c = (strip[i], strip[i + 1], strip[i + 2]) if i % 2 == 0 else (strip[i + 1], strip[i], strip[i + 2])
-                        if a[0] != b[0] and b[0] != c[0] and a[0] != c[0]:
-                            yield mat, (a, b, c)
+                        if a[2] != b[2] and b[2] != c[2] and a[2] != c[2]:
+                            yield ni, mat, (a, b, c)
 
-def convert(zbytes, out_path, obj_path=None):
+    def influences(self, mb, pi):
+        """[(node_index, weight)] for one position (skinning in FUN_801c7c38; Bind resolves bone names in place)."""
+        z, u32 = self.z, self.u32
+        g = u32(mb + 0x28) + pi * 8
+        out = []
+        for e in range(u32(g)):
+            eb = u32(g + 4) + e * 0x40
+            name = z[eb:eb + 0x3c].split(b"\0")[0].decode("shift_jis", "replace")
+            out.append((self.node_index[name], struct.unpack_from(">f", z, eb + 0x3c)[0]))
+        return out
+
+def convert(zbytes, out_path):
+    """Static model (stage): world-space triangles batched per material.
+    Layout (LE): 'CMSH', u32 ver, ntex, nbatch; tex names[32]; batches {tex, first, count, dif[4], amb[4]}; VERT[]."""
     zm = Zmb(zbytes)
+    world = zm.world_matrices()
     by_mat = {}
-    for mat, tri in zm.triangles():
-        by_mat.setdefault(mat, []).extend(tri)
+    for ni, mat, tri in zm.corners():
+        m = world[ni]
+        by_mat.setdefault(mat, []).extend((xform(m, v[2]), v[3], rotate(m, v[4]), v[5]) for v in tri)
     verts, batches = bytearray(), []
     for mat in sorted(by_mat):  # material batching (CLAUDE.md framerate rule)
         tex, dif, amb = zm.materials[mat]
@@ -94,17 +136,40 @@ def convert(zbytes, out_path, obj_path=None):
         f.write(OUT_MAGIC + struct.pack("<III", 1, len(zm.textures), len(batches)))
         for name in zm.textures:
             f.write(name.encode("ascii", "replace")[:31].ljust(32, b"\0"))
-        f.write(b"".join(batches))
-        f.write(verts)
-    if obj_path:
-        with open(obj_path, "w") as f:
-            vi = 1
-            for mat in sorted(by_mat):
-                f.write("g mat%d\n" % mat)
-                tris = by_mat[mat]
-                for p, t, n, c in tris:
-                    f.write("v %f %f %f\nvt %f %f\n" % (*p, t[0], 1 - t[1]))
-                for i in range(0, len(tris), 3):
-                    f.write("f %d/%d %d/%d %d/%d\n" % (vi, vi, vi + 1, vi + 1, vi + 2, vi + 2))
-                    vi += 3
+        f.write(b"".join(batches) + verts)
     return len(verts) // VERT.size, len(batches), zm.textures
+
+def convert_skinned(zbytes, out_path):
+    """Character model for CPU skinning, as the Wii does in FUN_801c7c38.
+    Layout (LE): 'CSKN', u32 ver, nbones, ntex, nbatch, nvert, nidx; bones {name[32], s32 parent, f32 local[12]};
+    tex names[32]; batches {tex, first_idx, count, dif[4], amb[4]}; SKIN_VERT[]; u16 indices.
+    Rigid (type 1) node geometry is written as weight-1 vertices on its own node."""
+    zm = Zmb(zbytes)
+    verts, vmap, by_mat = bytearray(), {}, {}
+    for ni, mat, tri in zm.corners():
+        skinned = zm.u32(zm.nodes[ni] + 0x2c) == 2
+        for pi, mb, p, t, n, c in tri:
+            key = (ni, mb, pi, p, n, t, bytes(c))
+            if key not in vmap:
+                inf = zm.influences(mb, pi) if skinned else [(ni, 1.0)]
+                inf = sorted(inf, key=lambda x: -x[1])[:4]  # shortcut: top-4 influences; raise if a model needs more
+                tot = sum(w for _, w in inf) or 1.0
+                inf += [(0, 0.0)] * (4 - len(inf))
+                vmap[key] = len(vmap)
+                verts += SKIN_VERT.pack(*p, *n, *t, *c, *[b for b, _ in inf], *[w / tot for _, w in inf])
+            by_mat.setdefault(mat, []).append(vmap[key])
+    assert len(vmap) < 65536, "u16 index overflow"
+    idx, batches = bytearray(), []
+    for mat in sorted(by_mat):
+        tex, dif, amb = zm.materials[mat]
+        batches.append(struct.pack("<III4s4s", tex, len(idx) // 2, len(by_mat[mat]), dif, amb))
+        idx += struct.pack("<%dH" % len(by_mat[mat]), *by_mat[mat])
+    with open(out_path, "wb") as f:
+        f.write(SKIN_MAGIC + struct.pack("<6I", 1, len(zm.nodes), len(zm.textures), len(batches), len(vmap), len(idx) // 2))
+        for nb in zm.nodes:
+            f.write(zm.node_name(nb).encode("ascii", "replace")[:31].ljust(32, b"\0")
+                    + struct.pack("<i12f", zm.parent(nb), *sum(zm.local_matrix(nb), [])))
+        for name in zm.textures:
+            f.write(name.encode("ascii", "replace")[:31].ljust(32, b"\0"))
+        f.write(b"".join(batches) + verts + idx)
+    return len(vmap), len(idx) // 6, len(zm.nodes)
