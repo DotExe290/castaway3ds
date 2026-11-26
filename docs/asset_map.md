@@ -51,3 +51,11 @@ The game's real story opening is the in-engine cutscene system (`CttScene*`): `S
 
 ## Audio
 `sound/lib.brsar` + `lib_ENG.brsar` etc. (NW4R sound archive, ~41 MB), loaded via strings at 0x802c4e94. Named entries include `UI_OK`, `UI_CANCEL`, `UI_SELECT`, `UI_WINDOW_OPEN`, `AREA01_*` ambience, and the title BGM. Sound manager: `CzanSoundManager` / `CzanSndStrmObj`.
+
+## Game flow: title -> new game -> ship opening
+- Title state machine `FUN_8002d158` (CSelect object, state byte at +0x21ff). Fades step a 0..255 alpha by 8 per frame (short at +0x2204); menu SE ids 0xd / 0xe via `FUN_800a537c`.
+- Case 9 = mode chosen: `FUN_80035564(game, mode 0/1/2)`, then current area index = 0x1a (= Area71, the cruise ship). Start-sequence global `*(r13-0x6e40)+4` stays -1.
+- Game init `FUN_80026ae8`: start-sequence -1 -> queue command type 2 (enter current area); otherwise type 8 (scripted scene list).
+- Command queue: 16 x 0x40-byte ring (`FUN_801029f0` push, `FUN_80102ba0` pop, `FUN_80102c20` peek), consumed by `FUN_8002947c`. Command +0x14 area index, +0x38 scene, +0x3c "C" variant flag.
+- Scripted scene lists (type 8): table at 0x802d8910, 100 B each: u32 count, then 12-B entries {u32 area index, u8 scene, u8 flag bits, 2 pad, s32 param}. These are later story/flashback sequences (e.g. 3202 -> 7106 -> 7107).
+- The ship opening is area 71's event flow (Stage/Area71.bin is only 10 KB: layout/events, no terrain). Scenes 7100-7108 hold it: 7100/7102 cabin + monkey, 7101 ocean + ship zoom (establishing shot), 7103 tender/stairs, 7104 player asleep -> wakes ("op01_*"), 7105 hatch, swim, fall ("op01_rakka02"), ship burning. Exact order still to be read from the area 71 event data.
