@@ -151,7 +151,8 @@ int main(void)
 	C3D_FrameRate(30.0f); /* Wii logic step is 1/30 s in 60 Hz mode (r2-0x7ad0) */
 
 	top = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
-	C3D_RenderTargetSetOutput(top, GFX_TOP, GFX_LEFT, GX_TRANSFER_FMT_RGBA8 << 12 | GX_TRANSFER_FMT_RGB8 << 8 | 0x1000);
+	C3D_RenderTargetSetOutput(top, GFX_TOP, GFX_LEFT,
+		GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) | GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO));
 	bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
 
 	render_init();
