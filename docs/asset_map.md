@@ -24,9 +24,19 @@ The game's real story opening is the in-engine cutscene system (`CttScene*`): `S
 
 ## Stages
 `/Stage/Area%02d.bin`, `/Effect/ef_Area%02d.bin` and `Game2D/area%02d.tpl` (minimap) are loaded by `FUN_8003a9a8` through the area-index table at `0x802afa50` (`0,1,2,3,4,11,12,13,21,22,...`).
-- `Area00` = whole-island overview map.
-- **`Area01` = first playable beach (basecamp).** It holds 72 entries: ZMB terrain/props (entry 0 is the main mesh, 46 textures named `*.tga`), large TPL atlases, ZAB animations (`COL_water01_*` and others).
+- **`Area00` = the starting island**: the opening cutscene `Scene/0000` (area index 0) plays here, and its minimap `Game2D/area00.tpl` is the island outline. 72 entries; entry 0 = main ZMB (48 textures, ~19k tris, 58 materials), entry 1 = its TPL (51 images), entry 2 = collision model; then sub-model ZMB+TPL pairs with counts from the per-area table `PTR_DAT_802edf70[area]` (stage init `FUN_80036014`).
+- `Area01` = the next area (basecamp beach), same layout.
 - The game-flow state machine that picks the area and scene is `FUN_8002947c`.
+
+## Opening cutscene contents (`Scene/ENG/0000.bin`, English; the base `Scene/0000.bin` is Japanese)
+`0000Model.bin`: `Model00` = 19 player ZABs (`e01_aomuke`, `e01_getup1`, `e01_stand`, `e01_shout1`, `e01_walk2`, ...), `Model01` = 6 monkey ZABs, `Model02` = `firstaid_bag.zmb/.tpl`, `Model03` = `L_002.zmb/.tpl`, `Model04` = `title_logo.zmb/.tpl` (512x256 RGBA8).
+`0000Snd.bin`: 14 standard Nintendo DSP-ADPCM clips (`EV0000_WAKEUP`, `EV0000_FIND`, `PC_ACT_WALK09_k`, `PET_MONKEY_VOICE`, `V_STAS_AKIRA04`, ...).
+
+## Formats decoded so far
+- TPL: only formats 5 (RGB5A3), 6 (RGBA8), 14 (CMPR) occur. `tools/tpl.py`.
+- ZMB: fully walked per `CzanModel::Bind` 0x801c4b7c, drawn as GX_TRIANGLESTRIP (GXBegin 0x80236efc with 0x98). `tools/zmb.py` documents the layout.
+- Still to do: ZAB (skeletal animation), TSB (scene script, `CttScene*`), Character/chr.bin, BRSAR streams (BGM).
+- SDA bases: r2 = 0x80397d60, r13 = 0x803962e0 (set at 0x8000630c).
 
 ## Characters
 `Character/chr.bin` (models), `chr_mot_12.bin` / `chr_mot_34.bin` (motions), `toon.tpl`, `shadow.tpl`. Strings at 0x802c2130... Engine model class is `CzanModel`; ZMB/ZAB have no magic check in code, so the parsers must be found by structure.
