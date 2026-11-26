@@ -1,0 +1,19 @@
+# Copyrighted original Wii game data - never commit
+original_assets/
+
+# Converted game assets (generated from original_assets by tools/)
+romfs/
+gfx/
+packs/
+
+# Build outputs
+build/
+*.3dsx
+*.elf
+*.smdh
+*.cia
+*.map
+
+# Local
+.claude/settings.local.json
+__pycache__/
