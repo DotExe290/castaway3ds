@@ -74,3 +74,15 @@ bool scene_load(const char *id);
 bool scene_update(float dt);
 void scene_draw(C3D_RenderTarget *top, const Mesh *stage);
 const char *scene_subtitle(void);
+
+/* settings.c */
+typedef struct { u32 magic, version; u8 cam_sens, invert_x, volume, subtitles; } Settings;
+extern Settings settings;
+void settings_load(void);
+void settings_save(void);
+void settings_apply(void);
+
+/* ui.c */
+bool ui_load(void);
+void ui_water(float t, float w, float h, float scale);
+void ui_dialog(C2D_TextBuf buf, const char *text, float y);

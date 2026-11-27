@@ -3,6 +3,7 @@
  * Wii canvas is 640x480. Top screen shows the title group at 400x240 (16:9 stretch as on the Wii);
  * the menu items move to the touch screen at 0.75 scale. */
 #include "common.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,7 +16,7 @@ enum { LAYOUT_TITLE = 0, LAYOUT_ITEM_OFF = 1, LAYOUT_ITEM_ON = 5, MENU_ITEMS = 4
 #define MENU_OY          (30.0f - 250.0f * MENU_SCALE)  /* first row (y 250) at 30 */
 
 typedef struct { float cx, cy, hw, hh, alpha; } Key;
-typedef struct { u32 sprite, prio, nkeys; Key *keys; } Elem;
+typedef struct { u32 sprite, prio, blend, nkeys; Key *keys; } Elem;
 typedef struct { u32 n; Elem *e; } Layout;
 
 static Layout lay[LAYOUT_COUNT];
@@ -23,6 +24,9 @@ static u8 *lay_data;
 static C2D_SpriteSheet sheet;
 static float t_title, t_on;
 static int sel, fade, state; /* state: 0 running, 1 fading out, 2 done */
+static bool in_options;
+static int opt_sel;
+static C2D_TextBuf opt_buf;
 
 static int cmp_prio(const void *a, const void *b) /* higher CAE priority is drawn first (further back) */
 {
@@ -44,7 +48,7 @@ bool menu_load(void)
 		lay[l].e = calloc(lay[l].n, sizeof(Elem));
 		for (u32 i = 0; i < lay[l].n; i++) {
 			Elem *e = &lay[l].e[i];
-			memcpy(e, p, 12); p += 12;
+			memcpy(e, p, 16); p += 16;
 			e->keys = (Key *)p; /* 4-byte aligned: every record before is a multiple of 4 */
 			p += e->nkeys * sizeof(Key);
 		}
@@ -63,8 +67,16 @@ static void layout_draw(int l, float t, float sx, float sy, float ox, float oy)
 		C2D_Image img = C2D_SpriteSheetGetImage(sheet, e->sprite);
 		C2D_ImageTint tint;
 		C2D_AlphaImageTint(&tint, key->alpha / 255.0f);
+		if (e->blend) { /* TIT_LIGHT: additive, so only its rays brighten what is behind it */
+			C2D_Flush();
+			C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE, GPU_SRC_ALPHA, GPU_ONE);
+		}
 		C2D_DrawImageAt(img, (key->cx - key->hw) * sx + ox, (key->cy - key->hh) * sy + oy, 0.5f, &tint,
 		                2.0f * key->hw * sx / img.subtex->width, 2.0f * key->hh * sy / img.subtex->height);
+		if (e->blend) {
+			C2D_Flush();
+			C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA);
+		}
 	}
 }
 
@@ -93,10 +105,87 @@ void menu_start(void)
 	sel = 0;
 	fade = 0;
 	state = 0;
+	in_options = false;
+	if (!opt_buf) opt_buf = C2D_TextBufNew(512);
+}
+
+/* Options (3DS settings). Rows: camera sensitivity, invert camera, volume, subtitles, back. */
+enum { OPT_SENS, OPT_INVERT, OPT_VOLUME, OPT_SUBS, OPT_BACK, OPT_COUNT };
+#define OPT_Y0   34.0f
+#define OPT_ROW  36.0f
+
+static void options_change(int row, int dir)
+{
+	switch (row) {
+	case OPT_SENS:   settings.cam_sens = settings.cam_sens + dir < 1 ? 1 : settings.cam_sens + dir > 10 ? 10 : settings.cam_sens + dir; break;
+	case OPT_INVERT: settings.invert_x ^= 1; break;
+	case OPT_VOLUME: settings.volume = (int)settings.volume + dir < 0 ? 0 : settings.volume + dir > 10 ? 10 : settings.volume + dir;
+	                 settings_apply(); break;
+	case OPT_SUBS:   settings.subtitles ^= 1; break;
+	}
+}
+
+static void options_leave(void)
+{
+	settings_save();
+	in_options = false;
+	t_on = 0.0f;
+}
+
+static void options_update(u32 down)
+{
+	if (down & (KEY_DUP | KEY_CPAD_UP)) opt_sel = (opt_sel + OPT_COUNT - 1) % OPT_COUNT;
+	if (down & (KEY_DDOWN | KEY_CPAD_DOWN)) opt_sel = (opt_sel + 1) % OPT_COUNT;
+	if (down & (KEY_DLEFT | KEY_CPAD_LEFT)) options_change(opt_sel, -1);
+	if (down & (KEY_DRIGHT | KEY_CPAD_RIGHT)) options_change(opt_sel, +1);
+	if (down & KEY_A) { if (opt_sel == OPT_BACK) options_leave(); else options_change(opt_sel, +1); }
+	if (down & KEY_B) options_leave();
+	if (down & KEY_TOUCH) {
+		touchPosition tp;
+		hidTouchRead(&tp);
+		int row = (int)((tp.py - OPT_Y0) / OPT_ROW);
+		if (tp.py >= OPT_Y0 && row >= 0 && row < OPT_COUNT) {
+			opt_sel = row;
+			if (row == OPT_BACK) options_leave();
+			else options_change(row, tp.px < 160 ? -1 : +1); /* left half lowers, right half raises */
+		}
+	}
+}
+
+static void options_draw(void)
+{
+	static const char *labels[OPT_COUNT] = { "Camera Speed (C-Stick)", "Invert Camera", "Volume", "Subtitles", "Back" };
+	char value[16];
+	C2D_TextBufClear(opt_buf);
+	for (int i = 0; i < OPT_COUNT; i++) {
+		float y = OPT_Y0 + i * OPT_ROW;
+		bool on = i == opt_sel;
+		C2D_DrawRectSolid(12, y, 0.3f, 296, OPT_ROW - 6, on ? C2D_Color32(0xf0, 0xa0, 0x20, 0xd0) : C2D_Color32(0x05, 0x20, 0x40, 0xb0));
+		switch (i) {
+		case OPT_SENS:   snprintf(value, sizeof(value), "< %d >", settings.cam_sens); break;
+		case OPT_INVERT: snprintf(value, sizeof(value), "%s", settings.invert_x ? "On" : "Off"); break;
+		case OPT_VOLUME: snprintf(value, sizeof(value), "< %d >", settings.volume); break;
+		case OPT_SUBS:   snprintf(value, sizeof(value), "%s", settings.subtitles ? "On" : "Off"); break;
+		default: value[0] = 0;
+		}
+		C2D_Text t;
+		C2D_TextParse(&t, opt_buf, labels[i]);
+		C2D_TextOptimize(&t);
+		C2D_DrawText(&t, C2D_WithColor, 22, y + 7, 0.5f, 0.55f, 0.55f, C2D_Color32(255, 255, 255, 255));
+		if (value[0]) {
+			C2D_TextParse(&t, opt_buf, value);
+			C2D_TextOptimize(&t);
+			C2D_DrawText(&t, C2D_WithColor | C2D_AlignRight, 298, y + 7, 0.5f, 0.55f, 0.55f, C2D_Color32(255, 255, 255, 255));
+		}
+	}
+	C2D_Text t;
+	C2D_TextParse(&t, opt_buf, "Options");
+	C2D_TextOptimize(&t);
+	C2D_DrawText(&t, C2D_WithColor | C2D_AlignCenter, 160, 6, 0.5f, 0.7f, 0.7f, C2D_Color32(255, 255, 255, 255));
 }
 
 /* Returns the chosen item once the fade-out finishes, -1 otherwise. Only Survivor Mode (0) is selectable
- * for now; Treasure Hunt / Mini-Games / Options highlight but have no mode behind them yet. */
+ * for now; Treasure Hunt / Mini-Games highlight but have no mode behind them yet. Options opens 3DS settings. */
 int menu_update(u32 down, float dt)
 {
 	t_title += dt;
@@ -107,6 +196,7 @@ int menu_update(u32 down, float dt)
 		return state == 2 ? sel : -1;
 	}
 	if (t_title < title_length()) return -1; /* menu slides in once the logo has faded up */
+	if (in_options) { options_update(down); return -1; }
 	int prev = sel;
 	if (down & (KEY_DUP | KEY_CPAD_UP)) sel = (sel + MENU_ITEMS - 1) % MENU_ITEMS;
 	if (down & (KEY_DDOWN | KEY_CPAD_DOWN)) sel = (sel + 1) % MENU_ITEMS;
@@ -120,6 +210,7 @@ int menu_update(u32 down, float dt)
 	}
 	if (sel != prev) t_on = 0.0f;
 	if (confirm && sel == 0) state = 1;
+	if (confirm && sel == 3) { in_options = true; opt_sel = 0; }
 	return -1;
 }
 
@@ -128,13 +219,16 @@ void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 	C2D_Prepare();
 	C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(top);
+	ui_water(t_title, 400, 240, 1.0f);
 	layout_draw(LAYOUT_TITLE, t_title, 400.0f / 640.0f, 240.0f / 480.0f, 0.0f, 0.0f);
 	if (fade) C2D_DrawRectSolid(0, 0, 0.9f, 400, 240, C2D_Color32(0, 0, 0, fade));
 
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
+	ui_water(t_title, 320, 240, 1.0f);
 	float tm = t_title - title_length();
-	if (tm >= 0.0f)
+	if (in_options) options_draw();
+	else if (tm >= 0.0f)
 		for (int i = 0; i < MENU_ITEMS; i++) {
 			if (i == sel) layout_draw(LAYOUT_ITEM_ON + i, t_on, MENU_SCALE, MENU_SCALE, MENU_OX, MENU_OY);
 			else layout_draw(LAYOUT_ITEM_OFF + i, tm, MENU_SCALE, MENU_SCALE, MENU_OX, MENU_OY);

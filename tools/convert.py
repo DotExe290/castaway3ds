@@ -79,7 +79,7 @@ TITLE_MAX_W = 1024  # tex3ds atlas limit; TIT_LIGHT (854x480) is halved to fit
 def title_sheet():
     """Title + main menu from select_ENG.bin: one sprite atlas (ui/title.t3x) and the CAE keyframes (ui/title.lay).
     'CLAY' (LE): u32 nlayouts; per layout u32 nelem; per element u32 sprite, u32 priority (CAE id 12),
-    u32 nkeys, then nkeys x f32 {cx, cy, half_w, half_h, alpha} on the 640x480 canvas."""
+    u32 blend (CAE id 30), u32 nkeys, then nkeys x f32 {cx, cy, half_w, half_h, alpha} on the 640x480 canvas."""
     import cae
     d = read("select/select_ENG.bin")
     groups = wiiarc.parse(d, wiiarc.parse(d)[0][1])
@@ -95,7 +95,8 @@ def title_sheet():
         elems = cae.parse(d, sub[1][1])
         lay += struct.pack("<I", len(elems))
         for e in elems:
-            lay += struct.pack("<III", first + e["tex"], int(e["keys"][0].get(12, 0)), len(e["keys"]))
+            # CAE id 30 appears only on TIT_LIGHT (value 8): drawn additively over the scene behind the title
+            lay += struct.pack("<IIII", first + e["tex"], int(e["keys"][0].get(12, 0)), int(e["keys"][0].get(30, 0)), len(e["keys"]))
             for k in e["keys"]:
                 lay += struct.pack("<5f", k.get(8, 0), k.get(9, 0), k.get(6, 0), k.get(7, 0), k.get(24, 255))
     t3s = os.path.join(TMP, "title.t3s")
@@ -110,12 +111,35 @@ def title_sheet():
         f.write(b"CLAY" + lay)
     return len(sprites)
 
+def common_sheet():
+    """ui/common.t3x: sprites 0-29 = animated water (Scene/ENG/7101.bin oacean.tpl images 1-30, 15 fps per the ocean
+    material keys), 30 = dialogue banner middle, 31 = top cap, 32 = bottom cap (Game2D/ENG/Cmn2D.bin group 1,
+    p_ber_serif02/01/03), 33 = name frame (p_t_waku_on)."""
+    s = read("Scene/ENG/7101.bin")
+    o, _ = find(s, 0, "oacean.tpl")
+    water = list(tpl.images(s, o))[1:31]
+    d = read("Game2D/ENG/Cmn2D.bin")
+    groups = wiiarc.parse(d)  # Cmn2D.bin keeps its groups at the top level
+    sub = wiiarc.parse(d, groups[1][1])
+    tpls = [e for e in sub if d[e[1]:e[1] + 4] == b"WII\0"]
+    dialog = [img for _, to, _ in wiiarc.parse(d, tpls[0][1]) if d[to:to + 4] == b"\x00\x20\xaf\x30" for img in tpl.images(d, to)][:4]
+    t3s = os.path.join(TMP, "common.t3s")
+    with open(t3s, "w") as f:
+        f.write("--atlas -f rgba8888 -z auto\n")
+        for i, (w, h, fmt, px) in enumerate(water + dialog):
+            png = os.path.join(TMP, "common_%02d.png" % i)
+            tpl.write_png(png, w, h, px)
+            f.write(os.path.basename(png) + "\n")
+    tex3ds(["-i", t3s], os.path.join(OUT, "ui", "common.t3x"))
+    return len(water), len(dialog)
+
 def main():
     for sub in ("ui", "stage", "chr", "anim", "snd"):
         os.makedirs(os.path.join(OUT, sub), exist_ok=True)
     os.makedirs(TMP, exist_ok=True)
 
     print("title sprites:", title_sheet())
+    print("common sheet water/dialog:", common_sheet())
 
     a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
     nv, nb, tex = zmb.convert(a[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "stage", "area00.cmsh"))

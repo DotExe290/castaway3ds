@@ -19,8 +19,11 @@
 #define CAM_OFS_Z        (-80.0f)
 #define CAM_PITCH        (-0.13962634f) /* +0x39c.x = r2-0x7884 */
 #define CAM_YAW          3.1415927f  /* +0x39c.y = r2-0x7880 */
-/* 3DS hardware calibration, not gameplay: circle pad noise floor */
+/* 3DS hardware calibration, not gameplay: circle pad / C-Stick noise floor */
 #define PAD_DEADZONE     20
+/* C-Stick camera (the Wii has no second stick): full deflection turns cam_sens x 0.6 degrees per frame
+ * (3DS design choice; sensitivity 1-10 in Options) */
+#define CSTICK_DEG_PER_STEP 0.6f
 
 typedef enum { ST_TITLE, ST_SCENE, ST_GAME } State;
 
@@ -35,6 +38,7 @@ static Skel *player;
 static Anim *anim_stand, *anim_run;
 static Sound *snd_step;
 static C2D_TextBuf text_buf;
+static float ui_time; /* drives the water animation on every screen */
 
 static struct { float x, y, z, yaw, anim_t; bool moving; int last_loop; Expr expr; } pc;
 static float cam_yaw = CAM_YAW;
@@ -88,7 +92,13 @@ static void game_update(u32 down, u32 held)
 		float target = atan2f(dx, dz);
 		pc.yaw += wrap_angle(target - pc.yaw) * PC_TURN_BLEND;
 	}
-	if (down & (KEY_L | KEY_R)) cam_yaw = pc.yaw + TWO_PI / 2; /* recentre behind the player */
+	if (down & KEY_L) cam_yaw = pc.yaw + TWO_PI / 2; /* recentre behind the player */
+	circlePosition cs;
+	hidCstickRead(&cs);
+	if (abs(cs.dx) > PAD_DEADZONE) {
+		float turn = (cs.dx / 146.0f) * settings.cam_sens * CSTICK_DEG_PER_STEP * (TWO_PI / 360.0f);
+		cam_yaw -= settings.invert_x ? -turn : turn;
+	}
 
 	pc.anim_t += 1.0f / 30.0f;
 	const Anim *a = pc.moving ? anim_run : anim_stand;
@@ -123,10 +133,11 @@ static void game_draw(void)
 	C2D_Prepare();
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
+	ui_water(ui_time, 320, 240, 1.0f);
 	draw_image(minimap_sheet, 0, 40, 0);
 	C2D_TextBufClear(text_buf);
 	C2D_Text t;
-	C2D_TextParse(&t, text_buf, "Circle Pad: move   L/R: camera   START: title");
+	C2D_TextParse(&t, text_buf, "Circle Pad: move   C-Stick: camera   L: reset camera");
 	C2D_TextOptimize(&t);
 	C2D_DrawText(&t, C2D_WithColor, 4, 222, 0.5f, 0.45f, 0.45f, C2D_Color32(255, 255, 255, 255));
 }
@@ -137,14 +148,9 @@ static void scene_frame(bool on_stage)
 	scene_draw(top, on_stage ? &stage : NULL);
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
+	ui_water(ui_time, 320, 240, 1.0f);
 	const char *line = scene_subtitle();
-	if (line) {
-		C2D_Text t;
-		C2D_TextBufClear(text_buf);
-		C2D_TextParse(&t, text_buf, line);
-		C2D_TextOptimize(&t);
-		C2D_DrawText(&t, C2D_WithColor, 12, 80, 0.5f, 0.6f, 0.6f, C2D_Color32(255, 255, 255, 255));
-	}
+	if (line && settings.subtitles) ui_dialog(text_buf, line, 68);
 }
 
 int main(void)
@@ -164,9 +170,11 @@ int main(void)
 
 	render_init();
 	audio_init();
+	settings_load();
+	settings_apply();
 	text_buf = C2D_TextBufNew(256);
 	minimap_sheet = C2D_SpriteSheetLoad("romfs:/ui/minimap.t3x");
-	bool ok = menu_load() && minimap_sheet
+	bool ok = menu_load() && ui_load() && minimap_sheet
 	       && mesh_load_static(&stage, "romfs:/stage/area00.cmsh", "romfs:/stage/area00")
 	       && ground_load("romfs:/stage/area00_col.cmsh")
 	       && (player = skel_load("romfs:/chr/chr01.cskn", "romfs:/chr/chr01"))
@@ -187,6 +195,7 @@ int main(void)
 	while (aptMainLoop()) {
 		hidScanInput();
 		u32 down = hidKeysDown(), held = hidKeysHeld();
+		ui_time += 1.0f / 30.0f;
 
 		if (st == ST_TITLE) {
 			if (menu_update(down, 1.0f / 30.0f) == 0) { scene_idx = 0; st = scene_load(opening[0]) ? ST_SCENE : ST_GAME; if (st == ST_GAME) game_start(); }
