@@ -283,6 +283,14 @@ void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 	C2D_SceneBegin(bottom);
 	ui_sand(320, 240);
 	float tm = t_title - title_length();
+	if (!audio_available()) { /* ndspInit failed: the DSP firmware dump is missing from the SD card */
+		C2D_Text t;
+		C2D_TextBufClear(opt_buf);
+		C2D_TextParse(&t, opt_buf, "No sound: copy dspfirm.cdc to sdmc:/3ds/");
+		C2D_TextOptimize(&t);
+		C2D_DrawRectSolid(0, 222, 0.85f, 320, 18, C2D_Color32(0, 0, 0, 180));
+		C2D_DrawText(&t, C2D_WithColor | C2D_AlignCenter, 160, 224, 0.9f, 0.4f, 0.4f, C2D_Color32(255, 220, 120, 255));
+	}
 	if (in_options) options_draw();
 	else if (tm >= 0.0f)
 		for (int i = 0; i < MENU_ITEMS; i++) {

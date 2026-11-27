@@ -57,6 +57,7 @@ void anim_free(Anim *a);
 typedef struct Sound Sound;
 bool audio_init(void);
 void audio_exit(void);
+bool audio_available(void);
 Sound *sound_load(const char *path);
 void sound_play(const Sound *s, int channel, bool loop, float volume);
 void sound_stop(int channel);

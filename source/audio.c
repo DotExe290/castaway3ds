@@ -38,6 +38,8 @@ bool audio_init(void)
 	return audio_ok;
 }
 
+bool audio_available(void) { return audio_ok; }
+
 void audio_exit(void)
 {
 	if (audio_ok) ndspExit();
