@@ -212,8 +212,15 @@ int main(void)
 	State st = ST_TITLE;
 	int scene_idx = 0;
 	menu_start();
+	u64 last_ms = osGetTime();
 	while (aptMainLoop()) {
 		hidScanInput();
+		/* Cutscenes run on the wall clock: their voice clips play on the DSP in real time, so a slow frame must not
+		 * slow the timeline (the Wii holds a fixed 1/30 s step because it never drops frames). Clamped for loads. */
+		u64 now_ms = osGetTime();
+		float real_dt = (now_ms - last_ms) / 1000.0f;
+		last_ms = now_ms;
+		if (real_dt > 0.1f) real_dt = 1.0f / 30.0f; /* a load or pause just happened: don't jump the timeline */
 		u32 down = hidKeysDown(), held = hidKeysHeld();
 
 		if (st == ST_TITLE) {
@@ -222,7 +229,7 @@ int main(void)
 		} else if (st == ST_SCENE) {
 			/* START skips the current scene (3DS convenience; the Wii skip input is not ported yet) */
 			if (skip_pressed(down)) { game_start(); st = ST_GAME; } /* 3DS: skip the whole opening */
-			else if (!scene_update(1.0f / 30.0f) || (down & KEY_START)) {
+			else if (!scene_update(real_dt) || (down & KEY_START)) {
 				if (++scene_idx < OPENING_COUNT && scene_load(opening[scene_idx])) {}
 				else { game_start(); st = ST_GAME; }
 			}
