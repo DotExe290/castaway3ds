@@ -79,3 +79,11 @@ The game's real story opening is the in-engine cutscene system (`CttScene*`): `S
 - Cam calc `FUN_801086f0`: evaluator + `FUN_8010d89c` (normalise matrix axes).
 - Mdl calc `FUN_80109084`: model slot = s8 at data+0xe; on segment change reads record (20 B; 12 B for TSB ver < r2-0x5f4c) at tsb + data[8] + seg*20: +5 s8 animation index (-1 -> 0), +7/+8/+9 u8, +0xa u16 -> `FUN_8010ab68(models, slot, anim, ...)`; record +0xc/+0x10 = optional (t, value) float curve -> obj+0x134. Model placed with `FUN_801cbf08(model, 0, world)`; character slots scaled via `FUN_8010d82c`.
 - Still to decode: model list (slot -> Model0N.bin / character), FUN_8010ab68 argument meaning, Msg (subtitles from ZMS text), Fade, Snd trigger records, how the scene applies the Cam matrix (view convention + FOV), Eff.
+
+## Sound (lib_ENG.brsar)
+- Every sound is an RSEQ (DataRef data_type 1 at SoundInfo +0x18). SeqSoundInfo: u32 command offset, u32 bank id.
+- BGM ids -> sound index table 0x802c4a18 (resolver FUN_800a50d0, play FUN_800a537c). Title: id 0xd = 519 `B_TITLE`
+  (CSelect FUN_8002d158), submenu id 0xe = 520 `B_MENU01`. B_TITLE uses bank 101 (BANK_INST01), ends after ~32.6 s (no loop).
+- UI ids 0-3 = sounds 0-3 (UI_OK/CANCEL/SELECT/NO); CSelect cursor handler FUN_8002fc38 plays 2 on move, 0 on confirm,
+  1 on back, 3 on a locked item. Each UI sound is one note (key 60) on BANK_SYS_COMMON (bank 0).
+- Sky: Stage/bg.bin, table 0x802c31e0 (16 entries), loader FUN_80081870, draw FUN_80081ca8 / FUN_80081d7c.

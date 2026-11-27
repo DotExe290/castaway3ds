@@ -36,6 +36,13 @@ static C2D_TextBuf opt_buf;
 #define TITLE_FAR  10000.0f
 enum { TM_BG, TM_PALM, TM_CAM, TM_COUNT };
 static Skel *tmodel[TM_COUNT];
+
+/* Menu audio (tools/convert.py audio()): BGM id 0xd = B_TITLE started by CSelect (Wii main.dol: 0x8002d158);
+ * UI ids from the cursor handler 0x8002fc38: 0 UI_OK confirm, 1 UI_CANCEL back, 2 UI_SELECT move, 3 UI_NO locked. */
+enum { CH_UI = 0, CH_BGM = 23 };
+enum { UI_OK, UI_CANCEL, UI_SELECT, UI_NO, UI_COUNT };
+static Sound *bgm, *ui_snd[UI_COUNT];
+static void ui_play(int id) { sound_play(ui_snd[id], CH_UI, false, 1.0f); }
 static Anim *tanim[TM_COUNT];
 
 static int cmp_prio(const void *a, const void *b) /* higher CAE priority is drawn first (further back) */
@@ -60,6 +67,13 @@ bool menu_load(void)
 		snprintf(ap, sizeof(ap), "romfs:/title/%s.canm", names[i]);
 		if (!(tmodel[i] = skel_load(mp, tp)) || !(tanim[i] = anim_load(ap))) return false;
 	}
+	static const char *ui_names[UI_COUNT] = { "ui_ok", "ui_cancel", "ui_select", "ui_no" };
+	for (int i = 0; i < UI_COUNT; i++) {
+		char sp[48];
+		snprintf(sp, sizeof(sp), "romfs:/snd/%s.cdsp", ui_names[i]);
+		if (!(ui_snd[i] = sound_load(sp))) return false;
+	}
+	if (!(bgm = sound_load("romfs:/bgm/b_title.cpcm"))) return false;
 	u8 *p = lay_data + 4;
 	u32 n;
 	memcpy(&n, p, 4); p += 4;
@@ -128,6 +142,9 @@ void menu_start(void)
 	state = 0;
 	in_options = false;
 	if (!opt_buf) opt_buf = C2D_TextBufNew(512);
+	/* 3DS: B_TITLE ends after one pass (its RSEQ has no loop); the Wii title then times out to the attract demo,
+	 * which is not ported, so the theme repeats instead of falling silent. */
+	sound_play(bgm, CH_BGM, true, 1.0f);
 }
 
 /* Options (3DS settings). Rows: camera sensitivity, invert camera, volume, subtitles, back. */
@@ -148,6 +165,7 @@ static void options_change(int row, int dir)
 
 static void options_leave(void)
 {
+	ui_play(UI_CANCEL);
 	settings_save();
 	in_options = false;
 	t_on = 0.0f;
@@ -155,8 +173,10 @@ static void options_leave(void)
 
 static void options_update(u32 down)
 {
+	int prev = opt_sel;
 	if (down & (KEY_DUP | KEY_CPAD_UP)) opt_sel = (opt_sel + OPT_COUNT - 1) % OPT_COUNT;
 	if (down & (KEY_DDOWN | KEY_CPAD_DOWN)) opt_sel = (opt_sel + 1) % OPT_COUNT;
+	if (down & (KEY_DLEFT | KEY_CPAD_LEFT | KEY_DRIGHT | KEY_CPAD_RIGHT)) ui_play(UI_SELECT);
 	if (down & (KEY_DLEFT | KEY_CPAD_LEFT)) options_change(opt_sel, -1);
 	if (down & (KEY_DRIGHT | KEY_CPAD_RIGHT)) options_change(opt_sel, +1);
 	if (down & KEY_A) { if (opt_sel == OPT_BACK) options_leave(); else options_change(opt_sel, +1); }
@@ -168,9 +188,10 @@ static void options_update(u32 down)
 		if (tp.py >= OPT_Y0 && row >= 0 && row < OPT_COUNT) {
 			opt_sel = row;
 			if (row == OPT_BACK) options_leave();
-			else options_change(row, tp.px < 160 ? -1 : +1); /* left half lowers, right half raises */
+			else { options_change(row, tp.px < 160 ? -1 : +1); ui_play(UI_SELECT); } /* left half lowers, right raises */
 		}
 	}
+	if (opt_sel != prev && in_options) ui_play(UI_SELECT);
 }
 
 static void options_draw(void)
@@ -213,7 +234,8 @@ int menu_update(u32 down, float dt)
 	t_on += dt;
 	if (state == 1) {
 		fade += FADE_STEP;
-		if (fade >= 255) { fade = 255; state = 2; }
+		if (fade >= 255) { fade = 255; state = 2; sound_stop(CH_BGM); }
+		else sound_volume(CH_BGM, (255 - fade) / 255.0f); /* music fades with the screen */
 		return state == 2 ? sel : -1;
 	}
 	if (t_title < title_length()) return -1; /* menu slides in once the logo has faded up */
@@ -229,9 +251,10 @@ int menu_update(u32 down, float dt)
 		for (int i = 0; i < MENU_ITEMS; i++)
 			if (tp.py >= item_y(i) - half && tp.py < item_y(i) + half) { sel = i; confirm = true; }
 	}
-	if (sel != prev) t_on = 0.0f;
-	if (confirm && sel == 0) state = 1;
-	if (confirm && sel == 3) { in_options = true; opt_sel = 0; }
+	if (sel != prev) { t_on = 0.0f; ui_play(UI_SELECT); }
+	if (confirm && sel == 0) { state = 1; ui_play(UI_OK); }
+	if (confirm && (sel == 1 || sel == 2)) ui_play(UI_NO); /* modes not ported yet: locked-item sound */
+	if (confirm && sel == 3) { in_options = true; opt_sel = 0; ui_play(UI_OK); }
 	return -1;
 }
 

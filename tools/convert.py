@@ -178,6 +178,52 @@ def title_scene():
         n, o, s = anims[i]
         zab.convert(d[o:o + s], os.path.join(OUT, "title", name + ".canm"))
 
+# Title menu sounds. BGM id 0xd -> sound 519 via table 0x802c4a18 (FUN_800a50d0), started by CSelect FUN_8002d158.
+# UI ids from CSelect cursor FUN_8002fc38: 0 confirm, 1 back, 2 cursor move, 3 locked item; same table -> sounds 0-3.
+UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT", "ui_no": "UI_NO"}
+BGM_SOUNDS = {"b_title": "B_TITLE"}
+
+def audio():
+    """lib_ENG.brsar: every sound is an RSEQ. UI clips are one note on one instrument, so the instrument's DSP-ADPCM
+    wave is written as-is with its playback rate/gain; music is rendered offline (tools/rseq.py) to PCM16."""
+    import brsar, rseq
+    d = read("sound/lib_ENG.brsar")
+    r = brsar.Rsar(d)
+    by_name = {s["name"]: s for s in r.sounds}
+    os.makedirs(os.path.join(OUT, "bgm"), exist_ok=True)
+    banks = {}
+    def bank(i):
+        if i not in banks:
+            bm, bw = r.file_data(r.banks[i][1])
+            banks[i] = (rseq.Bank(bm), rseq.parse_rwar(bw))
+        return banks[i]
+    for out, name in UI_SOUNDS.items():
+        s = by_name[name]
+        start, bank_id = struct.unpack_from(">II", d, s["detail"])  # SeqSoundInfo: data offset, bank id
+        seq, _ = r.file_data(s["file"])
+        notes = rseq.run_sequence(seq, start)[0]
+        assert len(notes) == 1, (name, notes)
+        tick, length, key, vel, prg, tvol, pan, transpose, bend = notes[0]
+        b, waves = bank(bank_id)
+        ip = b.inst(prg, key, vel)
+        w = waves[ip["wave"]]
+        rate = w.rate * ip["tune"] * 2.0 ** ((key + transpose - ip["key"]) / 12.0)
+        gain = (vel / 127.0) ** 2 * (tvol / 127.0) ** 2 * (ip["volume"] / 127.0) ** 2 * (s["volume"] / 127.0) ** 2
+        with open(os.path.join(OUT, "snd", out + ".cdsp"), "wb") as f:
+            f.write(b"CDSP" + struct.pack("<IIIHHII16hHhhH", w.samples, w.end_nib + 1, int(round(rate)), w.loop,
+                                         int(round(gain * 32767)), w.loop_nib, w.end_nib, *w.coef, w.ps, w.yn1,
+                                         w.yn2, 0) + w.adpcm)
+    for out, name in BGM_SOUNDS.items():
+        s = by_name[name]
+        start, bank_id = struct.unpack_from(">II", d, s["detail"])
+        seq, _ = r.file_data(s["file"])
+        b, waves = bank(bank_id)
+        mix, loop = rseq.render(seq, start, b, waves, s["volume"])
+        pcm = rseq.to_pcm16(mix)
+        with open(os.path.join(OUT, "bgm", out + ".cpcm"), "wb") as f:  # CPCM: frames, rate, channels, loop flag, loop frame
+            f.write(b"CPCM" + struct.pack("<IIHHI", len(pcm), rseq.OUT_RATE, 2, 1, loop or 0) + pcm.tobytes())
+        print("bgm %s: %.1f s, loop %s" % (name, len(pcm) / rseq.OUT_RATE, loop))
+
 def main():
     for sub in ("ui", "stage", "chr", "anim", "snd"):
         os.makedirs(os.path.join(OUT, sub), exist_ok=True)
@@ -187,6 +233,7 @@ def main():
     print("common sheet water/dialog:", common_sheet())
     title_scene()
     sky()
+    audio()
 
     a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
     nv, nb, tex = zmb.convert(a[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "stage", "area00.cmsh"))
