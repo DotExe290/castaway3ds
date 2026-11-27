@@ -4,8 +4,8 @@ ZMB (big-endian, offsets relative to file start):
   +0x18 texture-name section {u32 count, f32 ver, u32 ptr} -> count x 32-byte names
   +0x1c material section     {count, ver, ptr}  stride 0x50 if ver >= 3.0 else 0x38   (r2-0x4194 = 3.0)
   +0x20 node section         {count, ver, ptr}  stride 0xA0
-Material: +0 RGBA diffuse, +4 RGBA ambient, +0x10 u8 texture count, +0x17 u8 "no rescale" flag,
-          +0x18 ptr -> u32 texture indices.  Colours are scaled by 255/149 when +0x17 == 0 (r2-0x4190/-0x418c).
+Material: +0 RGBA diffuse, +4 RGBA ambient, +0x10 u8 second colour channel, +0x17 u8 "no rescale" flag,
+          +0x18 ptr -> u32 texture-frame list (runtime frame index, starts at 0).  Colours are scaled by 255/149 when +0x17 == 0 (r2-0x4190/-0x418c).
 Node: +0 name[32], +0x2c type (1 static, 2 skinned), +0x30 three 16-B rotation columns, +0x60 translation,
       +0x94 s32 parent, +0x9a s16 mesh count, +0x9c ptr meshes (stride 0x40).
 Mesh: +0 material, +4 s16 extended-group flag (group stride 0x20 else 0x14), +0xa s16 group count,
@@ -52,7 +52,7 @@ class Zmb:
             else:
                 dif = [int(255.0 * c / 149.0) & 0xff for c in dif[:3]] + [255]
                 amb = [int(255.0 * c / 149.0) & 0xff for c in amb[:3]] + [255]
-            tex = u32(u32(b + 0x18)) if z[b + 0x10] else 0xffffffff
+            tex = u32(u32(b + 0x18)) if u32(b + 0x18) else 0xffffffff  # frame 0 of the texture list (draw FUN_801c7e58)
             self.materials.append((tex, bytes(dif), bytes(amb)))
         ns = u32(0x20)
         self.node_ver = f32(ns + 4)

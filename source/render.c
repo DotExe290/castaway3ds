@@ -44,7 +44,7 @@ void render_begin3d(const C3D_Mtx *proj)
 {
 	C3D_BindProgram(&program);
 	C3D_SetAttrInfo(&attr);
-	C3D_DepthTest(true, GPU_GREATER, GPU_WRITE_ALL);
+	C3D_DepthTest(true, GPU_GEQUAL, GPU_WRITE_ALL); /* equal passes: eye/mouth materials are coplanar decals drawn after the face */
 	C3D_CullFace(GPU_CULL_NONE); /* shortcut: GX cull mode per material not ported yet; draws both faces */
 	C3D_AlphaTest(true, GPU_GREATER, 0);
 	C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA);
