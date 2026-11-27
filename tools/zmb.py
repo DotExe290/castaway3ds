@@ -20,6 +20,7 @@ import struct
 OUT_MAGIC = b"CMSH"
 VERT = struct.Struct("<3f2f3f4B")  # 36 bytes: pos, uv, normal, rgba
 SKIN_MAGIC = b"CSKN"
+SUB_MATERIAL_BASE = 1000  # second-pass batches sort after their base material
 NO_MATERIAL = (0xffffffff, bytes([255] * 4), bytes([255] * 4))  # collision models have no material section
 SKIN_VERT = struct.Struct("<3f3f2f4B4B4f")  # 56 bytes: pos, normal, uv, rgba, 4 bone indices, 4 weights
 
@@ -43,7 +44,7 @@ class Zmb:
                          for i in range(u32(ts))] if ts else []
         ms = u32(0x1c)  # 0 for collision models; Bind skips the section then
         mstride = 0x50 if ms and f32(ms + 4) >= 3.0 else 0x38
-        self.materials = []
+        self.materials, self.sub_materials = [], {}
         for i in range(u32(ms) if ms else 0):
             b = u32(ms + 8) + i * mstride
             dif, amb = list(z[b:b + 4]), list(z[b + 4:b + 8])
@@ -54,10 +55,20 @@ class Zmb:
                 amb = [int(255.0 * c / 149.0) & 0xff for c in amb[:3]] + [255]
             tex = u32(u32(b + 0x18)) if u32(b + 0x18) else 0xffffffff  # frame 0 of the texture list (draw FUN_801c7e58)
             self.materials.append((tex, bytes(dif), bytes(amb)))
+            # Sub-material (+0x2a count, +0x2c ptr): FUN_801c7e58 redraws the mesh with it and UV set 2 (group +0x14)
+            # unless its +0x13 flag is set (other paths FUN_801ceab4/FUN_801cef9c, not ported). Faces use it for eyes/mouth.
+            sp = u32(b + 0x2c)
+            if struct.unpack_from(">h", z, b + 0x2a)[0] and sp and z[sp + 0x13] == 0 and u32(sp + 0x18):
+                self.sub_materials[i] = (u32(u32(sp + 0x18)), bytes(dif), bytes(amb))
         ns = u32(0x20)
         self.node_ver = f32(ns + 4)
         self.nodes = [u32(ns + 8) + i * 0xa0 for i in range(u32(ns))]
         self.node_index = {self.node_name(nb): i for i, nb in enumerate(self.nodes)}
+
+    def material(self, mat):
+        if mat - SUB_MATERIAL_BASE in self.sub_materials:  # raw out-of-range indices (e.g. 9010) stay untextured
+            return self.sub_materials[mat - SUB_MATERIAL_BASE]
+        return self.materials[mat] if mat < len(self.materials) else NO_MATERIAL
 
     def node_name(self, nb):
         return self.z[nb:nb + 32].split(b"\0")[0].decode("shift_jis", "replace")
@@ -101,10 +112,16 @@ class Zmb:
                         t = struct.unpack_from(">2f", z, uv + u32(iuv + i * 4) * 8) if iuv else (0.0, 0.0)
                         c = z[col + u32(icol + i * 4) * 4: col + u32(icol + i * 4) * 4 + 4] if icol else b"\xff\xff\xff\xff"
                         strip.append((pi, mb, p, t, nn, c))
-                    for i in range(n - 2):  # GX strip winding alternates
-                        a, b, c = (strip[i], strip[i + 1], strip[i + 2]) if i % 2 == 0 else (strip[i + 1], strip[i], strip[i + 2])
-                        if a[2] != b[2] and b[2] != c[2] and a[2] != c[2]:
-                            yield ni, mat, (a, b, c)
+                    passes = [(mat, strip)]
+                    if gstride == 0x20 and mat in self.sub_materials and u32(gb + 0x14):
+                        iuv2 = u32(gb + 0x14)
+                        passes.append((SUB_MATERIAL_BASE + mat, [v[:3] + (struct.unpack_from(">2f", z, uv + u32(iuv2 + i * 4) * 8),) + v[4:]
+                                                                for i, v in enumerate(strip)]))
+                    for pmat, pstrip in passes:
+                        for i in range(n - 2):  # GX strip winding alternates
+                            a, b, c = (pstrip[i], pstrip[i + 1], pstrip[i + 2]) if i % 2 == 0 else (pstrip[i + 1], pstrip[i], pstrip[i + 2])
+                            if a[2] != b[2] and b[2] != c[2] and a[2] != c[2]:
+                                yield ni, pmat, (a, b, c)
 
     def influences(self, mb, pi):
         """[(node_index, weight)] for one position (skinning in FUN_801c7c38; Bind resolves bone names in place)."""
@@ -131,7 +148,7 @@ def convert(zbytes, out_path, only_node=None):
         by_mat.setdefault(mat, []).extend((xform(m, v[2]), v[3], rotate(m, v[4]), v[5]) for v in tri)
     verts, batches = bytearray(), []
     for mat in sorted(by_mat):  # material batching (CLAUDE.md framerate rule)
-        tex, dif, amb = zm.materials[mat] if mat < len(zm.materials) else NO_MATERIAL
+        tex, dif, amb = zm.material(mat)
         first = len(verts) // VERT.size
         for p, t, n, c in by_mat[mat]:
             verts += VERT.pack(*p, *t, *n, *c)
@@ -165,7 +182,7 @@ def convert_skinned(zbytes, out_path):
     assert len(vmap) < 65536, "u16 index overflow"
     idx, batches = bytearray(), []
     for mat in sorted(by_mat):
-        tex, dif, amb = zm.materials[mat] if mat < len(zm.materials) else NO_MATERIAL
+        tex, dif, amb = zm.material(mat)
         batches.append(struct.pack("<III4s4s", tex, len(idx) // 2, len(by_mat[mat]), dif, amb))
         idx += struct.pack("<%dH" % len(by_mat[mat]), *by_mat[mat])
     with open(out_path, "wb") as f:
