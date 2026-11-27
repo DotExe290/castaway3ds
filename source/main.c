@@ -142,7 +142,7 @@ static void game_draw(void)
 	C2D_Text t;
 	C2D_TextParse(&t, text_buf, "Circle Pad: move   C-Stick: camera   L: reset camera");
 	C2D_TextOptimize(&t);
-	C2D_DrawText(&t, C2D_WithColor, 4, 222, 0.5f, 0.45f, 0.45f, C2D_Color32(255, 255, 255, 255));
+	C2D_DrawText(&t, C2D_WithColor | C2D_AlignCenter, 160, 222, 0.5f, 0.38f, 0.38f, C2D_Color32(255, 255, 255, 255));
 }
 
 /* 3DS-only: skip the remaining opening scenes straight to gameplay (SELECT, or tap the bottom strip). */
@@ -169,7 +169,7 @@ static void scene_frame(bool on_stage)
 	C2D_TextParse(&t, text_buf, "START: next scene   SELECT / tap here: skip intro");
 	C2D_TextOptimize(&t);
 	C2D_DrawRectSolid(0, SKIP_Y, 0.4f, 320, 240 - SKIP_Y, C2D_Color32(255, 255, 255, 40));
-	C2D_DrawText(&t, C2D_WithColor | C2D_AlignCenter, 160, SKIP_Y + 6, 0.5f, 0.45f, 0.45f, C2D_Color32(255, 255, 255, 200));
+	C2D_DrawText(&t, C2D_WithColor | C2D_AlignCenter, 160, SKIP_Y + 7, 0.5f, 0.38f, 0.38f, C2D_Color32(255, 255, 255, 200));
 }
 
 int main(void)

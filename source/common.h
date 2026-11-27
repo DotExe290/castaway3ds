@@ -88,5 +88,5 @@ void settings_apply(void);
 
 /* ui.c */
 bool ui_load(void);
-void ui_water(float t, float w, float h, float scale);
+void ui_sand(float w, float h);
 void ui_dialog(C2D_TextBuf buf, const char *text, float y);

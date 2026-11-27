@@ -49,6 +49,9 @@ bool menu_load(void)
 	size_t size;
 	lay_data = read_file("romfs:/ui/title.lay", &size);
 	if (!sheet || !lay_data || memcmp(lay_data, "CLAY", 4)) return false;
+	/* bilinear: sprites are scaled (0.625 top, 0.75 menu, 2x for halved wide art); default sampling is nearest */
+	for (size_t i = 0; i < C2D_SpriteSheetCount(sheet); i++)
+		C3D_TexSetFilter(C2D_SpriteSheetGetImage(sheet, i).tex, GPU_LINEAR, GPU_LINEAR);
 	static const char *names[TM_COUNT] = { "bg", "palm", "cam" };
 	for (int i = 0; i < TM_COUNT; i++) {
 		char mp[64], tp[64], ap[64];
@@ -255,7 +258,7 @@ void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
-	ui_water(t_title, 320, 240, 1.0f);
+	ui_sand(320, 240);
 	float tm = t_title - title_length();
 	if (in_options) options_draw();
 	else if (tm >= 0.0f)

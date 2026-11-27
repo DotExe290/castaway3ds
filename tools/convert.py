@@ -123,12 +123,12 @@ def crop_alpha(w, h, fmt, px):
     return x1 - x0, y1 - y0, fmt, out
 
 def common_sheet():
-    """ui/common.t3x: sprites 0-29 = animated water (Scene/ENG/7101.bin oacean.tpl images 1-30, 15 fps per the ocean
-    material keys), 30 = dialogue banner middle, 31 = top cap, 32 = bottom cap (Game2D/ENG/Cmn2D.bin group 1,
-    p_ber_serif02/01/03), 33 = name frame (p_t_waku_on)."""
-    s = read("Scene/ENG/7101.bin")
-    o, _ = find(s, 0, "oacean.tpl")
-    water = list(tpl.images(s, o))[1:31]
+    """ui/common.t3x: sprite 0 = beach sand (l07_sd01.tga, title scene TPL 0 image 6, select_ENG.bin), 1 = dialogue
+    banner middle, 2 = top cap, 3 = bottom cap (Game2D/ENG/Cmn2D.bin group 1, p_ber_serif02/01/03), 4 = name frame
+    (p_t_waku_on)."""
+    s = read("select/select_ENG.bin")
+    scene = wiiarc.parse(s, wiiarc.parse(s)[1][1])
+    water = [list(tpl.images(s, wiiarc.parse(s, scene[0][1])[0][1]))[6]]  # sand tile (kept name: first sprites)
     d = read("Game2D/ENG/Cmn2D.bin")
     groups = wiiarc.parse(d)  # Cmn2D.bin keeps its groups at the top level
     sub = wiiarc.parse(d, groups[1][1])
