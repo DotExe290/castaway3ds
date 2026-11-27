@@ -58,4 +58,13 @@ The game's real story opening is the in-engine cutscene system (`CttScene*`): `S
 - Game init `FUN_80026ae8`: start-sequence -1 -> queue command type 2 (enter current area); otherwise type 8 (scripted scene list).
 - Command queue: 16 x 0x40-byte ring (`FUN_801029f0` push, `FUN_80102ba0` pop, `FUN_80102c20` peek), consumed by `FUN_8002947c`. Command +0x14 area index, +0x38 scene, +0x3c "C" variant flag.
 - Scripted scene lists (type 8): table at 0x802d8910, 100 B each: u32 count, then 12-B entries {u32 area index, u8 scene, u8 flag bits, 2 pad, s32 param}. These are later story/flashback sequences (e.g. 3202 -> 7106 -> 7107).
-- The ship opening is area 71's event flow (Stage/Area71.bin is only 10 KB: layout/events, no terrain). Scenes 7100-7108 hold it: 7100/7102 cabin + monkey, 7101 ocean + ship zoom (establishing shot), 7103 tender/stairs, 7104 player asleep -> wakes ("op01_*"), 7105 hatch, swim, fall ("op01_rakka02"), ship burning. Exact order still to be read from the area 71 event data.
+- The ship opening is area 71's event flow (Stage/Area71.bin is only 10 KB: layout/events, no terrain). Scenes 7100-7108 hold it: 7100/7102 cabin + monkey, 7101 ocean + ship zoom (establishing shot), 7103 tender/stairs, 7104 player asleep -> wakes ("op01_*"), 7105 hatch, swim, fall ("op01_rakka02"), ship burning. Order confirmed from code below.
+
+### Opening order (story system)
+- Story dispatcher `FUN_80190590`: progress counter at `*(*(game+0x9c10))+0xd8` = chapter*100 + step; required-area table `PTR_PTR_802f6468[mode][chapter][step]`; chapter handlers per mode (chapter 0 = `FUN_801922b0` for all modes).
+- `FUN_801922b0` step 0 queues scene commands (type 0, area = current = 0x1a/Area71) then type 2 "enter area 0" (Area00, start markers 1/1):
+  - mode 0 (Akira, chr_01): 7100, 7101, 7102, 7103, 7104, 7105 -> Area00 (whose event 0 then plays 0000, the beach wake-up)
+  - mode 1: 7130, 7131, 7132, 7133, 7134 -> Area 1
+  - mode 2: 7160, 7161, 7103, 7104, 7105
+- Command +0x04 = 1 with +0x0c top 6 bits = clock hour set before the scene (`FUN_800c94e8`): 10 before 7100, 15 before 7102 (mode 0).
+- Area event classes `CGmEvNN` (`FUN_801061cc` picks by area index; vtable at obj+0x1e8, slot +0x10 = area handler). `CGmEv71` has only stubs; the ship opening comes from the story system above.
