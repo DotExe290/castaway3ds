@@ -34,12 +34,14 @@ typedef struct { float m[3][4]; } Mtx34;
 void mtx_mul(Mtx34 *o, const Mtx34 *a, const Mtx34 *b);
 void mtx_quat(Mtx34 *o, const float q[4]);
 void quat_slerp(float o[4], const float a[4], const float b[4], float t);
-#define SKIN_MAX_FRAMES 16 /* tools/zmb.py */
+#define SKIN_MAX_FRAMES 32 /* tools/zmb.py */
 typedef struct Skel Skel;
 typedef struct { int mode, entry; float timer[2], period[2], delay[2]; const u8 *seq[2]; int count[2], frame[2]; } Expr;
 void expr_reset(Expr *e);
 void expr_update(Expr *e, const u8 *entries, int n, float t, float dt);
 void skel_set_expression(Skel *s, int eye, int mouth);
+void skel_tex_anim(Skel *s, float t);
+bool skel_bone_pos(const Skel *s, const char *name, float out[3]);
 typedef struct Anim Anim;
 Skel *skel_load(const char *path, const char *tex_prefix);
 Anim *anim_load(const char *path);

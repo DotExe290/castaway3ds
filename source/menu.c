@@ -28,6 +28,16 @@ static bool in_options;
 static int opt_sel;
 static C2D_TextBuf opt_buf;
 
+/* Title 3D backdrop (select_ENG.bin top entry 1; Wii main.dol: 0x8002e6c8 loads it, 0x8002eb30 draws it):
+ * model 0 beach/sky/ocean, model 1 palm, model 2 camera rig; GXPerspective 45 deg, near 1, far 10000;
+ * view from node cam6:4 to cam6:4.Target. All three animations loop. */
+#define TITLE_FOVY 45.0f
+#define TITLE_NEAR 1.0f
+#define TITLE_FAR  10000.0f
+enum { TM_BG, TM_PALM, TM_CAM, TM_COUNT };
+static Skel *tmodel[TM_COUNT];
+static Anim *tanim[TM_COUNT];
+
 static int cmp_prio(const void *a, const void *b) /* higher CAE priority is drawn first (further back) */
 {
 	return (int)((const Elem *)b)->prio - (int)((const Elem *)a)->prio;
@@ -39,6 +49,14 @@ bool menu_load(void)
 	size_t size;
 	lay_data = read_file("romfs:/ui/title.lay", &size);
 	if (!sheet || !lay_data || memcmp(lay_data, "CLAY", 4)) return false;
+	static const char *names[TM_COUNT] = { "bg", "palm", "cam" };
+	for (int i = 0; i < TM_COUNT; i++) {
+		char mp[64], tp[64], ap[64];
+		snprintf(mp, sizeof(mp), "romfs:/title/%s.cskn", names[i]);
+		snprintf(tp, sizeof(tp), "romfs:/title/%s", names[i]);
+		snprintf(ap, sizeof(ap), "romfs:/title/%s.canm", names[i]);
+		if (!(tmodel[i] = skel_load(mp, tp)) || !(tanim[i] = anim_load(ap))) return false;
+	}
 	u8 *p = lay_data + 4;
 	u32 n;
 	memcpy(&n, p, 4); p += 4;
@@ -216,10 +234,22 @@ int menu_update(u32 down, float dt)
 
 void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 {
-	C2D_Prepare();
+	for (int i = 0; i < TM_COUNT; i++) skel_pose(tmodel[i], tanim[i], t_title, true);
+	skel_tex_anim(tmodel[TM_BG], t_title);
+	float eye[3], at[3];
+	C3D_Mtx proj, view;
+	Mtx_PerspTilt(&proj, C3D_AngleFromDegrees(TITLE_FOVY), C3D_AspectRatioTop, TITLE_NEAR, TITLE_FAR, false);
+	if (skel_bone_pos(tmodel[TM_CAM], "cam6:4", eye) && skel_bone_pos(tmodel[TM_CAM], "cam6:4.Target", at))
+		Mtx_LookAt(&view, FVec3_New(eye[0], eye[1], eye[2]), FVec3_New(at[0], at[1], at[2]), FVec3_New(0, 1, 0), false);
+	else Mtx_Identity(&view);
 	C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
+	C3D_FrameDrawOn(top);
+	render_begin3d(&proj);
+	render_mesh(skel_mesh(tmodel[TM_BG]), &view);
+	render_mesh(skel_mesh(tmodel[TM_PALM]), &view);
+
+	C2D_Prepare();
 	C2D_SceneBegin(top);
-	ui_water(t_title, 400, 240, 1.0f);
 	layout_draw(LAYOUT_TITLE, t_title, 400.0f / 640.0f, 240.0f / 480.0f, 0.0f, 0.0f);
 	if (fade) C2D_DrawRectSolid(0, 0, 0.9f, 400, 240, C2D_Color32(0, 0, 0, fade));
 

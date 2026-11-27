@@ -38,7 +38,7 @@ static Skel *player;
 static Anim *anim_stand, *anim_run;
 static Sound *snd_step;
 static C2D_TextBuf text_buf;
-static float ui_time; /* drives the water animation on every screen */
+
 
 static struct { float x, y, z, yaw, anim_t; bool moving; int last_loop; Expr expr; } pc;
 static float cam_yaw = CAM_YAW;
@@ -133,7 +133,6 @@ static void game_draw(void)
 	C2D_Prepare();
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
-	ui_water(ui_time, 320, 240, 1.0f);
 	draw_image(minimap_sheet, 0, 40, 0);
 	C2D_TextBufClear(text_buf);
 	C2D_Text t;
@@ -148,7 +147,6 @@ static void scene_frame(bool on_stage)
 	scene_draw(top, on_stage ? &stage : NULL);
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
-	ui_water(ui_time, 320, 240, 1.0f);
 	const char *line = scene_subtitle();
 	if (line && settings.subtitles) ui_dialog(text_buf, line, 68);
 }
@@ -195,7 +193,6 @@ int main(void)
 	while (aptMainLoop()) {
 		hidScanInput();
 		u32 down = hidKeysDown(), held = hidKeysHeld();
-		ui_time += 1.0f / 30.0f;
 
 		if (st == ST_TITLE) {
 			if (menu_update(down, 1.0f / 30.0f) == 0) { scene_idx = 0; st = scene_load(opening[0]) ? ST_SCENE : ST_GAME; if (st == ST_GAME) game_start(); }

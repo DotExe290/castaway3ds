@@ -22,7 +22,7 @@ VERT = struct.Struct("<3f2f3f4B")  # 36 bytes: pos, uv, normal, rgba
 SKIN_MAGIC = b"CSKN"
 SUB_MATERIAL_BASE = 1000  # second-pass batches sort after their base material
 NO_MATERIAL = (0xffffffff, bytes([255] * 4), bytes([255] * 4))  # collision models have no material section
-SKIN_MAX_FRAMES = 16  # per-batch expression frame list written after the indices: {u32 channel, u32 n, u32 frames[16]}
+SKIN_MAX_FRAMES = 32  # per-batch texture-frame table after the indices: {u32 channel, u32 n, u32 frames[32], u32 key_ticks[32]}
 SKIN_VERT = struct.Struct("<3f3f2f4B4B4f")  # 56 bytes: pos, normal, uv, rgba, 4 bone indices, 4 weights
 
 def mat_mul(a, b):
@@ -69,13 +69,14 @@ class Zmb:
         self.node_index = {self.node_name(nb): i for i, nb in enumerate(self.nodes)}
 
     def _frames(self, m):
-        """(expression channel, texture-frame list): +0x15 channel (1 eyes, 2 mouth; FUN_801d1a04 matches channel+1),
-        +0x18 frame list whose length is the texture-animation key count +0x30 (FUN_801ccee8)."""
+        """(expression channel, texture-frame list, key ticks): +0x15 channel (1 eyes, 2 mouth; FUN_801d1a04 matches
+        channel+1), +0x18 frame list, +0x30/+0x34 key end ticks at 60/s (free-running animation, FUN_801ccee8)."""
         u32 = self.u32
         if not u32(m + 0x18):
-            return 0, []
+            return 0, [], []
         n = max(u32(m + 0x30), 1)
-        return self.z[m + 0x15], [u32(u32(m + 0x18) + k * 4) for k in range(n)]
+        keys = [u32(u32(m + 0x34) + k * 4) for k in range(u32(m + 0x30))] if u32(m + 0x30) else []
+        return self.z[m + 0x15], [u32(u32(m + 0x18) + k * 4) for k in range(n)], keys
 
     def material(self, mat):
         if mat - SUB_MATERIAL_BASE in self.sub_materials:  # raw out-of-range indices (e.g. 9010) stay untextured
@@ -200,11 +201,14 @@ def convert_skinned(zbytes, out_path):
         tex, dif, amb = zm.material(mat)
         batches.append(struct.pack("<III4s4s", tex, len(idx) // 2, len(by_mat[mat]), dif, amb))
         idx += struct.pack("<%dH" % len(by_mat[mat]), *by_mat[mat])
-        ch, frames = zm.mat_anim.get(mat, (0, []))
+        ch, frames, keys = zm.mat_anim.get(mat, (0, [], []))
         if ch not in (1, 2):
-            ch, frames = 0, []  # shortcut: free-running texture animation (other channels) is not ported
-        frames = frames[:SKIN_MAX_FRAMES]
-        anim += struct.pack("<II%dI" % SKIN_MAX_FRAMES, ch, len(frames), *(frames + [0] * (SKIN_MAX_FRAMES - len(frames))))
+            ch = 0  # channel 0 with keys = free-running texture animation
+            if len(keys) != len(frames) or len(frames) < 2:
+                frames, keys = [], []
+        frames, keys = frames[:SKIN_MAX_FRAMES], keys[:SKIN_MAX_FRAMES]
+        pad = lambda v: v + [0] * (SKIN_MAX_FRAMES - len(v))
+        anim += struct.pack("<II%dI%dI" % (SKIN_MAX_FRAMES, SKIN_MAX_FRAMES), ch, len(frames), *pad(frames), *pad(keys))
     with open(out_path, "wb") as f:
         f.write(SKIN_MAGIC + struct.pack("<6I", 1, len(zm.nodes), len(zm.textures), len(batches), len(vmap), len(idx) // 2))
         for nb in zm.nodes:

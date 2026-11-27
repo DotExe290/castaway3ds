@@ -13,7 +13,7 @@ struct Skel {
 	Mtx34 *inv_bind, *local, *world;
 	SkinVert *src;
 	Mesh mesh;
-	u32 (*expr)[2 + SKIN_MAX_FRAMES]; /* per batch: channel (1 eyes, 2 mouth), frame count, frames */
+	u32 (*expr)[2 + 2 * SKIN_MAX_FRAMES]; /* per batch: channel (1 eyes, 2 mouth, 0 free-running), count, frames, key end ticks */
 	Vertex *vbo[2];
 	int cur;
 };
@@ -108,7 +108,7 @@ Skel *skel_load(const char *path, const char *tex_prefix)
 	memcpy(s->mesh.batch, p, h[3] * sizeof(Batch)); p += h[3] * sizeof(Batch);
 	s->src = malloc(s->nvert * sizeof(SkinVert));
 	memcpy(s->src, p, s->nvert * sizeof(SkinVert)); p += s->nvert * sizeof(SkinVert);
-	s->mesh.idx = linearAlloc(s->nidx * sizeof(u16));
+	s->mesh.idx = linearAlloc((s->nidx ? s->nidx : 1) * sizeof(u16)); /* camera rigs have no geometry */
 	memcpy(s->mesh.idx, p, s->nidx * sizeof(u16));
 	GSPGPU_FlushDataCache(s->mesh.idx, s->nidx * sizeof(u16));
 	p += s->nidx * sizeof(u16);
@@ -127,7 +127,7 @@ Skel *skel_load(const char *path, const char *tex_prefix)
 		else s->world[i] = s->local[i];
 		mtx_inverse(&s->inv_bind[i], &s->world[i]);
 	}
-	for (int i = 0; i < 2; i++) s->vbo[i] = linearAlloc(s->nvert * sizeof(Vertex));
+	for (int i = 0; i < 2; i++) s->vbo[i] = linearAlloc((s->nvert ? s->nvert : 1) * sizeof(Vertex));
 	s->mesh.vbo = s->vbo[0];
 	BufInfo_Init(&s->mesh.buf);
 	BufInfo_Add(&s->mesh.buf, s->vbo[0], sizeof(Vertex), 4, 0x3210);
@@ -246,6 +246,31 @@ void skel_set_expression(Skel *s, int eye, int mouth)
 		if ((u32)f >= n) f = n - 1;
 		s->mesh.batch[i].tex = s->expr[i][2 + f];
 	}
+}
+
+/* Free-running material texture animation (Wii main.dol: 0x801ccee8): material +0x30 key count, +0x34 key end
+ * ticks at 60/s; the frame is the first key whose end tick is past the looped time. */
+void skel_tex_anim(Skel *s, float t)
+{
+	for (int i = 0; i < s->mesh.nbatch; i++) {
+		u32 ch = s->expr[i][0], n = s->expr[i][1];
+		const u32 *frames = &s->expr[i][2], *keys = &s->expr[i][2 + SKIN_MAX_FRAMES];
+		if (ch != 0 || n < 2 || !keys[n - 1]) continue;
+		u32 tick = (u32)(t * 60.0f) % keys[n - 1], k = 0;
+		while (k < n - 1 && tick >= keys[k]) k++;
+		s->mesh.batch[i].tex = frames[k];
+	}
+}
+
+/* World translation of a named node after the last skel_pose. */
+bool skel_bone_pos(const Skel *s, const char *name, float out[3])
+{
+	for (int i = 0; i < s->nbones; i++)
+		if (!strncmp(s->bones[i].name, name, 31)) {
+			for (int r = 0; r < 3; r++) out[r] = s->world[i].m[r][3];
+			return true;
+		}
+	return false;
 }
 
 /* Expression timing, FUN_8010985c. Default (no scripted entry): eye blink sequence [0,2,5,2,0] (r2-0x5f60),

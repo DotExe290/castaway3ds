@@ -209,10 +209,13 @@ static void set_anim(Slot *s, const Seg *g)
 }
 
 /* Returns false once the last cut has finished. */
+static float tex_t; /* material texture-animation clock (runs across cuts) */
+
 bool scene_update(float dt)
 {
 	if (done || !cuts) return false;
 	t += dt;
+	tex_t += dt;
 	while (t >= cuts[cut].dur) { /* Root end -> next cut (CttScene calc FUN_80107538) */
 		t -= cuts[cut].dur;
 		if (cuts[cut].next < 0 || (u32)cuts[cut].next >= ncuts) { done = true; return false; }
@@ -306,6 +309,7 @@ void scene_draw(C3D_RenderTarget *top, const Mesh *stage)
 		const Anim *a = (sl->cur_anim >= 0 && (u32)sl->cur_anim < sl->nanims) ? sl->anim[sl->cur_anim] : NULL;
 		if (a) skel_pose(sl->model, a, sl->anim_t, sl->loop);
 		skel_set_expression(sl->model, tr->expr.frame[0], tr->expr.frame[1]);
+		skel_tex_anim(sl->model, tex_t);
 		float s = sl->kind == -1 ? PROP_SCALE : 1.0f;
 		Mtx_Identity(&model);
 		for (int r = 0; r < 3; r++) {

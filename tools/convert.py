@@ -133,6 +133,21 @@ def common_sheet():
     tex3ds(["-i", t3s], os.path.join(OUT, "ui", "common.t3x"))
     return len(water), len(dialog)
 
+def title_scene():
+    """Wii title 3D scene (select_ENG.bin top entry 1, set up by CSelect init FUN_8002e6c8): model 0 sky dome/beach/ocean
+    with TPL 0, model 1 palm with TPL 1, model 2 camera rig (cam6:4 -> cam6:4.Target); animations 0-2 loop."""
+    d = read("select/select_ENG.bin")
+    scene = wiiarc.parse(d, wiiarc.parse(d)[1][1])
+    tpls, models, anims = (wiiarc.parse(d, e[1]) for e in scene)
+    os.makedirs(os.path.join(OUT, "title"), exist_ok=True)
+    for i, name in enumerate(("bg", "palm", "cam")):
+        n, o, s = models[i]
+        zmb.convert_skinned(d[o:o + s], os.path.join(OUT, "title", name + ".cskn"))
+        if i < len(tpls):
+            tpl_to_t3x(d, tpls[i][1], os.path.join(OUT, "title", name))
+        n, o, s = anims[i]
+        zab.convert(d[o:o + s], os.path.join(OUT, "title", name + ".canm"))
+
 def main():
     for sub in ("ui", "stage", "chr", "anim", "snd"):
         os.makedirs(os.path.join(OUT, sub), exist_ok=True)
@@ -140,11 +155,16 @@ def main():
 
     print("title sprites:", title_sheet())
     print("common sheet water/dialog:", common_sheet())
+    title_scene()
 
     a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
     nv, nb, tex = zmb.convert(a[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "stage", "area00.cmsh"))
     nt = tpl_to_t3x(a, e[1][1], os.path.join(OUT, "stage", "area00"))
     print("area00: %d tris, %d batches, %d textures" % (nv // 3, nb, nt))
+    # stage entry 3 + TPL entry 4: sea-surface layers (ZDRAW_zat*, animated wave/sun textures), first sub-model of
+    # stage init FUN_80036014; exported as a rigid model so its texture animation runs
+    zmb.convert_skinned(a[e[3][1]:e[3][1] + e[3][2]], os.path.join(OUT, "stage", "area00_sea.cskn"))
+    tpl_to_t3x(a, e[4][1], os.path.join(OUT, "stage", "area00_sea"))
     # entry 2 = stage layout (stage init FUN_80036014 -> FUN_80066b94): COL_base ground + CHR_/OBJSET_/LIGS markers
     layout = a[e[2][1]:e[2][1] + e[2][2]]
     cv, _, _ = zmb.convert(layout, os.path.join(OUT, "stage", "area00_col.cmsh"), only_node="COL_base01")
