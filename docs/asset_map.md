@@ -68,3 +68,14 @@ The game's real story opening is the in-engine cutscene system (`CttScene*`): `S
   - mode 2: 7160, 7161, 7103, 7104, 7105
 - Command +0x04 = 1 with +0x0c top 6 bits = clock hour set before the scene (`FUN_800c94e8`): 10 before 7100, 15 before 7102 (mode 0).
 - Area event classes `CGmEvNN` (`FUN_801061cc` picks by area index; vtable at obj+0x1e8, slot +0x10 = area handler). `CGmEv71` has only stubs; the ship opening comes from the story system above.
+
+## TSB tracks (opening uses Root, Cam, Mdl, Msg, Fade, Snd; Eff in 7101/7104/7105)
+- Class vtables: init = slot +0xc, calc = slot +0x10. Root 0x8010c688/0x8010c6ac, Mdl 0x80109060/0x80109084, Msg 0x8010b078/0x8010b0bc, Cam 0x801086cc/0x801086f0, Fade 0x80108c0c/0x80108c50, Snd 0x8010c900/0x8010c93c.
+- Transform-track init (Root/Cam/Mdl): obj+0x1c = track entry, obj+0xfc (Mdl +0x100) = tsb + entry.offset; segment count byte at data+8 (Cam) / +0xa (Root) / +0xc (Mdl); segments at tsb + data[4]; common init `FUN_8010d00c`: obj+0x10 tsb base, +0x14 count, +0x18 segments, +0x20 first start, +0x24 last end (duration).
+- Segment (20 B): u32 key count, u32 key offset (from tsb start), f32 t_start, f32 t_end, u8 interp (0 linear, 1 Hermite), u8 parent bone (0xff none), 2 pad. Times in seconds.
+- Key (32 B): f32 t, pos xyz, quat xyzw (all-zero quat = identity).
+- Evaluator `FUN_8010d03c`: Hermite basis h00=2t^3-3t^2+1, h01=3t^2-2t^3, h10=t^3-2t^2+t, h11=t^3-t^2 with Catmull-Rom tangents scaled by key spacing ((p2-p0)*(t1-t0)/(t2-t0)); end segments use p1-p0. Translation scaled by 10.0 (r2-0x5ec4). World = parent track world * local, or parent model bone * 0.1/0.01 (r2-0x5ec0/-0x5ebc).
+- Time step `FUN_8010d784`: time += dt while playing (flag bit31), clamp at duration then event 0x1b/0x1c.
+- Cam calc `FUN_801086f0`: evaluator + `FUN_8010d89c` (normalise matrix axes).
+- Mdl calc `FUN_80109084`: model slot = s8 at data+0xe; on segment change reads record (20 B; 12 B for TSB ver < r2-0x5f4c) at tsb + data[8] + seg*20: +5 s8 animation index (-1 -> 0), +7/+8/+9 u8, +0xa u16 -> `FUN_8010ab68(models, slot, anim, ...)`; record +0xc/+0x10 = optional (t, value) float curve -> obj+0x134. Model placed with `FUN_801cbf08(model, 0, world)`; character slots scaled via `FUN_8010d82c`.
+- Still to decode: model list (slot -> Model0N.bin / character), FUN_8010ab68 argument meaning, Msg (subtitles from ZMS text), Fade, Snd trigger records, how the scene applies the Cam matrix (view convention + FOV), Eff.
