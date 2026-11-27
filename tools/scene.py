@@ -7,7 +7,8 @@ scene.csc layout ('CSCN', LE):
   cut: s32 next_cut, f32 duration, u32 ntracks, then tracks:
     u32 type, s32 parent (track index in this cut, -1 none), then by type:
     Root/Cam/Mdl (0/4/1): [Mdl: s32 slot] u32 nseg; seg: f32 t0, t1, u32 interp, s32 bone, u32 nkeys,
-        [Mdl: s32 anim, u32 loop, u32 blend, u32 force, u32 start_frame], keys nkeys x 8 f32 (t, pos xyz, quat xyzw)
+        [Mdl: s32 anim, u32 loop, u32 blend, u32 force, u32 start_frame, u32 nexpr, nexpr x 40-B expression],
+        keys nkeys x 8 f32 (t, pos xyz, quat xyzw)
     Fade (5): u32 n; {f32 t0, t1, u32 type, u32 enabled}
     Snd (6): s32 clip, u32 n; {f32 t0, t1, u32 mode, u32 volume, u32 ramp}
     Msg (3): u32 n; {f32 t0, t1, u32 mode, u32 speaker, u32 len, char text[len rounded up to 4]}
@@ -43,6 +44,16 @@ def transform(b, data, count_off, anim_rec_base=None):
             r = anim_rec_base + s * 20
             anim = struct.unpack_from(">b", b, r + 5)[0]
             out += struct.pack("<iIIII", 0 if anim == -1 else anim, b[r + 7], b[r + 8], b[r + 9], be("H", b, r + 0xa)[0])
+            # Expressions (FUN_8010985c), only when track data +0 bit0: record +0 offset, +4 count; 40-B entries
+            # {f32 t0, t1, eye period, mouth period, eye delay, mouth delay; u8 eye seq[5] @0x18, mouth seq[7] @0x1d,
+            #  eye count @0x24, mouth count @0x25}
+            eo, en = be("I", b, r)[0], b[r + 4]
+            if not (be("I", b, data)[0] & 1):
+                en = 0
+            out += struct.pack("<I", en)
+            for e in range(en):
+                eb = eo + e * 40
+                out += struct.pack("<6f", *be("6f", b, eb)) + b[eb + 24:eb + 40]
         for k in range(nk):
             out += struct.pack("<8f", *be("8f", b, ko + k * 32))
     return out

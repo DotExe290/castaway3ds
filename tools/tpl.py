@@ -78,6 +78,32 @@ def downscale(w, h, rgba, limit):
         w, h, rgba = nw, nh, out
     return w, h, rgba
 
+def bleed(w, h, rgba, passes=4):
+    """Copy colour from visible neighbours into fully transparent texels so bilinear filtering and block
+    compression do not pull black into decal edges (the 3DS samples differently from GX)."""
+    px = bytearray(rgba)
+    for _ in range(passes):
+        src = bytes(px)
+        for y in range(h):
+            for x in range(w):
+                i = (y * w + x) * 4
+                if src[i + 3]:
+                    continue
+                acc, n = [0, 0, 0], 0
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    xx, yy = x + dx, y + dy
+                    if 0 <= xx < w and 0 <= yy < h and src[(yy * w + xx) * 4 + 3]:
+                        j = (yy * w + xx) * 4
+                        acc = [acc[k] + src[j + k] for k in range(3)]; n += 1
+                if n:
+                    px[i:i + 3] = bytes(a // n for a in acc)
+                    px[i + 3] = 1  # mark as filled for the next pass; reset below
+        # only originally transparent texels were touched; keep their alpha at 0
+    for i in range(3, len(px), 4):
+        if rgba[i] == 0:
+            px[i] = 0
+    return px
+
 def resize(w, h, rgba, nw, nh):
     """Area-average resample to an arbitrary size (UI art for the 400x240 / 320x240 screens)."""
     out = bytearray(nw * nh * 4)

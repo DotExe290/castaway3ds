@@ -18,7 +18,7 @@ enum { T_ROOT = 0, T_MDL = 1, T_EFF = 2, T_MSG = 3, T_CAM = 4, T_FADE = 5, T_SND
 #define MAX_SLOTS    32
 #define MAX_ANIMS    24
 
-typedef struct { float t0, t1; u32 interp; s32 bone; u32 nkeys; s32 anim; u32 loop, blend, force, start; const float *keys; } Seg;
+typedef struct { float t0, t1; u32 interp; s32 bone; u32 nkeys; s32 anim; u32 loop, blend, force, start, nexpr; const u8 *expr; const float *keys; } Seg;
 typedef struct { float t0, t1; u32 a, b, c; } Entry;     /* Fade {type, enabled}, Snd {mode, volume, ramp} */
 typedef struct { float t0, t1; u32 mode, speaker; const char *text; } Line;
 typedef struct {
@@ -27,6 +27,7 @@ typedef struct {
 	Seg *seg; Entry *ent; Line *line;
 	int cur;           /* active segment/entry, -1 none */
 	float vol_prev;    /* Snd ramp start */
+	Expr expr;         /* Mdl eye/mouth state (FUN_8010985c) */
 	Mtx34 world;
 	bool has_world;
 } Track;
@@ -54,7 +55,10 @@ static void parse_transform(Track *tr, const u8 **p, bool mdl)
 	for (u32 s = 0; s < tr->nseg; s++) {
 		Seg *g = &tr->seg[s];
 		g->t0 = rdf(p); g->t1 = rdf(p); g->interp = rd32(p); g->bone = rd32(p); g->nkeys = rd32(p);
-		if (mdl) { g->anim = rd32(p); g->loop = rd32(p); g->blend = rd32(p); g->force = rd32(p); g->start = rd32(p); }
+		if (mdl) {
+			g->anim = rd32(p); g->loop = rd32(p); g->blend = rd32(p); g->force = rd32(p); g->start = rd32(p);
+			g->nexpr = rd32(p); g->expr = rd(p, g->nexpr * 40);
+		}
 		g->keys = (const float *)rd(p, g->nkeys * 32);
 	}
 }
@@ -78,7 +82,7 @@ static void scene_unload(void)
 static void enter_cut(int c)
 {
 	cut = c;
-	for (u32 i = 0; i < cuts[c].n; i++) { cuts[c].t[i].cur = -1; cuts[c].t[i].vol_prev = 0.0f; }
+	for (u32 i = 0; i < cuts[c].n; i++) { cuts[c].t[i].cur = -1; cuts[c].t[i].vol_prev = 0.0f; expr_reset(&cuts[c].t[i].expr); }
 }
 
 bool scene_load(const char *id)
@@ -230,8 +234,9 @@ bool scene_update(float dt)
 			tr->has_world = true;
 			if (tr->type == T_MDL && tr->slot >= 0 && (u32)tr->slot < nslots) {
 				Slot *sl = &slot[tr->slot];
-				if (s >= 0 && s != tr->cur) set_anim(sl, &tr->seg[s]);
+				if (s >= 0 && s != tr->cur) { set_anim(sl, &tr->seg[s]); tr->expr.entry = -1; tr->expr.mode = 0; } /* segment change resets expressions (+0x10c/+0x10d) */
 				if (s >= 0 && sl->cur_anim >= 0) sl->anim_t += dt;
+				if (s >= 0) expr_update(&tr->expr, tr->seg[s].expr, tr->seg[s].nexpr, t, dt);
 			}
 			tr->cur = s;
 		} else if (tr->type == T_FADE) { /* FUN_80108c50 */
@@ -300,6 +305,7 @@ void scene_draw(C3D_RenderTarget *top, const Mesh *stage)
 		if (!sl->model) continue;
 		const Anim *a = (sl->cur_anim >= 0 && (u32)sl->cur_anim < sl->nanims) ? sl->anim[sl->cur_anim] : NULL;
 		if (a) skel_pose(sl->model, a, sl->anim_t, sl->loop);
+		skel_set_expression(sl->model, tr->expr.frame[0], tr->expr.frame[1]);
 		float s = sl->kind == -1 ? PROP_SCALE : 1.0f;
 		Mtx_Identity(&model);
 		for (int r = 0; r < 3; r++) {

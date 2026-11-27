@@ -36,7 +36,7 @@ static Anim *anim_stand, *anim_run;
 static Sound *snd_step;
 static C2D_TextBuf text_buf;
 
-static struct { float x, y, z, yaw, anim_t; bool moving; int last_loop; } pc;
+static struct { float x, y, z, yaw, anim_t; bool moving; int last_loop; Expr expr; } pc;
 static float cam_yaw = CAM_YAW;
 
 static float wrap_angle(float a)
@@ -64,6 +64,7 @@ static void game_start(void)
 	ground_height(pc.x, pc.z, pc.y + 50.0f, &pc.y);
 	cam_yaw = pc.yaw + TWO_PI / 2; /* camera behind the player */
 	pc.anim_t = 0.0f;
+	expr_reset(&pc.expr);
 }
 
 /* Player step: FUN_8004d3dc moves toward a target point at PC_STEP * scale per frame and blends facing.
@@ -96,6 +97,8 @@ static void game_update(u32 down, u32 held)
 	if (pc.moving && loop != pc.last_loop) sound_play(snd_step, 0, false, 1.0f);
 	pc.last_loop = loop;
 	skel_pose(player, a, pc.anim_t, true);
+	expr_update(&pc.expr, NULL, 0, pc.anim_t, 1.0f / 30.0f); /* default blink only during play */
+	skel_set_expression(player, pc.expr.frame[0], pc.expr.frame[1]);
 }
 
 static void game_draw(void)

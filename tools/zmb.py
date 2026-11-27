@@ -22,6 +22,7 @@ VERT = struct.Struct("<3f2f3f4B")  # 36 bytes: pos, uv, normal, rgba
 SKIN_MAGIC = b"CSKN"
 SUB_MATERIAL_BASE = 1000  # second-pass batches sort after their base material
 NO_MATERIAL = (0xffffffff, bytes([255] * 4), bytes([255] * 4))  # collision models have no material section
+SKIN_MAX_FRAMES = 16  # per-batch expression frame list written after the indices: {u32 channel, u32 n, u32 frames[16]}
 SKIN_VERT = struct.Struct("<3f3f2f4B4B4f")  # 56 bytes: pos, normal, uv, rgba, 4 bone indices, 4 weights
 
 def mat_mul(a, b):
@@ -44,7 +45,7 @@ class Zmb:
                          for i in range(u32(ts))] if ts else []
         ms = u32(0x1c)  # 0 for collision models; Bind skips the section then
         mstride = 0x50 if ms and f32(ms + 4) >= 3.0 else 0x38
-        self.materials, self.sub_materials = [], {}
+        self.materials, self.sub_materials, self.mat_anim = [], {}, {}
         for i in range(u32(ms) if ms else 0):
             b = u32(ms + 8) + i * mstride
             dif, amb = list(z[b:b + 4]), list(z[b + 4:b + 8])
@@ -55,15 +56,26 @@ class Zmb:
                 amb = [int(255.0 * c / 149.0) & 0xff for c in amb[:3]] + [255]
             tex = u32(u32(b + 0x18)) if u32(b + 0x18) else 0xffffffff  # frame 0 of the texture list (draw FUN_801c7e58)
             self.materials.append((tex, bytes(dif), bytes(amb)))
+            self.mat_anim[i] = self._frames(b)
             # Sub-material (+0x2a count, +0x2c ptr): FUN_801c7e58 redraws the mesh with it and UV set 2 (group +0x14)
             # unless its +0x13 flag is set (other paths FUN_801ceab4/FUN_801cef9c, not ported). Faces use it for eyes/mouth.
             sp = u32(b + 0x2c)
             if struct.unpack_from(">h", z, b + 0x2a)[0] and sp and z[sp + 0x13] == 0 and u32(sp + 0x18):
                 self.sub_materials[i] = (u32(u32(sp + 0x18)), bytes(dif), bytes(amb))
+                self.mat_anim[SUB_MATERIAL_BASE + i] = self._frames(sp)
         ns = u32(0x20)
         self.node_ver = f32(ns + 4)
         self.nodes = [u32(ns + 8) + i * 0xa0 for i in range(u32(ns))]
         self.node_index = {self.node_name(nb): i for i, nb in enumerate(self.nodes)}
+
+    def _frames(self, m):
+        """(expression channel, texture-frame list): +0x15 channel (1 eyes, 2 mouth; FUN_801d1a04 matches channel+1),
+        +0x18 frame list whose length is the texture-animation key count +0x30 (FUN_801ccee8)."""
+        u32 = self.u32
+        if not u32(m + 0x18):
+            return 0, []
+        n = max(u32(m + 0x30), 1)
+        return self.z[m + 0x15], [u32(u32(m + 0x18) + k * 4) for k in range(n)]
 
     def material(self, mat):
         if mat - SUB_MATERIAL_BASE in self.sub_materials:  # raw out-of-range indices (e.g. 9010) stay untextured
@@ -166,12 +178,15 @@ def convert_skinned(zbytes, out_path):
     tex names[32]; batches {tex, first_idx, count, dif[4], amb[4]}; SKIN_VERT[]; u16 indices.
     Rigid (type 1) node geometry is written as weight-1 vertices on its own node."""
     zm = Zmb(zbytes)
+    bind = zm.world_matrices()
     verts, vmap, by_mat = bytearray(), {}, {}
     for ni, mat, tri in zm.corners():
         skinned = zm.u32(zm.nodes[ni] + 0x2c) == 2
         for pi, mb, p, t, n, c in tri:
             key = (ni, mb, pi, p, n, t, bytes(c))
             if key not in vmap:
+                if not skinned:  # rigid geometry is node-local (drawn with the node's world matrix); bake bind pose
+                    p, n = xform(bind[ni], p), rotate(bind[ni], n)
                 inf = zm.influences(mb, pi) if skinned else [(ni, 1.0)]
                 inf = sorted(inf, key=lambda x: -x[1])[:4]  # shortcut: top-4 influences; raise if a model needs more
                 tot = sum(w for _, w in inf) or 1.0
@@ -180,11 +195,16 @@ def convert_skinned(zbytes, out_path):
                 verts += SKIN_VERT.pack(*p, *n, *t, *c, *[b for b, _ in inf], *[w / tot for _, w in inf])
             by_mat.setdefault(mat, []).append(vmap[key])
     assert len(vmap) < 65536, "u16 index overflow"
-    idx, batches = bytearray(), []
+    idx, batches, anim = bytearray(), [], bytearray()
     for mat in sorted(by_mat):
         tex, dif, amb = zm.material(mat)
         batches.append(struct.pack("<III4s4s", tex, len(idx) // 2, len(by_mat[mat]), dif, amb))
         idx += struct.pack("<%dH" % len(by_mat[mat]), *by_mat[mat])
+        ch, frames = zm.mat_anim.get(mat, (0, []))
+        if ch not in (1, 2):
+            ch, frames = 0, []  # shortcut: free-running texture animation (other channels) is not ported
+        frames = frames[:SKIN_MAX_FRAMES]
+        anim += struct.pack("<II%dI" % SKIN_MAX_FRAMES, ch, len(frames), *(frames + [0] * (SKIN_MAX_FRAMES - len(frames))))
     with open(out_path, "wb") as f:
         f.write(SKIN_MAGIC + struct.pack("<6I", 1, len(zm.nodes), len(zm.textures), len(batches), len(vmap), len(idx) // 2))
         for nb in zm.nodes:
@@ -192,5 +212,5 @@ def convert_skinned(zbytes, out_path):
                     + struct.pack("<i12f", zm.parent(nb), *sum(zm.local_matrix(nb), [])))
         for name in zm.textures:
             f.write(name.encode("ascii", "replace")[:31].ljust(32, b"\0"))
-        f.write(b"".join(batches) + verts + idx)
+        f.write(b"".join(batches) + verts + idx + anim)
     return len(vmap), len(idx) // 6, len(zm.nodes)

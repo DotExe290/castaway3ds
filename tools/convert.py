@@ -44,9 +44,13 @@ def tpl_to_t3x(buf, base, prefix):
     n = 0
     for i, (w, h, fmt, px) in enumerate(tpl.images(buf, base)):
         w, h, px = tpl.downscale(w, h, px, TEX_LIMIT)
+        # small RGB5A3 images are alpha decals (eyes, mouths): keep them lossless with bled edges
+        decal = fmt == 5 and w * h <= 128 * 128
+        if decal:
+            px = tpl.bleed(w, h, px)
         png = os.path.join(TMP, os.path.basename(prefix) + "_%02d.png" % i)
         tpl.write_png(png, w, h, px)
-        tex3ds(["-f", "etc1a4", "-z", "auto", png], prefix + "_%02d.t3x" % i)
+        tex3ds(["-f", "rgba8888" if decal else "etc1a4", "-z", "auto", png], prefix + "_%02d.t3x" % i)
         n += 1
     return n
 

@@ -13,6 +13,7 @@ struct Skel {
 	Mtx34 *inv_bind, *local, *world;
 	SkinVert *src;
 	Mesh mesh;
+	u32 (*expr)[2 + SKIN_MAX_FRAMES]; /* per batch: channel (1 eyes, 2 mouth), frame count, frames */
 	Vertex *vbo[2];
 	int cur;
 };
@@ -110,6 +111,10 @@ Skel *skel_load(const char *path, const char *tex_prefix)
 	s->mesh.idx = linearAlloc(s->nidx * sizeof(u16));
 	memcpy(s->mesh.idx, p, s->nidx * sizeof(u16));
 	GSPGPU_FlushDataCache(s->mesh.idx, s->nidx * sizeof(u16));
+	p += s->nidx * sizeof(u16);
+	s->expr = malloc(h[3] * sizeof(*s->expr));
+	if ((size_t)(p - d) + h[3] * sizeof(*s->expr) <= size) memcpy(s->expr, p, h[3] * sizeof(*s->expr));
+	else memset(s->expr, 0, h[3] * sizeof(*s->expr));
 	free(d);
 
 	s->local = malloc(s->nbones * sizeof(Mtx34));
@@ -219,7 +224,7 @@ void skel_free(Skel *s)
 	free(s->mesh.tex); free(s->mesh.tex_ok); free(s->mesh.batch);
 	linearFree(s->mesh.idx);
 	linearFree(s->vbo[0]); linearFree(s->vbo[1]);
-	free(s->bones); free(s->src); free(s->local); free(s->world); free(s->inv_bind);
+	free(s->bones); free(s->src); free(s->local); free(s->world); free(s->inv_bind); free(s->expr);
 	free(s);
 }
 
@@ -228,4 +233,65 @@ void anim_free(Anim *a)
 	if (!a) return;
 	free(a->data);
 	free(a);
+}
+
+/* FUN_801d1a04: lock every material on channel (eyes 1, mouth 2) to a frame of its texture list. */
+void skel_set_expression(Skel *s, int eye, int mouth)
+{
+	for (int i = 0; i < s->mesh.nbatch; i++) {
+		u32 ch = s->expr[i][0], n = s->expr[i][1];
+		if (!n || (ch != 1 && ch != 2)) continue;
+		int f = ch == 1 ? eye : mouth;
+		if (f < 0) continue; /* Mdl calc only applies frames >= 0 (FUN_80109084) */
+		if ((u32)f >= n) f = n - 1;
+		s->mesh.batch[i].tex = s->expr[i][2 + f];
+	}
+}
+
+/* Expression timing, FUN_8010985c. Default (no scripted entry): eye blink sequence [0,2,5,2,0] (r2-0x5f60),
+ * 1/30 s per frame (r2-0x5f48) after a 2.0 s wait (r2-0x5f50), timed in seconds. Scripted entries
+ * (40 B: t0, t1, eye/mouth period, eye/mouth delay, eye seq[5], mouth seq[7], counts) are timed in 30 fps frames. */
+static const u8 default_blink[5] = {0, 2, 5, 2, 0};
+
+void expr_reset(Expr *e)
+{
+	memset(e, 0, sizeof(*e));
+	e->entry = -1;
+}
+
+void expr_update(Expr *e, const u8 *entries, int n, float t, float dt)
+{
+	bool fresh = false;
+	int idx = -1;
+	for (int k = 0; k < n; k++) {
+		float t0, t1;
+		memcpy(&t0, entries + k * 40, 4); memcpy(&t1, entries + k * 40 + 4, 4);
+		if ((int)(30.0f * t0) <= (int)(30.0f * t) && (int)(30.0f * t) <= (int)(30.0f * t1)) { idx = k; break; }
+	}
+	if (idx > e->entry) { e->entry = idx; fresh = true; e->mode = 0; }
+	if (idx < 0 && e->mode == 2) e->mode = 0;
+	if (e->mode == 0) {
+		if (fresh) {
+			const u8 *en = entries + idx * 40;
+			float f[6];
+			memcpy(f, en, sizeof(f));
+			e->mode = 2;
+			e->seq[0] = en + 0x18; e->count[0] = en[0x24]; e->period[0] = f[2]; e->delay[0] = f[4];
+			e->seq[1] = en + 0x1d; e->count[1] = en[0x25]; e->period[1] = f[3]; e->delay[1] = f[5];
+		} else {
+			e->mode = 1;
+			e->seq[0] = default_blink; e->count[0] = 5; e->period[0] = 1.0f / 30.0f; e->delay[0] = 2.0f;
+			e->count[1] = 0;
+		}
+		e->timer[0] = e->timer[1] = 0.0f;
+	}
+	for (int c = 0; c < 2; c++) {
+		if (!e->count[c] || e->period[c] <= 0.0f) { e->frame[c] = 0; continue; }
+		e->timer[c] += e->mode == 1 ? dt : dt * 30.0f;
+		if (e->timer[c] >= e->delay[c]) {
+			int i = (int)(e->timer[c] / e->period[c]);
+			e->frame[c] = (s8)e->seq[c][i % e->count[c]]; /* 0xff = -1: leave the frame unchanged */
+			if (e->period[c] * e->count[c] <= e->timer[c] - e->delay[c]) e->timer[c] = 0.0f;
+		}
+	}
 }
