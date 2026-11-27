@@ -4,8 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct { float m[3][4]; } Mtx34;
-
 typedef struct { char name[32]; s32 parent; float local[12]; } BoneFile;
 typedef struct { float sv[3], sn[3], uv[2]; u8 rgba[4]; u8 bone[4]; float w[4]; } SkinVert; /* 56 B, tools/zmb.py */
 
@@ -22,7 +20,7 @@ struct Skel {
 typedef struct { char name[48]; u32 count[3], off[3]; } TrackFile;
 struct Anim { float length; u32 ntracks; TrackFile *tracks; u8 *data; };
 
-static void mtx_mul(Mtx34 *o, const Mtx34 *a, const Mtx34 *b) /* PSMTXConcat 0x80214278 */
+void mtx_mul(Mtx34 *o, const Mtx34 *a, const Mtx34 *b) /* PSMTXConcat 0x80214278 */
 {
 	Mtx34 r;
 	for (int i = 0; i < 3; i++)
@@ -48,7 +46,7 @@ static void mtx_inverse(Mtx34 *o, const Mtx34 *a) /* PSMTXInverse 0x80214394 */
 }
 
 /* PSMTXQuat 0x802147f8: quaternion (x, y, z, w) -> rotation part, translation zeroed. */
-static void mtx_quat(Mtx34 *o, const float q[4])
+void mtx_quat(Mtx34 *o, const float q[4])
 {
 	float x = q[0], y = q[1], z = q[2], w = q[3];
 	float s = 2.0f / (x * x + y * y + z * z + w * w);
@@ -58,7 +56,7 @@ static void mtx_quat(Mtx34 *o, const float q[4])
 }
 
 /* C_QUATSlerp 0x802157a4: flips on negative dot (r2-0x3c4c = 0.0), linear when dot > 0.99999 (r2-0x3c44). */
-static void quat_slerp(float o[4], const float a[4], const float b[4], float t)
+void quat_slerp(float o[4], const float a[4], const float b[4], float t)
 {
 	float cosom = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
 	float tq = 1.0f, ta, tb;
@@ -213,3 +211,21 @@ void skel_pose(Skel *s, const Anim *a, float t, bool loop)
 }
 
 const Mesh *skel_mesh(const Skel *s) { return &s->mesh; }
+
+void skel_free(Skel *s)
+{
+	if (!s) return;
+	for (int i = 0; i < s->mesh.ntex; i++) if (s->mesh.tex_ok[i]) C3D_TexDelete(&s->mesh.tex[i]);
+	free(s->mesh.tex); free(s->mesh.tex_ok); free(s->mesh.batch);
+	linearFree(s->mesh.idx);
+	linearFree(s->vbo[0]); linearFree(s->vbo[1]);
+	free(s->bones); free(s->src); free(s->local); free(s->world); free(s->inv_bind);
+	free(s);
+}
+
+void anim_free(Anim *a)
+{
+	if (!a) return;
+	free(a->data);
+	free(a);
+}

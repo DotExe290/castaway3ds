@@ -51,7 +51,7 @@ Sound *sound_load(const char *path)
 	return s;
 }
 
-void sound_play(const Sound *cs, int ch)
+void sound_play(const Sound *cs, int ch, bool loop, float volume)
 {
 	Sound *s = (Sound *)cs;
 	if (!audio_ok || !s) return;
@@ -68,6 +68,27 @@ void sound_play(const Sound *cs, int ch)
 	s->wave.data_adpcm = s->data;
 	s->wave.nsamples = s->h.samples;
 	s->wave.adpcm_data = &s->adpcm;
-	s->wave.looping = false;
+	s->wave.looping = loop;
+	float mix[12] = {volume, volume};
+	ndspChnSetMix(ch, mix);
 	ndspChnWaveBufAdd(ch, &s->wave);
+}
+
+void sound_stop(int ch)
+{
+	if (audio_ok) ndspChnWaveBufClear(ch);
+}
+
+void sound_volume(int ch, float volume)
+{
+	if (!audio_ok) return;
+	float mix[12] = {volume, volume};
+	ndspChnSetMix(ch, mix);
+}
+
+void sound_free(Sound *s)
+{
+	if (!s) return;
+	linearFree(s->data);
+	free(s);
 }

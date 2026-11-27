@@ -149,5 +149,20 @@ def main():
         dsp_to_cdsp(s, off, os.path.join(OUT, "snd", name.split(".")[0] + ".cdsp"))
     print("anims:", len(os.listdir(os.path.join(OUT, "anim"))), "sounds:", len(os.listdir(os.path.join(OUT, "snd"))))
 
+    # Scene character kinds (FUN_8010a074 / FUN_801058a4): 0/1 game characters 0/1, 4/5 characters 2/3,
+    # 2/3 pets 0/1. shortcut: character N = chr.bin model pair N and pets = Saru01/dog01 is inferred from
+    # chr.bin order and the monkey animations in kind-2 slots; confirm against FUN_8006e314 / FUN_8006e324.
+    for kind, entry in ((0, 0), (1, 3), (4, 6), (5, 9), (2, 12), (3, 15)):
+        zmb.convert_skinned(c[e[entry][1]:e[entry][1] + e[entry][2]], os.path.join(OUT, "chr", "kind%d.cskn" % kind))
+        tpl_to_t3x(c, e[entry + 1][1], os.path.join(OUT, "chr", "kind%d" % kind))
+
+    import scene
+    for sid in OPENING_SCENES:
+        print("scene", sid, "cuts/models/sounds:",
+              scene.convert(sid, os.path.join(SRC, "Scene", "ENG"), os.path.join(OUT, "scene", sid), tpl_to_t3x))
+
+# Story chapter 0 step 0, mode 0 (FUN_801922b0): 7100-7105 on the ship, then Area00 whose event 0 plays 0000.
+OPENING_SCENES = ["7100", "7101", "7102", "7103", "7104", "7105", "0000"]
+
 if __name__ == "__main__":
     main()

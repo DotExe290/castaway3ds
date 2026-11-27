@@ -22,7 +22,11 @@
 /* 3DS hardware calibration, not gameplay: circle pad noise floor */
 #define PAD_DEADZONE     20
 
-typedef enum { ST_TITLE, ST_GAME } State;
+typedef enum { ST_TITLE, ST_SCENE, ST_GAME } State;
+
+/* Story chapter 0 step 0, mode 0 (FUN_801922b0): 7100-7105 on the ship, then Area00 whose event 0 plays 0000. */
+static const char *const opening[] = { "7100", "7101", "7102", "7103", "7104", "7105", "0000" };
+#define OPENING_COUNT (int)(sizeof(opening) / sizeof(opening[0]))
 
 static C3D_RenderTarget *top, *bottom;
 static C2D_SpriteSheet minimap_sheet;
@@ -89,7 +93,7 @@ static void game_update(u32 down, u32 held)
 	const Anim *a = pc.moving ? anim_run : anim_stand;
 	int loop = (int)(pc.anim_t / anim_length(a));
 	/* shortcut: one footstep clip per run cycle; the Wii triggers PC_ACT_WALK* from code not yet ported */
-	if (pc.moving && loop != pc.last_loop) sound_play(snd_step, 0);
+	if (pc.moving && loop != pc.last_loop) sound_play(snd_step, 0, false, 1.0f);
 	pc.last_loop = loop;
 	skel_pose(player, a, pc.anim_t, true);
 }
@@ -122,6 +126,22 @@ static void game_draw(void)
 	C2D_TextParse(&t, text_buf, "Circle Pad: move   L/R: camera   START: title");
 	C2D_TextOptimize(&t);
 	C2D_DrawText(&t, C2D_WithColor, 4, 222, 0.5f, 0.45f, 0.45f, C2D_Color32(255, 255, 255, 255));
+}
+
+/* Cutscene frame: 3D on top, subtitle on the touch screen. The beach scene 0000 plays over the Area00 stage. */
+static void scene_frame(bool on_stage)
+{
+	scene_draw(top, on_stage ? &stage : NULL);
+	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
+	C2D_SceneBegin(bottom);
+	const char *line = scene_subtitle();
+	if (line) {
+		C2D_Text t;
+		C2D_TextBufClear(text_buf);
+		C2D_TextParse(&t, text_buf, line);
+		C2D_TextOptimize(&t);
+		C2D_DrawText(&t, C2D_WithColor, 12, 80, 0.5f, 0.6f, 0.6f, C2D_Color32(255, 255, 255, 255));
+	}
 }
 
 int main(void)
@@ -159,15 +179,21 @@ int main(void)
 	}
 
 	State st = ST_TITLE;
+	int scene_idx = 0;
 	menu_start();
 	while (aptMainLoop()) {
 		hidScanInput();
 		u32 down = hidKeysDown(), held = hidKeysHeld();
 
 		if (st == ST_TITLE) {
-			/* shortcut: Survivor Mode goes straight to Area00 until the area 71 ship opening is ported */
-			if (menu_update(down, 1.0f / 30.0f) == 0) { game_start(); st = ST_GAME; }
+			if (menu_update(down, 1.0f / 30.0f) == 0) { scene_idx = 0; st = scene_load(opening[0]) ? ST_SCENE : ST_GAME; if (st == ST_GAME) game_start(); }
 			if (down & KEY_START) break;
+		} else if (st == ST_SCENE) {
+			/* START skips the current scene (3DS convenience; the Wii skip input is not ported yet) */
+			if (!scene_update(1.0f / 30.0f) || (down & KEY_START)) {
+				if (++scene_idx < OPENING_COUNT && scene_load(opening[scene_idx])) {}
+				else { game_start(); st = ST_GAME; }
+			}
 		} else {
 			game_update(down, held);
 			if (down & KEY_START) { menu_start(); st = ST_TITLE; }
@@ -175,6 +201,7 @@ int main(void)
 
 		C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 		if (st == ST_TITLE) menu_draw(top, bottom);
+		else if (st == ST_SCENE) scene_frame(strcmp(opening[scene_idx], "0000") == 0);
 		else game_draw();
 		C3D_FrameEnd(0);
 	}

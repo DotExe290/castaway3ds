@@ -30,6 +30,10 @@ void mesh_free(Mesh *m);
 void *read_file(const char *path, size_t *size);
 
 /* skin.c */
+typedef struct { float m[3][4]; } Mtx34;
+void mtx_mul(Mtx34 *o, const Mtx34 *a, const Mtx34 *b);
+void mtx_quat(Mtx34 *o, const float q[4]);
+void quat_slerp(float o[4], const float a[4], const float b[4], float t);
 typedef struct Skel Skel;
 typedef struct Anim Anim;
 Skel *skel_load(const char *path, const char *tex_prefix);
@@ -37,13 +41,18 @@ Anim *anim_load(const char *path);
 float anim_length(const Anim *a);
 void skel_pose(Skel *s, const Anim *a, float t, bool loop);
 const Mesh *skel_mesh(const Skel *s);
+void skel_free(Skel *s);
+void anim_free(Anim *a);
 
 /* audio.c */
 typedef struct Sound Sound;
 bool audio_init(void);
 void audio_exit(void);
 Sound *sound_load(const char *path);
-void sound_play(const Sound *s, int channel);
+void sound_play(const Sound *s, int channel, bool loop, float volume);
+void sound_stop(int channel);
+void sound_volume(int channel, float volume);
+void sound_free(Sound *s);
 
 /* collision.c */
 bool ground_load(const char *path);
@@ -54,3 +63,9 @@ bool menu_load(void);
 void menu_start(void);
 int menu_update(u32 down, float dt);
 void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom);
+
+/* scene.c */
+bool scene_load(const char *id);
+bool scene_update(float dt);
+void scene_draw(C3D_RenderTarget *top, const Mesh *stage);
+const char *scene_subtitle(void);
