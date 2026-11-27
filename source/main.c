@@ -12,6 +12,9 @@
 #define PC_TURN_BLEND    0.15f       /* r2-0x7aa4: facing blend per frame */
 #define TWO_PI           6.2831855f  /* r2-0x795c */
 /* CmaGameCamera init, FUN_8005202c */
+/* Sky table entry (0x802c31e0): 1 = clear noon. shortcut: the game's time-of-day/weather selector that writes
+ * the active entry (sky +0x9948) is not traced yet; upgrade when the clock system is ported. */
+#define SKY_ENTRY        1
 #define CAM_FOVY_DEG     30.0f       /* r2-0x78a4 */
 #define CAM_NEAR         2.0f        /* r2-0x78a0 */
 #define CAM_FAR          11000.0f    /* r2-0x789c */
@@ -123,6 +126,7 @@ static void game_draw(void)
 	C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
 	C3D_FrameDrawOn(top);
 	render_begin3d(&proj);
+	sky_draw(&view, eye.x, eye.y, eye.z);
 	render_mesh(&stage, &view);
 	Mtx_Identity(&model);
 	Mtx_Translate(&model, pc.x, pc.y, pc.z, true);
@@ -141,6 +145,17 @@ static void game_draw(void)
 	C2D_DrawText(&t, C2D_WithColor, 4, 222, 0.5f, 0.45f, 0.45f, C2D_Color32(255, 255, 255, 255));
 }
 
+/* 3DS-only: skip the remaining opening scenes straight to gameplay (SELECT, or tap the bottom strip). */
+#define SKIP_Y 214.0f
+static bool skip_pressed(u32 down)
+{
+	if (down & KEY_SELECT) return true;
+	if (!(down & KEY_TOUCH)) return false;
+	touchPosition tp;
+	hidTouchRead(&tp);
+	return tp.py >= SKIP_Y;
+}
+
 /* Cutscene frame: 3D on top, subtitle on the touch screen. The beach scene 0000 plays over the Area00 stage. */
 static void scene_frame(bool on_stage)
 {
@@ -148,7 +163,13 @@ static void scene_frame(bool on_stage)
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	const char *line = scene_subtitle();
-	if (line && settings.subtitles) ui_dialog(text_buf, line, 68);
+	if (line && settings.subtitles) ui_dialog(text_buf, line, 68); /* clears text_buf */
+	else C2D_TextBufClear(text_buf);
+	C2D_Text t;
+	C2D_TextParse(&t, text_buf, "START: next scene   SELECT / tap here: skip intro");
+	C2D_TextOptimize(&t);
+	C2D_DrawRectSolid(0, SKIP_Y, 0.4f, 320, 240 - SKIP_Y, C2D_Color32(255, 255, 255, 40));
+	C2D_DrawText(&t, C2D_WithColor | C2D_AlignCenter, 160, SKIP_Y + 6, 0.5f, 0.45f, 0.45f, C2D_Color32(255, 255, 255, 200));
 }
 
 int main(void)
@@ -177,7 +198,8 @@ int main(void)
 	       && ground_load("romfs:/stage/area00_col.cmsh")
 	       && (player = skel_load("romfs:/chr/chr01.cskn", "romfs:/chr/chr01"))
 	       && (anim_stand = anim_load("romfs:/anim/e01_stand.canm"))
-	       && (anim_run = anim_load("romfs:/anim/01_run.canm"));
+	       && (anim_run = anim_load("romfs:/anim/01_run.canm"))
+	       && sky_load(SKY_ENTRY);
 	snd_step = sound_load("romfs:/snd/PC_ACT_WALK09_k.cdsp");
 	if (!ok) {
 		consoleInit(GFX_BOTTOM, NULL);
@@ -199,7 +221,8 @@ int main(void)
 			if (down & KEY_START) break;
 		} else if (st == ST_SCENE) {
 			/* START skips the current scene (3DS convenience; the Wii skip input is not ported yet) */
-			if (!scene_update(1.0f / 30.0f) || (down & KEY_START)) {
+			if (skip_pressed(down)) { game_start(); st = ST_GAME; } /* 3DS: skip the whole opening */
+			else if (!scene_update(1.0f / 30.0f) || (down & KEY_START)) {
 				if (++scene_idx < OPENING_COUNT && scene_load(opening[scene_idx])) {}
 				else { game_start(); st = ST_GAME; }
 			}

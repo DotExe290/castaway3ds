@@ -41,6 +41,8 @@ void expr_reset(Expr *e);
 void expr_update(Expr *e, const u8 *entries, int n, float t, float dt);
 void skel_set_expression(Skel *s, int eye, int mouth);
 void skel_tex_anim(Skel *s, float t);
+bool sky_load(int entry);
+void sky_draw(const C3D_Mtx *view, float ex, float ey, float ez);
 bool skel_bone_pos(const Skel *s, const char *name, float out[3]);
 typedef struct Anim Anim;
 Skel *skel_load(const char *path, const char *tex_prefix);

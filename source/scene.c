@@ -300,7 +300,10 @@ void scene_draw(C3D_RenderTarget *top, const Mesh *stage)
 	C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
 	C3D_FrameDrawOn(top);
 	render_begin3d(&proj);
-	if (stage) render_mesh(stage, &view);
+	if (stage) {
+		if (cam) sky_draw(&view, cam->world.m[0][3], cam->world.m[1][3], cam->world.m[2][3]);
+		render_mesh(stage, &view);
+	}
 	for (u32 i = 0; i < ct->n; i++) {
 		const Track *tr = &ct->t[i];
 		if (tr->type != T_MDL || tr->cur < 0 || tr->slot < 0 || (u32)tr->slot >= nslots) continue;

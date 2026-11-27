@@ -111,6 +111,17 @@ def title_sheet():
         f.write(b"CLAY" + lay)
     return len(sprites)
 
+def crop_alpha(w, h, fmt, px):
+    """Trim fully transparent columns/rows; px is RGBA bytes."""
+    cols = [x for x in range(w) if any(px[(y * w + x) * 4 + 3] for y in range(h))]
+    rows = [y for y in range(h) if any(px[(y * w + x) * 4 + 3] for x in range(w))]
+    if not cols or not rows:
+        return w, h, fmt, px
+    x0, x1, y0, y1 = cols[0], cols[-1] + 1, rows[0], rows[-1] + 1
+    out = b"".join(bytes(px[(y * w + x0) * 4:(y * w + x1) * 4]) for y in range(y0, y1))
+    assert len(out) == (x1 - x0) * (y1 - y0) * 4
+    return x1 - x0, y1 - y0, fmt, out
+
 def common_sheet():
     """ui/common.t3x: sprites 0-29 = animated water (Scene/ENG/7101.bin oacean.tpl images 1-30, 15 fps per the ocean
     material keys), 30 = dialogue banner middle, 31 = top cap, 32 = bottom cap (Game2D/ENG/Cmn2D.bin group 1,
@@ -123,6 +134,7 @@ def common_sheet():
     sub = wiiarc.parse(d, groups[1][1])
     tpls = [e for e in sub if d[e[1]:e[1] + 4] == b"WII\0"]
     dialog = [img for _, to, _ in wiiarc.parse(d, tpls[0][1]) if d[to:to + 4] == b"\x00\x20\xaf\x30" for img in tpl.images(d, to)][:4]
+    dialog = [crop_alpha(*img) for img in dialog]  # pieces sit centred on power-of-two canvases (e.g. 1024 wide)
     t3s = os.path.join(TMP, "common.t3s")
     with open(t3s, "w") as f:
         f.write("--atlas -f rgba8888 -z auto\n")
@@ -132,6 +144,24 @@ def common_sheet():
             f.write(os.path.basename(png) + "\n")
     tex3ds(["-i", t3s], os.path.join(OUT, "ui", "common.t3x"))
     return len(water), len(dialog)
+
+def sky():
+    """Stage/bg.bin (resident file 8 of the name table at 0x802ede10). Sky table 0x802c31e0, 16 x 48 B entries
+    {dome ZMB, dome TPL, cloud count, cloud ZMB[3], cloud TPL[3], cloud ZAB[3]} loaded by FUN_80081870 and drawn
+    dome-then-clouds by FUN_80081ca8/FUN_80081d7c. Entries 0-3 = clear dawn/noon/evening/night (dome vertex colours)."""
+    d = read("Stage/bg.bin")
+    e = wiiarc.parse(d)
+    os.makedirs(os.path.join(OUT, "sky"), exist_ok=True)
+    for k in range(4):
+        base = 1 + 6 * k  # entry k: dome 1+6k, clouds 2+6k/3+6k with TPL 0, dome TPL 4+6k, cloud ZAB 5+6k/6+6k
+        zmb.convert_skinned(d[e[base][1]:e[base][1] + e[base][2]], os.path.join(OUT, "sky", "k%d_dome.cskn" % k))
+        tpl_to_t3x(d, e[base + 3][1], os.path.join(OUT, "sky", "k%d_dome" % k))
+        for c in range(2):
+            n, o, sz = e[base + 1 + c]
+            zmb.convert_skinned(d[o:o + sz], os.path.join(OUT, "sky", "k%d_cloud%d.cskn" % (k, c)))
+            n, o, sz = e[base + 4 + c]
+            zab.convert(d[o:o + sz], os.path.join(OUT, "sky", "k%d_cloud%d.canm" % (k, c)))
+    tpl_to_t3x(d, e[0][1], os.path.join(OUT, "sky", "cloud"))
 
 def title_scene():
     """Wii title 3D scene (select_ENG.bin top entry 1, set up by CSelect init FUN_8002e6c8): model 0 sky dome/beach/ocean
@@ -156,6 +186,7 @@ def main():
     print("title sprites:", title_sheet())
     print("common sheet water/dialog:", common_sheet())
     title_scene()
+    sky()
 
     a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
     nv, nb, tex = zmb.convert(a[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "stage", "area00.cmsh"))
