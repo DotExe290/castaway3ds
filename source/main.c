@@ -23,8 +23,8 @@
 #define CAM_CLEAR        4.0f
 #define CAM_PAD          10.0f       /* probe this far past the eye so the near plane stays out of walls */
 #define CAM_MIN_BOOM     0.08f       /* keeps the look-at direction defined */
-#define CAM_LIFT_FROM    0.4f        /* below this boom fraction the eye rises over Aidan */
-#define CAM_LIFT         35.0f
+#define CAM_FADE_FROM    0.4f        /* below this boom fraction Aidan fades out so the close camera never sees inside him */
+#define CAM_FADE_TO      0.15f       /* fully invisible at this boom fraction */
 /* 3DS hardware calibration, not gameplay: circle pad / C-Stick noise floor */
 #define PAD_DEADZONE     20
 /* C-Stick camera (the Wii has no second stick): full deflection turns cam_sens x 0.6 degrees per frame
@@ -132,14 +132,12 @@ static void game_draw(void)
 		boom = f;
 	}
 	if (boom < CAM_MIN_BOOM) boom = CAM_MIN_BOOM;
-	float lift = boom < CAM_LIFT_FROM ? (CAM_LIFT_FROM - boom) / CAM_LIFT_FROM * CAM_LIFT : 0.0f;
-	C3D_FVec eye = FVec3_New(pc.x + sinf(cam_yaw) * -CAM_OFS_Z * boom, pc.y + CAM_OFS_Y + lift, pc.z + cosf(cam_yaw) * -CAM_OFS_Z * boom);
+	float pc_alpha = (boom - CAM_FADE_TO) / (CAM_FADE_FROM - CAM_FADE_TO);
+	pc_alpha = pc_alpha < 0.0f ? 0.0f : pc_alpha > 1.0f ? 1.0f : pc_alpha;
+	C3D_FVec eye = FVec3_New(pc.x + sinf(cam_yaw) * -CAM_OFS_Z * boom, pc.y + CAM_OFS_Y, pc.z + cosf(cam_yaw) * -CAM_OFS_Z * boom);
 	float hx = pc.x - eye.x, hz = pc.z - eye.z, hl = sqrtf(hx * hx + hz * hz);
 	C3D_FVec at = FVec3_New(eye.x + hx / hl * cosf(CAM_PITCH), eye.y + sinf(CAM_PITCH), eye.z + hz / hl * cosf(CAM_PITCH));
-	if (lift > 0.0f) { /* lifted close-up: aim toward Aidan's head as the eye rises */
-		float k = lift / CAM_LIFT;
-		at = FVec3_New(at.x + (pc.x - at.x) * k, at.y + (pc.y + CAM_OFS_Y * 0.6f - at.y) * k, at.z + (pc.z - at.z) * k);
-	}
+
 	Mtx_LookAt(&view, eye, at, FVec3_New(0, 1, 0), false);
 
 	C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
@@ -154,7 +152,11 @@ static void game_draw(void)
 	Mtx_Translate(&model, pc.x, pc.y, pc.z, true);
 	Mtx_RotateY(&model, pc.yaw, true);
 	Mtx_Multiply(&mv, &view, &model);
-	render_mesh(skel_mesh(player), &mv);
+	if (pc_alpha > 0.0f) {
+		render_set_alpha(pc_alpha);
+		render_mesh(skel_mesh(player), &mv);
+		render_set_alpha(1.0f);
+	}
 
 	C2D_Prepare();
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
