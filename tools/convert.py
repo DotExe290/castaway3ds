@@ -179,7 +179,7 @@ HUD_ELEMENTS = 29  # first character's set (the second, for two players, follows
 # Bottom-screen minimap circle (3DS layout choice); the sand mask is cut to match the tiled sand background.
 # Round minimap filling the bottom-right corner under the status display: the vine wreath (COM_P_FRAME01) at 1.75x as the base, a clean bevelled rim covering its inner vines, the map inside (tools/mapart.py).
 BADGE_W, BADGE_H = 48, 20  # first-person hint tab, top-left of the top screen (3DS layout)
-MM_CX, MM_CY, MM_R, MM_MASK, MM_FSCALE, MM_RIM = 246, 166, 37, 78, 1.75, 5
+MM_CX, MM_CY, MM_R, MM_MASK, MM_FSCALE, MM_RIM = 263, 58, 54, 112, 1.75, 5  # top-right, no wreath (3DS layout)
 
 def hud_assets():
     """ui/hud.t3x (every status image, sprite = TPL image index) + ui/hud.lay ('CHUD': u32 n, n x {u32 image,

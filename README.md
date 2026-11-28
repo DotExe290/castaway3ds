@@ -97,6 +97,9 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-03 (evening)
+- **New touch-screen layout:** a smaller status display top-left (with room for Lucy's later), a bigger round map top-right set straight into the sand, and Items / Make Tools / Save buttons along the bottom made from the pause menu's own icons.
+
 ### 2026-12-03 (later)
 - **Footsteps match the ground:** each of the island's surface codes picks the game's own walking sound (sand on the beach, a softer step on grass and in the jungle, and so on), with no more doubled or spammed steps.
 - **Touch Items button** next to the minimap, made from the pause menu's own Items art; tapping it opens the bag.

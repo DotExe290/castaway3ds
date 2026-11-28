@@ -36,10 +36,10 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
 #define MARKER_DIV  5.0f
 /* 3DS circle in the bottom-right corner (tools/convert.py MM_*): the Wii's 128-map-px window is shown scaled
  * into the MM_MASK square, so markers scale by MM_MASK / 128 too */
-#define MM_CX 246.0f
-#define MM_CY 166.0f
-#define MM_R  37.0f
-#define MM_MASK 78.0f
+#define MM_CX 263.0f /* top-right, without the wreath (3DS layout) */
+#define MM_CY 58.0f
+#define MM_R  54.0f
+#define MM_MASK 112.0f
 #define MM_SCALE (MM_MASK / (MAP_WINDOW * MAP_PX))
 
 static C2D_SpriteSheet hud, map, icons, mask, frame, badge, items_btn;
@@ -47,9 +47,6 @@ static C2D_SpriteSheet hud, map, icons, mask, frame, badge, items_btn;
  * character's, the map at 1.45x top-right without its wreath, and a row of buttons bottom-left built from the pause
  * menu's own tab art (romfs:/ui/btn_items.t3x, 3 sprites each: icon, label, highlighted icon). */
 #define STATUS_SCALE 0.8f
-#define MAP_SCALE    1.45f
-#define MAP_CX       263.0f
-#define MAP_CY       58.0f
 #define BTN_Y        188.0f
 #define BTN_W        52.0f
 #define BTN_R        24.0f
@@ -184,12 +181,8 @@ void hud_draw(float px, float pz, float yaw)
 	C2D_ViewReset();
 	C2D_ViewScale(STATUS_SCALE, STATUS_SCALE);
 	draw_status();
-	C2D_ViewReset(); /* map: scale about its own centre, then move it to the top-right */
-	C2D_ViewTranslate(MAP_CX, MAP_CY);
-	C2D_ViewScale(MAP_SCALE, MAP_SCALE);
-	C2D_ViewTranslate(-MM_CX, -MM_CY);
-	draw_minimap(px, pz, yaw);
 	C2D_ViewReset();
+	draw_minimap(px, pz, yaw);
 }
 
 /* Touch button under (x, y): HUD_BTN_ITEMS / MAKE / SAVE, or -1 */
