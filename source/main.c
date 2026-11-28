@@ -47,9 +47,10 @@ static Sound *snd_step, *amb_beach, *amb_waves, *snd_fp_on, *snd_fp_off;
 /* Area01 (first beach) ambience from the sound archive, looping under gameplay.
  * shortcut: the stage sound manager that picks area/time-of-day ambience is not traced; day clips are used. */
 enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
-#define SHADOW_R    8.0f
+#define SHADOW_R    3.5f  /* shortcut: sized to Aidan's stance (feet ~3 units from his centre), by eye */
+#define SHADOW_ALPHA 0.55f /* shortcut: lighter than the texture's full black, by eye (user: too dark) */
 #define SHADOW_LIFT 0.3f
-#define HOBO_SHADOW 0.6f /* shortcut: monkey shadow relative to Aidan's, by eye */
+#define HOBO_SHADOW 0.45f /* shortcut: monkey shadow relative to Aidan's, by eye */
 #define AMB_GAME_VOL 0.25f /* user request: beach ambience at a quarter of full volume */
 static C2D_TextBuf text_buf;
 
@@ -64,9 +65,7 @@ static float cam_yaw = CAM_YAW;
 #define FP_PITCH_MAX  1.0f   /* radians */
 static bool fp, zl_held;
 static float fp_yaw, fp_pitch, fp_blend;
-static bool bag_open, bag_pressed; /* touch-screen bag (items.c) */
-static int got_kind = -1; static float got_time; /* last pick-up note */
-#define GOT_SECONDS 2.0f /* fp_blend 0 = third person, 1 = first person */
+static bool paused; /* pause menu (pause.c) open on the top screen */ /* fp_blend 0 = third person, 1 = first person */
 #define FP_ZOOM_SECONDS 0.5f /* camera glide into/out of Aidan's head (3DS presentation) */
 
 static float wrap_angle(float a)
@@ -92,7 +91,7 @@ static void game_start(void)
 	expr_reset(&pc.expr);
 	fp = false;
 	fp_blend = 0.0f;
-	bag_open = false; got_kind = -1;
+	paused = false;
 	items_reset();
 	hobo_start(pc.x, pc.y, pc.z, pc.yaw);
 	survival_start();
@@ -123,19 +122,7 @@ static void game_update(u32 down, u32 held)
 		cp.dx = cp.dy = 0; /* no walking while looking */
 	}
 	zl_held = held & KEY_ZL;
-	/* bag: tap the button (or Y) to open/close; B closes */
-	bag_pressed = false;
-	if (held & KEY_TOUCH) {
-		touchPosition tp;
-		hidTouchRead(&tp);
-		bag_pressed = hud_bag_hit(tp.px, tp.py);
-		if ((down & KEY_TOUCH) && bag_pressed) bag_open = !bag_open;
-	}
-	if (down & KEY_Y) bag_open = !bag_open;
-	if (down & KEY_B) bag_open = false;
-	int got = items_update(pc.x, pc.y, pc.z, (down & KEY_A) && !fp);
-	if (got >= 0) { got_kind = got; got_time = GOT_SECONDS; }
-	if (got_time > 0.0f) got_time -= 1.0f / 30.0f;
+	items_update(pc.x, pc.y, pc.z, (down & KEY_A) && !fp);
 	hobo_update(pc.x, pc.z);
 	fp_blend += (fp ? 1.0f : -1.0f) / (30.0f * FP_ZOOM_SECONDS);
 	fp_blend = fp_blend < 0.0f ? 0.0f : fp_blend > 1.0f ? 1.0f : fp_blend;
@@ -227,6 +214,7 @@ static void game_draw(void)
 	Mtx_Translate(&model, pc.x, pc.y + SHADOW_LIFT, pc.z, true);
 	Mtx_Scale(&model, SHADOW_R, 1.0f, SHADOW_R);
 	Mtx_Multiply(&mv, &view, &model);
+	render_set_alpha(SHADOW_ALPHA);
 	render_mesh(&shadow, &mv);
 	float hp[3];
 	hobo_pos(hp);
@@ -235,6 +223,7 @@ static void game_draw(void)
 	Mtx_Scale(&model, SHADOW_R * HOBO_SHADOW, 1.0f, SHADOW_R * HOBO_SHADOW);
 	Mtx_Multiply(&mv, &view, &model);
 	render_mesh(&shadow, &mv);
+	render_set_alpha(1.0f);
 	hobo_draw(&view);
 	Mtx_Identity(&model);
 	Mtx_Translate(&model, pc.x, pc.y, pc.z, true);
@@ -248,11 +237,11 @@ static void game_draw(void)
 
 	C2D_Prepare();
 	C2D_SceneBegin(top);
-	hud_badge_draw(fp, zl_held);
+	if (paused) pause_draw();
+	else hud_badge_draw(fp, zl_held);
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
-	hud_buttons_draw(bag_open, bag_pressed, got_kind, got_time > 0.5f ? 1.0f : got_time / 0.5f);
 }
 
 /* 3DS-only: skip the remaining opening scenes straight to gameplay (SELECT, or tap the bottom strip). */
@@ -302,7 +291,7 @@ int main(void)
 	settings_load();
 	settings_apply();
 	text_buf = C2D_TextBufNew(256);
-	bool ok = menu_load() && ui_load() && hud_load() && items_load() && hobo_load()
+	bool ok = menu_load() && ui_load() && hud_load() && items_load() && hobo_load() && pause_load()
 	       && mesh_load_static(&stage, "romfs:/stage/area00.cmsh", "romfs:/stage/area00")
 	       && mesh_load_static(&shadow, "romfs:/chr/shadow.cmsh", "romfs:/chr/shadow")
 	       && mesh_load_static(&stage_objs, "romfs:/stage/area00_obj.cmsh", "romfs:/stage/area00_obj")
@@ -334,6 +323,13 @@ int main(void)
 	st = ST_GAME;
 #ifdef AUTOSTART_FP /* debug: start in first person */
 	fp = true; fp_yaw = pc.yaw; fp_blend = 1.0f;
+#endif
+#ifdef AUTOSTART_PAUSE /* debug: open the pause menu on screen N (0 menu, 1 item, 2 make categories, 3 make list) with a
+                       * few beach items in the bag */
+	{ static const int give[] = { 69, 73, 73, 63, 63, 140, 140, 66, 322 };
+	  for (unsigned i = 0; i < sizeof(give) / sizeof(give[0]); i++) inv_add(give[i]); }
+	pause_open(); paused = true;
+	pause_debug_screen(AUTOSTART_PAUSE);
 #endif
 #ifdef AUTOSTART_TURN /* debug: turn Aidan and the camera by this many degrees */
 	pc.yaw += AUTOSTART_TURN * (TWO_PI / 360.0f);
@@ -375,8 +371,14 @@ int main(void)
 				else { game_start(); st = ST_GAME; }
 			}
 		} else {
-			game_update(down, held);
-			if (down & KEY_START) { sound_stop(CH_AMB_BEACH); sound_stop(CH_AMB_WAVES); menu_start(); st = ST_TITLE; }
+			if (paused) { /* the world is frozen while the pause menu is up */
+				int r = pause_update(down);
+				if (r) paused = false;
+				if (r == PAUSE_QUIT) { sound_stop(CH_AMB_BEACH); sound_stop(CH_AMB_WAVES); menu_start(); st = ST_TITLE; }
+			} else {
+				game_update(down, held);
+				if (down & KEY_START) { pause_open(); paused = true; } /* 3DS: START = the Wii pause button */
+			}
 		}
 
 		audio_update();

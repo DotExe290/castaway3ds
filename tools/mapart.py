@@ -195,55 +195,7 @@ def corner_tab(w, h, panel_rgba, vine_rgb, leaf_rgb):
         out[..., 3] = np.maximum(out[..., 3], a * 255)
     return np.clip(out, 0, 255).astype(np.uint8).tobytes()
 
-def _paint(out, a, rgb):
-    out[..., :3] = out[..., :3] * (1 - a[..., None]) + np.array(rgb, np.float32) * a[..., None]
-    out[..., 3] = np.maximum(out[..., 3], a * 255)
-
-
-def round_button(size, panel_rgba, vine_rgb, leaf_rgb, glyph):
-    """Round touch button in the wreath style: translucent brown disc ringed by two twisted vine strands with two
-    leaves, and a glyph in the middle. glyph: "bag" (satchel with flap and strap). 3DS presentation art."""
-    jj, ii = np.mgrid[0:size, 0:size].astype(np.float32) + 0.5
-    c = size / 2.0
-    r = np.hypot(ii - c, jj - c)
-    R = c - 2.5
-    out = np.zeros((size, size, 4), np.float32)
-    out[..., :3] = panel_rgba[:3]
-    out[..., 3] = np.clip(R - r + 0.5, 0, 1) * panel_rgba[3]
-    ang = np.arctan2(jj - c, ii - c)
-    for phase, col in ((0.0, vine_rgb), (np.pi, tuple(int(v * 0.8) for v in vine_rgb))):
-        t = np.linspace(-np.pi, np.pi, 360)
-        rr = R + 1.3 * np.sin(t * 9 + phase)
-        sx, sy = c + rr * np.cos(t), c + rr * np.sin(t)
-        d = np.min(np.hypot(ii[..., None] - sx, jj[..., None] - sy), axis=2)
-        _paint(out, np.clip(1.35 - d, 0, 1), col)
-    for la in (-2.4, 0.7):  # leaves on the ring
-        lx, ly, cs, sn = c + R * np.cos(la), c + R * np.sin(la), np.cos(la + 1.2), np.sin(la + 1.2)
-        u = (ii - lx) * cs + (jj - ly) * sn
-        v = -(ii - lx) * sn + (jj - ly) * cs
-        _paint(out, np.clip((1.0 - ((u / 4.0) ** 2 + (v / 1.8) ** 2)) * 1.8, 0, 1), leaf_rgb)
-    if glyph == "bag":
-        k = size / 36.0
-        x, y = (ii - c) / k, (jj - c) / k
-        # body: rounded box widening slightly towards the bottom
-        hw = 8.5 + (y - 1.0) * 0.12
-        body = np.clip(np.minimum(hw - np.abs(x), np.minimum(y + 4.0, 9.0 - y)) + 0.5, 0, 1)
-        corner = np.clip(3.0 - np.hypot(np.maximum(np.abs(x) - (hw - 3.0), 0), np.maximum(y - 6.0, 0)) + 0.5, 0, 1)
-        body = body * np.where((np.abs(x) > hw - 3.0) & (y > 6.0), corner, 1.0)
-        _paint(out, body, (0xc8, 0x8a, 0x48))
-        _paint(out, body * np.clip(y / 9.0, 0, 1) * 0.35, (0x6a, 0x40, 0x1c))      # shade towards the bottom
-        flap = np.clip(np.minimum(hw + 0.6 - np.abs(x), np.minimum(y + 4.6, 1.2 - y - np.abs(x) * 0.18)) + 0.5, 0, 1)
-        _paint(out, flap, (0x9a, 0x62, 0x30))
-        _paint(out, np.clip(1.6 - np.hypot(x, y - 1.2), 0, 1), (0xf0, 0xd0, 0x70))  # buckle
-        loop = np.clip(1.2 - np.abs(np.hypot(x, (y + 4.5) * 1.25) - 5.0), 0, 1) * (y < -4.3)  # strap handle
-        _paint(out, loop, (0x6a, 0x40, 0x1c))
-    return np.clip(out, 0, 255).astype(np.uint8).tobytes()
-
-
 if __name__ == "__main__":
-    b = np.frombuffer(round_button(36, (0x4a, 0x3c, 0x26, 190), (0x7a, 0x5a, 0x2a), (0x5a, 0xa0, 0x30), "bag"), np.uint8)
-    b = b.reshape(36, 36, 4)
-    assert b[0, 0, 3] == 0 and b[18, 18, 3] == 255  # transparent corner, opaque glyph centre
     # self-check: a flat sand square stays sand-coloured within the grain amount; frame hole is transparent at centre
     flat = bytes((236, 197, 150, 255)) * (16 * 16)
     tex = (4, 4, bytes(range(64)))

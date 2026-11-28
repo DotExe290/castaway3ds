@@ -54,6 +54,7 @@ static float amb_vol;
 enum { UI_OK, UI_CANCEL, UI_SELECT, UI_NO, UI_COUNT };
 static Sound *bgm, *ui_snd[UI_COUNT];
 static void ui_play(int id) { sound_play(ui_snd[id], CH_UI, false, 1.0f); }
+void ui_sound(int id) { if (id >= 0 && id < UI_COUNT) ui_play(id); } /* shared with the pause menu */
 static Anim *tanim[TM_COUNT];
 
 static int cmp_prio(const void *a, const void *b) /* higher CAE priority is drawn first (further back) */

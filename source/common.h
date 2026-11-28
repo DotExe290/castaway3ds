@@ -67,11 +67,27 @@ const char *item_name(int kind);
 int inv_count(void);
 int inv_kind(int i);
 int inv_amount(int i);
+int inv_capacity(void);
+bool inv_add(int kind);
+int inv_total(int kind);
+bool inv_take(int kind);
+int make_tabs(void);
+int make_tab_count(int t);
+int make_tab_recipe(int t, int i);
+int recipe_result(int r);
+int recipe_ingredients(int r, int out[5]);
+bool recipe_possible(int r);
+bool recipe_make(int r);
+/* pause.c */
+bool pause_load(void);
+void pause_open(void);
+enum { PAUSE_OPEN, PAUSE_CLOSED, PAUSE_QUIT };
+int pause_update(u32 down); /* PAUSE_OPEN while up */
+void pause_draw(void);
+void pause_debug_screen(int s);
 /* hud.c */
 bool hud_load(void);
 void hud_draw(float px, float pz, float yaw);
-void hud_buttons_draw(bool bag_open, bool bag_pressed, int got_kind, float got_alpha);
-bool hud_bag_hit(int x, int y);
 void hud_badge_draw(bool first_person, bool pressed);
 void sea_draw(const C3D_Mtx *view);
 bool skel_bone_pos(const Skel *s, const char *name, float out[3]);
@@ -106,6 +122,7 @@ void objcol_push(float *x, float *z, float y, float r);
 
 /* menu.c */
 bool menu_load(void);
+void ui_sound(int id); /* 0 confirm, 1 back, 2 move, 3 locked (UI ids of the cursor handler 0x8002fc38) */
 void menu_start(void);
 int menu_update(u32 down, float dt);
 void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom);

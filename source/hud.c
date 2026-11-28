@@ -42,17 +42,8 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
 #define MM_MASK 78.0f
 #define MM_SCALE (MM_MASK / (MAP_WINDOW * MAP_PX))
 
-static C2D_SpriteSheet hud, map, icons, mask, frame, badge, buttons;
-static C2D_TextBuf badge_buf, bag_buf;
-/* 3DS touch buttons in the bottom-left space beside the minimap (tools/convert.py BUTTON_SIZE, mapart.round_button) */
-#define BTN_SIZE 36.0f
-#define BAG_CX   150.0f
-#define BAG_CY   212.0f
-/* Bag panel over the left of the touch screen: two columns of INV rows */
-#define BAG_X 6.0f
-#define BAG_Y 6.0f
-#define BAG_W 190.0f
-#define BAG_H 184.0f
+static C2D_SpriteSheet hud, map, icons, mask, frame, badge;
+static C2D_TextBuf badge_buf;
 static HudElem el[E_COUNT];
 
 bool hud_load(void)
@@ -64,11 +55,9 @@ bool hud_load(void)
 	frame = C2D_SpriteSheetLoad("romfs:/ui/mmframe.t3x");
 	badge = C2D_SpriteSheetLoad("romfs:/ui/badge.t3x");
 	badge_buf = C2D_TextBufNew(16);
-	buttons = C2D_SpriteSheetLoad("romfs:/ui/buttons.t3x");
-	bag_buf = C2D_TextBufNew(1024);
 	size_t n;
 	u8 *d = read_file("romfs:/ui/hud.lay", &n);
-	bool ok = hud && map && icons && mask && frame && badge && buttons && d && n >= 8 && !memcmp(d, "CHUD", 4);
+	bool ok = hud && map && icons && mask && frame && badge && d && n >= 8 && !memcmp(d, "CHUD", 4);
 	if (ok) {
 		u32 cnt;
 		memcpy(&cnt, d + 4, 4);
@@ -187,55 +176,6 @@ void hud_draw(float px, float pz, float yaw)
 	ui_sand(320, 240);
 	draw_status();
 	draw_minimap(px, pz, yaw);
-}
-
-bool hud_bag_hit(int x, int y)
-{
-	float dx = x - BAG_CX, dy = y - BAG_CY;
-	return dx * dx + dy * dy <= (BTN_SIZE / 2) * (BTN_SIZE / 2);
-}
-
-static void text_at(const char *str, float x, float y, float scale, u32 color, bool shadow)
-{
-	C2D_Text t;
-	C2D_TextParse(&t, bag_buf, str);
-	C2D_TextOptimize(&t);
-	if (shadow) C2D_DrawText(&t, C2D_WithColor, x + 1, y + 1, 0.95f, scale, scale, C2D_Color32(0x2a, 0x1e, 0x10, 255));
-	C2D_DrawText(&t, C2D_WithColor, x, y, 0.96f, scale, scale, color);
-}
-
-/* Bag button (pressed in = 1 px down/right, dimmed), the open bag's contents, and the "picked up" note.
- * got_alpha 0..1 fades the note; got_kind < 0 shows none. Call after hud_draw in the bottom-screen scene. */
-void hud_buttons_draw(bool bag_open, bool bag_pressed, int got_kind, float got_alpha)
-{
-	C2D_TextBufClear(bag_buf);
-	float o = bag_pressed ? 1.0f : 0.0f;
-	C2D_ImageTint dim;
-	C2D_PlainImageTint(&dim, C2D_Color32(0, 0, 0, 255), 0.25f);
-	C2D_DrawImageAt(C2D_SpriteSheetGetImage(buttons, 0), BAG_CX - BTN_SIZE / 2 + o, BAG_CY - BTN_SIZE / 2 + o, 0.9f,
-	                bag_pressed || bag_open ? &dim : NULL, 1.0f, 1.0f);
-	u32 white = C2D_Color32(255, 255, 255, 255), cream = C2D_Color32(0xf4, 0xe4, 0xbc, 255);
-	if (bag_open) {
-		ui_panel(BAG_X, BAG_Y, BAG_W, BAG_H, 0.93f); /* above the status display (0.5x) */
-		text_at("Bag", BAG_X + 10, BAG_Y + 8, 0.6f, cream, true);
-		int n = inv_count();
-		if (!n) text_at("Empty", BAG_X + 10, BAG_Y + 34, 0.5f, white, true);
-		for (int i = 0; i < n; i++) {
-			char line[40];
-			snprintf(line, sizeof(line), "%s x%d", item_name(inv_kind(i)), inv_amount(i));
-			text_at(line, BAG_X + 10 + (i / 8) * (BAG_W / 2 - 4), BAG_Y + 30 + (i % 8) * 18.0f, 0.42f, white, true);
-		}
-	}
-	if (got_kind >= 0 && got_alpha > 0.0f) {
-		char line[40];
-		snprintf(line, sizeof(line), "Got %s", item_name(got_kind));
-		u8 a = (u8)(got_alpha * 255);
-		C2D_Text t;
-		C2D_TextParse(&t, bag_buf, line);
-		C2D_TextOptimize(&t);
-		C2D_DrawText(&t, C2D_WithColor, 9, 205, 0.95f, 0.5f, 0.5f, C2D_Color32(0x2a, 0x1e, 0x10, a));
-		C2D_DrawText(&t, C2D_WithColor, 8, 204, 0.96f, 0.5f, 0.5f, C2D_Color32(255, 255, 255, a));
-	}
 }
 
 /* Top-screen corner tab for the first-person toggle (3DS control hint, after the user's sketch): slim panel with a

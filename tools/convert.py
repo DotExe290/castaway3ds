@@ -180,7 +180,6 @@ HUD_ELEMENTS = 29  # first character's set (the second, for two players, follows
 # Round minimap filling the bottom-right corner under the status display: the vine wreath (COM_P_FRAME01) at 1.75x as the base, a clean bevelled rim covering its inner vines, the map inside (tools/mapart.py).
 BADGE_W, BADGE_H = 48, 20  # first-person hint tab, top-left of the top screen (3DS layout)
 MM_CX, MM_CY, MM_R, MM_MASK, MM_FSCALE, MM_RIM = 246, 166, 37, 78, 1.75, 5
-BUTTON_SIZE = 36
 
 def hud_assets():
     """ui/hud.t3x (every status image, sprite = TPL image index) + ui/hud.lay ('CHUD': u32 n, n x {u32 image,
@@ -243,8 +242,6 @@ def hud_assets():
     # vine colours sampled from the wreath art
     vine = (0x9a, 0x8c, 0x5c)
     sheet("badge", [(BADGE_W, BADGE_H, 0, mapart.corner_tab(BADGE_W, BADGE_H, (0x4a, 0x3c, 0x26, 170), vine, (0x5a, 0xa0, 0x30)))])
-    # touch buttons left of the minimap (3DS layout): bag = inventory
-    sheet("buttons", [(BUTTON_SIZE, BUTTON_SIZE, 0, mapart.round_button(BUTTON_SIZE, (0x4a, 0x3c, 0x26, 190), vine, (0x5a, 0xa0, 0x30), "bag"))])
     return len(ims), len(els)
 
 def sky():
@@ -346,6 +343,7 @@ def main():
     title_scene()
     sky()
     print("hud images/elements:", hud_assets())
+    print("pause layouts/recipes:", pause_assets())
     audio()
 
     a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
@@ -422,6 +420,108 @@ def blob_shadow():
 # picked it up, so the gameplay model shows key 1; scene models keep key 0.
 # shortcut: which key = which bag size, and when the game switches it, is not traced (callers of FUN_801d1a04).
 CHR01_BAG = {52: 1}
+
+# Pause menu (CysPauseMenu / CysPauseItem / CysPauseMake): Game2D/ENG/Game2D.bin layout groups, 640x480 canvas.
+# CAE keys (resting key = last): 8/9 position, 6/7 pivot inside the image, 14/15 scale (negative = mirrored),
+# 12 draw priority (lower in front), 16 rotation in degrees about the pivot, 24 alpha. Element texture id t = first image of the group's t-th TPL.
+PAUSE_SCREENS = {  # sheet name -> groups drawn together
+    "p_main": [6, 9, 10, 11, 12, 13, 14],          # MENU title bar + Item/Make/Break/Save/Treasure/Return tabs
+    "p_item": [29, 30, 32, 33, 35],                 # ITEM title, bag slots, slot highlight, cursor, icon/count parts
+    "p_make": [42, 43, 44, 46, 47, 48, 49],         # MAKE title, category tabs, recipe frames, bag rows, MAKE button
+}
+PAUSE_MAKE_TITLE = 15  # group 6 TPL index of PM_TITLE_MAKE02 ("Make Tools")
+PAUSE_BG = (0, 2)  # group 0 P_BG, TPL image 2 = the 854x480 widescreen background
+PAUSE_TITLE_KEEP = {"P_TITLE_DODAI_1", "P_TITLE_DODAI_2", "P_TITLE_MENU", "P_WAKU01_OFF_01", "P_WAKU01_OFF_02"}
+DOL_RECIPES = 0x802b5f08  # 0x20-byte records: u32 category, sub + 1, result kind, s32 ingredient kinds[5] (-1 ends)
+RECIPE_COUNT = 74         # records 0..73 are crafting (Make); 74+ are cooking (category 12, no item kind)
+# Make categories (group 44 order: harpoon, fishing, lure, bow, arrow, trap, other, toy, medicine, material).
+# shortcut: recipe-index ranges per tab are read off the item list (CysPauseMakeCategory's own table not traced).
+MAKE_TABS = [list(range(5, 10)), list(range(15, 19)), list(range(39, 45)), list(range(0, 5)), list(range(23, 39)),
+             list(range(19, 22)), [10, 11, 12, 13, 14, 22, 45, 46] + list(range(50, 56)), [47, 48, 49],
+             [65, 66, 70, 71, 72, 73], list(range(56, 65)) + list(range(67, 70))]
+
+def _half(w, h, px):
+    """Box-filter halve (the 640x480 layouts are shown at half size on the 400x240 top screen)."""
+    import numpy as np
+    if w < 4 or h < 4:
+        return w, h, px
+    a = np.frombuffer(px, np.uint8).reshape(h, w, 4).astype(np.float32)
+    a = a[:h // 2 * 2, :w // 2 * 2].reshape(h // 2, 2, w // 2, 2, 4)
+    rgb = (a[..., :3] * a[..., 3:4]).sum(axis=(1, 3)) / np.maximum(a[..., 3:4].sum(axis=(1, 3)), 1e-3)
+    al = a[..., 3].mean(axis=(1, 3))
+    return w // 2, h // 2, np.concatenate([rgb, al[..., None]], 2).clip(0, 255).astype(np.uint8).tobytes()
+
+def pause_assets():
+    """ui/<screen>.t3x + ui/<screen>.lay per PAUSE_SCREENS, ui/p_bg.t3x, ui/p_icons.t3x (item icon per kind, group 35
+    TPL 0, 32x32) and item/recipes.bin.
+    .lay 'CLAY': u32 n; n x {name[16], s32 image (-1 none), u16 frames, u16 visible, u16 group, u16 pad,
+                             f32 x, y, pivot x, pivot y, scale x, scale y, alpha, rotation degrees (key 16)} in canvas/2 units,
+                             drawn in order.
+    recipes.bin 'CRCP': u32 n tabs; per tab u32 count, u32 recipe[count]; u32 n recipes; n x {s32 result kind,
+                        s32 ingredient[5]}; then u8 stack[414] (item row field 4 >> 24)."""
+    import cae, dol
+    d = read("Game2D/ENG/Game2D.bin")
+    gs = wiiarc.parse(d, wiiarc.parse(d)[0][1])
+    def sheet(name, images, fmt="rgba8888"):
+        t3s = os.path.join(TMP, name + ".t3s")
+        with open(t3s, "w") as f:
+            f.write("--atlas -f %s -z auto --border edge\n" % fmt)
+            for i, (w, h, px) in enumerate(images):
+                png = os.path.join(TMP, "%s_%03d.png" % (name, i))
+                tpl.write_png(png, w, h, px)
+                f.write(os.path.basename(png) + "\n")
+        tex3ds(["-i", t3s], os.path.join(OUT, "ui", name + ".t3x"))
+    for name, groups in PAUSE_SCREENS.items():
+        images, els = [], []
+        for gi in groups:
+            g = wiiarc.parse(d, gs[gi][1])
+            tpls = [o for _, o, _ in g if d[o:o + 4] == b"WII\0"][0]
+            first = []
+            for _, to, _ in wiiarc.parse(d, tpls):
+                ims = list(tpl.images(d, to)) if gi != 35 else list(tpl.images(d, to))[:1]  # icons: own sheet
+                first.append((len(images), len(ims)))
+                images += [_half(w, h, px) for w, h, _, px in ims]
+            for e in cae.parse(d, [o for _, o, _ in g if d[o:o + 4] == b"CAE_"][0]):
+                if gi == 6 and e["name"] not in PAUSE_TITLE_KEEP:
+                    continue
+                k = e["keys"][-1] if e["keys"] else {}
+                img, nf = first[e["tex"]] if e["tex"] < len(first) else (-1, 0)
+                els.append((k.get(12, 0), e["name"], img, nf, bool(k), gi, k.get(8, 0) / 2, k.get(9, 0) / 2,
+                            k.get(6, 0) / 2, k.get(7, 0) / 2, k.get(14, 1), k.get(15, 1), k.get(24, 255), k.get(16, 0)))
+        if name == "p_make":  # group 42's own title frame 0 is untranslated: the ENG title is group 6 PM_TITLE_MAKE02
+            g6 = wiiarc.parse(d, gs[6][1])
+            t6 = wiiarc.parse(d, [o for _, o, _ in g6 if d[o:o + 4] == b"WII\0"][0])
+            w, h, _, px = list(tpl.images(d, t6[PAUSE_MAKE_TITLE][1]))[0]
+            images.append(_half(w, h, px))
+            els = [e if e[1] != "PM_TITLE_MAKE" else e[:2] + (len(images) - 1, 1) + e[4:8] + (w / 4, h / 4) + e[10:]
+                   for e in els]
+        els.sort(key=lambda t: -t[0])  # higher priority value drawn first (behind)
+        sheet(name, images)
+        with open(os.path.join(OUT, "ui", name + ".lay"), "wb") as f:
+            f.write(b"CLAY" + struct.pack("<I", len(els)))
+            for _, n, img, nf, vis, gi, *v in els:
+                f.write(n.encode("ascii")[:15].ljust(16, b"\0") + struct.pack("<iHHHH8f", img, nf, vis, gi, 0, *v))
+    g = wiiarc.parse(d, gs[PAUSE_BG[0]][1])
+    to = wiiarc.parse(d, [o for _, o, _ in g if d[o:o + 4] == b"WII\0"][0])[0][1]
+    w, h, _, px = list(tpl.images(d, to))[PAUSE_BG[1]]
+    w, h, px = _half(w, h, px)
+    sheet("p_bg", [(w, h, px)], "rgb565")
+    g = wiiarc.parse(d, gs[35][1])
+    to = wiiarc.parse(d, [o for _, o, _ in g if d[o:o + 4] == b"WII\0"][0])[0][1]
+    icons = [_half(w, h, px) for w, h, _, px in tpl.images(d, to)]
+    sheet("p_icons", icons, "rgba5551")
+    dd = dol.Dol(os.path.join(ROOT, "original_assets", "extracted", "DATA", "sys", "main.dol"))
+    out = bytearray(b"CRCP" + struct.pack("<I", len(MAKE_TABS)))
+    for t in MAKE_TABS:
+        out += struct.pack("<I%dI" % len(t), len(t), *t)
+    out += struct.pack("<I", RECIPE_COUNT)
+    for r in range(RECIPE_COUNT):
+        rec = struct.unpack(">8i", dd.read(DOL_RECIPES + r * 0x20, 0x20))
+        out += struct.pack("<6i", rec[2], *rec[3:8])
+    stack = [dd.u32(DOL_ITEM_ROWS + k * 0x34 + 16)[0] >> 24 for k in range(414)]
+    out += bytes(stack)
+    open(os.path.join(OUT, "item", "recipes.bin"), "wb").write(out)
+    return {n: len(g) for n, g in PAUSE_SCREENS.items()}, RECIPE_COUNT, len(icons)
 
 # Stage OBJSET_<name>_NN markers (layout entry 2) -> stage model entry holding that object. Entries 11-38 are the
 # object models in this order and each model's TPL sits 28 entries later (39-66; sizes pair up with the models).

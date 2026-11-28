@@ -10,8 +10,9 @@
 #define MAX_PLACED 128
 #define MAX_KINDS  16
 #define NAME_COUNT 414 /* item kinds, sum of the per-category counts at 0x802c3018 */
-#define INV_SLOTS  16
-#define INV_STACK  99
+/* Bag: one slot per item, stacking only up to the item's own limit (item row field 4 >> 24, 0x802b0af0: 1 for most,
+ * 10 for arrows). INV_SLOTS = the 3 x 7 slots of the pause ITEM layout (Game2D group 30). */
+#define INV_SLOTS  21
 /* shortcut: reach, shake reach and fall gravity are 3DS stand-ins sized to Aidan (~28 units tall); the Wii
  * search code (CtuSearch3DItem / CtuSearchCatchItem) is not traced yet. Upgrade from those classes. */
 #define PICK_R     14.0f
@@ -30,6 +31,12 @@ static Mesh meshes[MAX_KINDS];
 static char names[NAME_COUNT][28];
 static struct { u16 kind; u8 count; } inv[INV_SLOTS];
 static int n_inv;
+static u8 stack_max[NAME_COUNT];
+/* Make recipes (item/recipes.bin from 0x802b5f08): result kind + up to 5 ingredient kinds; tabs list recipe ids */
+#define MAX_RECIPES 80
+#define MAX_TABS 10
+static s32 recipe[MAX_RECIPES][6];
+static int n_recipes, tab_n[MAX_TABS], tab_r[MAX_TABS][24], n_tabs;
 
 static int mesh_of(int kind)
 {
@@ -60,6 +67,24 @@ bool items_load(void)
 	if (!f) return false;
 	for (int i = 0; i < NAME_COUNT && fgets(names[i], sizeof(names[i]), f); i++) names[i][strcspn(names[i], "\r\n")] = 0;
 	fclose(f);
+	d = read_file("romfs:/item/recipes.bin", &size);
+	if (!d || size < 8 || memcmp(d, "CRCP", 4)) { free(d); return false; }
+	size_t o = 4;
+	u32 v;
+#define RD(x) do { if (o + 4 > size) { free(d); return false; } memcpy(&v, d + o, 4); o += 4; x = v; } while (0)
+	RD(n_tabs);
+	if (n_tabs > MAX_TABS) n_tabs = MAX_TABS;
+	for (int t = 0; t < n_tabs; t++) {
+		RD(tab_n[t]);
+		for (u32 i = 0; i < (u32)tab_n[t]; i++) { u32 r; RD(r); if (i < 24) tab_r[t][i] = r; }
+		if (tab_n[t] > 24) tab_n[t] = 24;
+	}
+	RD(n_recipes);
+	if (n_recipes > MAX_RECIPES || o + n_recipes * 24 + NAME_COUNT > size) { free(d); return false; }
+	memcpy(recipe, d + o, n_recipes * 24);
+	memcpy(stack_max, d + o + n_recipes * 24, NAME_COUNT);
+#undef RD
+	free(d);
 	return true;
 }
 
@@ -75,13 +100,66 @@ int inv_count(void) { return n_inv; }
 int inv_kind(int i) { return inv[i].kind; }
 int inv_amount(int i) { return inv[i].count; }
 
-static bool inv_add(int kind)
+int inv_capacity(void) { return INV_SLOTS; }
+
+bool inv_add(int kind)
 {
+	int lim = stack_max[kind] ? stack_max[kind] : 1;
 	for (int i = 0; i < n_inv; i++)
-		if (inv[i].kind == kind) { if (inv[i].count >= INV_STACK) return false; inv[i].count++; return true; }
+		if (inv[i].kind == kind && inv[i].count < lim) { inv[i].count++; return true; }
 	if (n_inv >= INV_SLOTS) return false;
 	inv[n_inv].kind = kind;
 	inv[n_inv++].count = 1;
+	return true;
+}
+
+int inv_total(int kind)
+{
+	int n = 0;
+	for (int i = 0; i < n_inv; i++) if (inv[i].kind == kind) n += inv[i].count;
+	return n;
+}
+
+/* Remove one of kind (last slot holding it first); empty slots close up. */
+bool inv_take(int kind)
+{
+	for (int i = n_inv - 1; i >= 0; i--)
+		if (inv[i].kind == kind) {
+			if (--inv[i].count == 0) { memmove(&inv[i], &inv[i + 1], (n_inv - i - 1) * sizeof(inv[0])); n_inv--; }
+			return true;
+		}
+	return false;
+}
+
+int make_tabs(void) { return n_tabs; }
+int make_tab_count(int t) { return t >= 0 && t < n_tabs ? tab_n[t] : 0; }
+int make_tab_recipe(int t, int i) { return tab_r[t][i]; }
+int recipe_result(int r) { return recipe[r][0]; }
+int recipe_ingredients(int r, int out[5])
+{
+	int n = 0;
+	for (int i = 1; i < 6 && recipe[r][i] >= 0; i++) out[n++] = recipe[r][i];
+	return n;
+}
+
+/* Every ingredient on hand (duplicates count separately) and room for the result. */
+bool recipe_possible(int r)
+{
+	int ing[5], n = recipe_ingredients(r, ing);
+	for (int i = 0; i < n; i++) {
+		int need = 0;
+		for (int j = 0; j < n; j++) need += ing[j] == ing[i];
+		if (inv_total(ing[i]) < need) return false;
+	}
+	return true;
+}
+
+bool recipe_make(int r)
+{
+	if (!recipe_possible(r)) return false;
+	int ing[5], n = recipe_ingredients(r, ing);
+	for (int i = 0; i < n; i++) inv_take(ing[i]);
+	if (!inv_add(recipe[r][0])) { for (int i = 0; i < n; i++) inv_add(ing[i]); return false; } /* bag full: undo */
 	return true;
 }
 

@@ -46,7 +46,8 @@ Castaway3DS is a compatibility engine that runs the original game's data on a Ne
 - [x] Items on the beach from the original spawn tables; pick up with A, shake coconuts off palms, bag on the touch screen
 - [x] Hobo the monkey follows Aidan (stand-in follow AI)
 - [x] Aidan's backpack; trees, palms and bushes block movement (their own collision hulls)
-- [ ] Tutorials, tree sway, Hobo's original AI and coconut fetching, pause menu with inventory and crafting
+- [x] Pause menu on the top screen from the original layouts: Items (21-slot bag with item icons) and Make Tools (all 74 crafting recipes)
+- [ ] Tutorials, tree sway, Hobo's original AI and coconut fetching, Rest / Save / Key Items pages, original-style Options
 
 ## 🎮 Controls
 
@@ -57,9 +58,9 @@ Castaway3DS is a compatibility engine that runs the original game's data on a Ne
 | L | Re-centre camera |
 | ZL | Toggle first-person view (look around with the sticks) |
 | A / touch | Confirm; in game: pick up an item, or shake a palm/tree to drop what hangs on it |
-| Y / bag button (touch screen) | Open or close the bag |
-| B | Back; closes the bag |
-| START | Next cutscene / back to title |
+| B | Back |
+| START | Next cutscene; in game: pause menu (Items, Make Tools, ...) |
+| SELECT (in the pause menu) | Back to the title screen |
 | SELECT or tap the bottom strip | Skip the whole intro |
 
 ## 🛠️ Building
@@ -95,6 +96,13 @@ romfs/         Converted data (generated, git-ignored)
 ```
 
 ## 📜 Update log
+
+### 2026-11-30 (evening)
+- **Pause menu (START)** on the top screen, built from the game's own layouts: the book background, Menu title and the Items / Make Tools / Rest / Save / Key Items / Back tabs.
+- **Items:** the original 3 x 7 bag with every item's real icon; items stack only as far as the game allows (arrows by 10, most things one per slot).
+- **Make Tools:** the ten crafting categories with all 74 recipes from the game data (bows, spears, tools, rods, traps, arrows, lures, fire starters, instruments, jewellery, medicine, materials); materials you have are bright, missing ones dim; Make uses them up and puts the new item in your bag.
+- The touch-screen bag button and pick-up note are gone; the touch screen is back to the original status display and map.
+- **Shadows** under Aidan and Hobo are much smaller and lighter, right under their feet.
 
 ### 2026-11-30 (later)
 - **Items on the beach:** the 70 pick-ups of the first area come straight from the game's own spawn tables, with their real models and names: water bottle, twigs, driftwood, sticks, vines, seaweed, red fruit and coconuts.
