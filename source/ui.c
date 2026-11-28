@@ -33,7 +33,7 @@ void ui_say_draw(void)
 {
 	if (say_id < 0 || say_t <= 0.0f) return;
 	say_t -= 1.0f / 30.0f;
-	ui_dialog(msgs[say_id], 124, 0); /* speaker 0 = Aidan */
+	ui_dialog(msgs[say_id], 0, 124, 0); /* speaker 0 = Aidan */
 }
 
 bool ui_load(void)
@@ -70,22 +70,22 @@ void ui_sand(float w, float h)
 
 /* Dialogue banner (p_ber_serif01/02/03 stacked as in its CAE layout: caps 32 px, middle 64 px on the 640x480 canvas)
  * stretched across the touch screen, with the line drawn inside. */
-void ui_dialog(const char *text, float y, int speaker)
+void ui_dialog(const char *text, float x, float y, int speaker)
 {
 	C2D_Image top = C2D_SpriteSheetGetImage(sheet, SPR_BANNER_TOP);
 	C2D_Image mid = C2D_SpriteSheetGetImage(sheet, SPR_BANNER_MID);
 	C2D_Image bot = C2D_SpriteSheetGetImage(sheet, SPR_BANNER_BOTTOM);
 	float sx = 320.0f / top.subtex->width;
-	C2D_DrawImageAt(top, 0, y, 0.5f, NULL, sx, 16.0f / top.subtex->height);
-	C2D_DrawImageAt(mid, 0, y + 16, 0.5f, NULL, sx, 72.0f / mid.subtex->height);
-	C2D_DrawImageAt(bot, 0, y + 88, 0.5f, NULL, sx, 16.0f / bot.subtex->height);
-	font_draw(text, 16, y + 22, 0.6f, 0.7f, C2D_Color32(255, 255, 255, 255));
+	C2D_DrawImageAt(top, x, y, 0.5f, NULL, sx, 16.0f / top.subtex->height);
+	C2D_DrawImageAt(mid, x, y + 16, 0.5f, NULL, sx, 72.0f / mid.subtex->height);
+	C2D_DrawImageAt(bot, x, y + 88, 0.5f, NULL, sx, 16.0f / bot.subtex->height);
+	font_draw(text, x + 16, y + 22, 0.6f, 0.7f, C2D_Color32(255, 255, 255, 255));
 	int who = (speaker >= 0 && speaker < 15) ? speaker_map[speaker] : -1;
 	if (who >= 0 && who + 2 < MAX_NAMES && names[who + 2][0]) {
 		/* shortcut: plate art is the dialogue set's grey rounded bar (p_t_waku_on) multiplied by the speaker colour;
 		 * the exact element FUN_800b9d94 resizes is not traced yet. */
 		float tw = font_width(names[who + 2], 0.6f), th = font_height(0.6f);
-		float pw = tw + PLATE_PAD * 0.5f, ph = th + 2.0f, px = 12.0f, py = y - ph * 0.5f;
+		float pw = tw + PLATE_PAD * 0.5f, ph = th + 2.0f, px = x + 12.0f, py = y - ph * 0.5f;
 		C2D_Image plate = C2D_SpriteSheetGetImage(sheet, SPR_PLATE);
 		C2D_ImageTint tint;
 		C2D_PlainImageTint(&tint, C2D_Color32(plate_rgb[who][0], plate_rgb[who][1], plate_rgb[who][2], 255), 1.0f);

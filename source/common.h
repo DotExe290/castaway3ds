@@ -154,7 +154,7 @@ bool ui_load(void);
 void ui_sand(float w, float h);
 void ui_bar(float x, float y, float w, float h, bool selected);
 void ui_panel(float x, float y, float w, float h, float depth);
-void ui_dialog(const char *text, float y, int speaker);
+void ui_dialog(const char *text, float x, float y, int speaker); /* 320 px wide banner at (x, y) */
 enum { MSG_BAG_FULL, MSG_CANT_EAT, MSG_EMPTY, MSG_COUNT }; /* romfs:/ui/msgs.txt, TextLink section 1 */
 void ui_say(int msg);
 int ui_start_count(void);          /* romfs:/ui/start.txt: got-bag, got-lighter, first tutorials */

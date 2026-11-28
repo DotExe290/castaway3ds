@@ -119,12 +119,14 @@ static void game_start(void)
 static void game_update(u32 down, u32 held)
 {
 	if (start_fade > 0.0f) start_fade -= 1.0f / (30.0f * START_FADE_SECONDS);
-	if (start_msg < ui_start_count()) { /* got-item / tutorial lines: A goes to the next one */
+	bool reading = start_msg < ui_start_count();
+	if (reading) { /* got-item / tutorial lines: A goes to the next one; Aidan stands still meanwhile */
 		if (down & KEY_A) { start_msg++; ui_sound(0); }
-		return;
+		down = held = 0;
 	}
 	circlePosition cp;
 	hidCircleRead(&cp);
+	if (reading) cp.dx = cp.dy = 0;
 	float dx = 0, dz = 0;
 	if (down & KEY_ZL) {
 		fp = !fp;
@@ -264,12 +266,12 @@ static void game_draw(void)
 	C2D_SceneBegin(top);
 	if (paused) pause_draw();
 	else hud_badge_draw(fp, zl_held);
+	if (!paused && start_msg < ui_start_count()) ui_dialog(ui_start_line(start_msg), 40, 128, -1); /* top screen, lower half */
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
 	ui_say_draw();
-	if (start_msg < ui_start_count()) ui_dialog(ui_start_line(start_msg), 68, -1);
 }
 
 /* 3DS-only: skip the remaining opening scenes straight to gameplay (SELECT, or tap the bottom strip). */
@@ -290,7 +292,7 @@ static void scene_frame(bool on_stage)
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	const char *line = scene_subtitle();
-	if (line && settings.subtitles) ui_dialog(line, 68, scene_subtitle_speaker());
+	if (line && settings.subtitles) ui_dialog(line, 0, 68, scene_subtitle_speaker());
 	static const char *hint = "START: next scene   SELECT / tap here: skip intro";
 #ifdef DEBUG_MEM
 	{ extern u32 __ctru_heap_size, __ctru_linear_heap_size; char m[96];

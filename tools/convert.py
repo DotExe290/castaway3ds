@@ -677,7 +677,8 @@ def stage_items(a, e, lz, world):
     def clean(t):
         for code, btn in TUTORIAL_BUTTONS.items():
             t = t.replace(code, btn)
-        t = re.sub(r"#c.", "", t)  # colour codes: the font is drawn in one colour
+        t = t.replace("#cf", chr(1)).replace("#cz", chr(2))  # highlight on / off (source/font.c draws it green)
+        t = re.sub(r"#c.", "", t)  # other colour codes are not used by these lines
         return t.strip("\n").replace("\n", "|")
     out = [tut[i] for i in START_TUTORIALS] + [got[21], got[0].replace("%s", names[KIND_LIGHTER])]  # tutorials first, as in the original
     with open(os.path.join(OUT, "ui", "start.txt"), "w", encoding="latin1") as f:

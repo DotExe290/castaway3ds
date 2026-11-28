@@ -9,6 +9,9 @@
 #define COUNT     224
 #define SPACING   1.0f  /* shortcut: 1 px between glyphs at scale 1, by eye; CysFont's own kerning not traced */
 #define LINE_GAP  1.1f  /* line height in glyph heights */
+/* Game text highlight (#cf ... #cz, written as bytes 1 / 2 by tools/convert.py), e.g. "You got a bag!".
+ * shortcut: green picked by eye to match the original's highlighted words; the exact colour is not traced. */
+#define HIGHLIGHT C2D_Color32(0x7c, 0xe8, 0x50, 255)
 
 static C2D_SpriteSheet sheet;
 static u8 wid[COUNT][2]; /* left ink column, ink width */
@@ -46,14 +49,17 @@ float font_height(float scale) { return GLYPH_H * scale; }
 
 void font_draw(const char *s, float x, float y, float depth, float scale, u32 color)
 {
-	C2D_ImageTint t;
+	C2D_ImageTint t, hi;
 	C2D_PlainImageTint(&t, color, 1.0f);
+	C2D_PlainImageTint(&hi, HIGHLIGHT, 1.0f);
+	const C2D_ImageTint *cur = &t;
 	C2D_SetTintMode(C2D_TintMult); /* keep the glyphs' own shading, coloured */
 	for (float cx = x; *s; s++) {
 		u8 c = (u8)*s;
+		if (c == 1 || c == 2) { cur = c == 1 ? &hi : &t; continue; }
 		if (c == '\n') { cx = x; y += GLYPH_H * LINE_GAP * scale; continue; }
 		if (c < FIRST) continue;
-		if (c != ' ') C2D_DrawImageAt(C2D_SpriteSheetGetImage(sheet, c - FIRST), cx - wid[c - FIRST][0] * scale, y + drop[c - FIRST] * scale, depth, &t, scale, scale);
+		if (c != ' ') C2D_DrawImageAt(C2D_SpriteSheetGetImage(sheet, c - FIRST), cx - wid[c - FIRST][0] * scale, y + drop[c - FIRST] * scale, depth, cur, scale, scale);
 		cx += advance(c, scale);
 	}
 	C2D_SetTintMode(C2D_TintSolid);
