@@ -101,6 +101,8 @@ void sound_free(Sound *s);
 /* collision.c */
 bool ground_load(const char *path);
 bool ground_height(float x, float z, float from_y, float *out_y);
+bool objcol_load(const char *path);
+void objcol_push(float *x, float *z, float y, float r);
 
 /* menu.c */
 bool menu_load(void);
@@ -126,5 +128,5 @@ void settings_apply(void);
 bool ui_load(void);
 void ui_sand(float w, float h);
 void ui_bar(float x, float y, float w, float h, bool selected);
-void ui_panel(float x, float y, float w, float h);
+void ui_panel(float x, float y, float w, float h, float depth);
 void ui_dialog(C2D_TextBuf buf, const char *text, float y, int speaker);

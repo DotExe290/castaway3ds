@@ -242,7 +242,7 @@ static void options_draw(void)
 	C2D_Text t;
 	C2D_TextParse(&t, opt_buf, "Options");
 	C2D_TextOptimize(&t);
-	ui_panel(100, 3, 120, 26);
+	ui_panel(100, 3, 120, 26, 0.3f);
 	C2D_DrawText(&t, C2D_WithColor | C2D_AlignCenter, 160, 6, 0.5f, 0.65f, 0.65f, C2D_Color32(255, 255, 255, 255));
 }
 

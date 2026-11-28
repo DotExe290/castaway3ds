@@ -9,6 +9,7 @@
 /* CmaChara movement, FUN_8004d3dc / ctor FUN_8004bf40 (60 Hz video mode => 30 fps logic step) */
 #define PC_STEP          2.5f        /* r2-0x7ac4: units per logic frame */
 #define PC_STEP_SCALE    1.0f        /* +0x1b18 = r2-0x7acc in 60 Hz mode (frame time r2-0x7ad0 = 1/30) */
+#define PC_RADIUS        4.0f        /* shortcut: body radius for object hulls, sized to Aidan; Wii value not traced */
 #define PC_TURN_BLEND    0.15f       /* r2-0x7aa4: facing blend per frame */
 #define TWO_PI           6.2831855f  /* r2-0x795c */
 /* CmaGameCamera init, FUN_8005202c */
@@ -48,7 +49,7 @@ static Sound *snd_step, *amb_beach, *amb_waves, *snd_fp_on, *snd_fp_off;
 enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
 #define SHADOW_R    8.0f
 #define SHADOW_LIFT 0.3f
-#define HOBO_SHADOW 0.7f /* shortcut: dog shadow relative to Aidan's, by eye */
+#define HOBO_SHADOW 0.6f /* shortcut: monkey shadow relative to Aidan's, by eye */
 #define AMB_GAME_VOL 0.25f /* user request: beach ambience at a quarter of full volume */
 static C2D_TextBuf text_buf;
 
@@ -148,6 +149,7 @@ static void game_update(u32 down, u32 held)
 		dx = fx * sy + rx * sx;
 		dz = fz * sy + rz * sx;
 		float nx = pc.x + dx * PC_STEP * PC_STEP_SCALE, nz = pc.z + dz * PC_STEP * PC_STEP_SCALE, ny;
+		objcol_push(&nx, &nz, pc.y, PC_RADIUS);
 		if (ground_height(nx, nz, pc.y + 50.0f, &ny)) { pc.x = nx; pc.z = nz; pc.y = ny; }
 		float target = atan2f(dx, dz);
 		pc.yaw += wrap_angle(target - pc.yaw) * PC_TURN_BLEND;
@@ -305,6 +307,7 @@ int main(void)
 	       && mesh_load_static(&shadow, "romfs:/chr/shadow.cmsh", "romfs:/chr/shadow")
 	       && mesh_load_static(&stage_objs, "romfs:/stage/area00_obj.cmsh", "romfs:/stage/area00_obj")
 	       && ground_load("romfs:/stage/area00_col.cmsh")
+	       && objcol_load("romfs:/stage/area00_objcol.bin")
 	       && (player = skel_load("romfs:/chr/chr01.cskn", "romfs:/chr/chr01"))
 	       && (anim_stand = anim_load("romfs:/anim/e01_stand.canm"))
 	       && (anim_run = anim_load("romfs:/anim/01_run.canm"))

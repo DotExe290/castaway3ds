@@ -216,7 +216,7 @@ void hud_buttons_draw(bool bag_open, bool bag_pressed, int got_kind, float got_a
 	                bag_pressed || bag_open ? &dim : NULL, 1.0f, 1.0f);
 	u32 white = C2D_Color32(255, 255, 255, 255), cream = C2D_Color32(0xf4, 0xe4, 0xbc, 255);
 	if (bag_open) {
-		ui_panel(BAG_X, BAG_Y, BAG_W, BAG_H);
+		ui_panel(BAG_X, BAG_Y, BAG_W, BAG_H, 0.93f); /* above the status display (0.5x) */
 		text_at("Bag", BAG_X + 10, BAG_Y + 8, 0.6f, cream, true);
 		int n = inv_count();
 		if (!n) text_at("Empty", BAG_X + 10, BAG_Y + 34, 0.5f, white, true);

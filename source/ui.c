@@ -84,8 +84,8 @@ void ui_bar(float x, float y, float w, float h, bool selected)
 }
 
 /* Heading panel: the dialogue banner middle piece (brown, cream border) stretched to w x h. */
-void ui_panel(float x, float y, float w, float h)
+void ui_panel(float x, float y, float w, float h, float depth)
 {
 	C2D_Image img = C2D_SpriteSheetGetImage(sheet, SPR_BANNER_MID);
-	C2D_DrawImageAt(img, x, y, 0.3f, NULL, w / img.subtex->width, h / img.subtex->height);
+	C2D_DrawImageAt(img, x, y, depth, NULL, w / img.subtex->width, h / img.subtex->height);
 }

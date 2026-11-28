@@ -3,6 +3,7 @@
  * the Wii collision query itself (FUN_80066b94 / FUN_80047e98) is not ported yet. */
 #include "common.h"
 #include <float.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -87,4 +88,39 @@ bool ground_height(float x, float z, float from_y, float *out_y)
 	}
 	if (hit) *out_y = best;
 	return hit;
+}
+
+/* Placed-object hulls (romfs:/stage/area00_objcol.bin, tools/convert.py stage_objects): the OBJCOL_ hulls of the
+ * trees, palms and bushes as vertical cylinders {x, z, radius, y_min, y_max}. */
+static float (*cyl)[5];
+static int ncyl;
+
+bool objcol_load(const char *path)
+{
+	size_t n;
+	u8 *d = read_file(path, &n);
+	if (!d || n < 8 || memcmp(d, "COLC", 4)) { free(d); return false; }
+	u32 c;
+	memcpy(&c, d + 4, 4);
+	if (8 + (size_t)c * 20 > n || !(cyl = malloc(c * 20))) { free(d); return false; }
+	memcpy(cyl, d + 8, c * 20);
+	ncyl = c;
+	free(d);
+	return true;
+}
+
+/* Push a body of radius r standing at (x, y, z) out of every hull it overlaps.
+ * shortcut: radial push against cylinders; the Wii hull-triangle resolution is not traced. */
+void objcol_push(float *x, float *z, float y, float r)
+{
+	for (int i = 0; i < ncyl; i++) {
+		const float *c = cyl[i];
+		if (y > c[4] || y + r * 4.0f < c[3]) continue; /* body below or above the hull */
+		float dx = *x - c[0], dz = *z - c[1], d2 = dx * dx + dz * dz, m = c[2] + r;
+		if (d2 >= m * m) continue;
+		float d = sqrtf(d2);
+		if (d < 1e-3f) { dx = 1.0f; dz = 0.0f; d = 1.0f; }
+		*x = c[0] + dx / d * m;
+		*z = c[1] + dz / d * m;
+	}
 }

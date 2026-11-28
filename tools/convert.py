@@ -370,7 +370,7 @@ def main():
     print("area00 trees/shadows: %d tris, %d batches" % stage_objects(a, e, lz, world))
     print("area00 items placed/kinds:", stage_items(a, e, lz, world))
     c = read("Character/chr.bin"); e = wiiarc.parse(c)
-    print("chr01 verts/tris/bones:", zmb.convert_skinned(c[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "chr", "chr01.cskn")),
+    print("chr01 verts/tris/bones:", zmb.convert_skinned(c[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "chr", "chr01.cskn"), switch=CHR01_BAG),
           "textures:", tpl_to_t3x(c, e[1][1], os.path.join(OUT, "chr", "chr01"), character=True))
 
     blob_shadow()
@@ -392,14 +392,14 @@ def main():
         zmb.convert_skinned(c[e[entry][1]:e[entry][1] + e[entry][2]], os.path.join(OUT, "chr", "kind%d.cskn" % kind))
         tpl_to_t3x(c, e[entry + 1][1], os.path.join(OUT, "chr", "kind%d" % kind), character=True)
 
-    # Hobo (the dog, chr.bin entry 15 = kind 3 above): story 1 loads Character/chr_mot_pet.bin as its pet motions
-    # (FUN_800682d0); set 001 is the dog's (its bones match Dog01, set 000 matches Saru01).
-    # shortcut: clip roles picked by shape, not from the pet AI's motion ids (not traced): 000 = 240-frame still
-    # pose (idle), 002 = 48-frame leg cycle (walk), 001 = 30-frame leg cycle (run).
+    # Hobo (the monkey, chr.bin entry 12 = kind 2 above). Story 1 loads Character/chr_mot_pet.bin as pet motions
+    # (FUN_800682d0) and FUN_8006839c gives pet slot 4 set 000 (bones match Saru01) and slot 5 set 001 (Dog01).
+    # shortcut: clip roles picked by shape, not from the pet state machine's motion ids (not traced yet):
+    # 000 = 240-frame still pose (idle), 003 = 30-frame limb cycle (walk), 014 = 36-frame bounding cycle (run).
     p = read("Character/chr_mot_pet.bin")
-    dog = wiiarc.parse(p, wiiarc.parse(p)[1][1])
-    for name, i in (("dog_idle", 0), ("dog_run", 1), ("dog_walk", 2)):
-        zab.convert(p[dog[i][1]:dog[i][1] + dog[i][2]], os.path.join(OUT, "anim", name + ".canm"))
+    pet = wiiarc.parse(p, wiiarc.parse(p)[0][1])
+    for name, i in (("hobo_idle", 0), ("hobo_walk", 3), ("hobo_run", 14)):
+        zab.convert(p[pet[i][1]:pet[i][1] + pet[i][2]], os.path.join(OUT, "anim", name + ".canm"))
 
     import scene
     for sid in OPENING_SCENES:
@@ -416,6 +416,12 @@ def blob_shadow():
         f.write(struct.pack("<III4s4s", 0, 0, 6, bytes([255] * 4), bytes([255, 255, 255, 0])))
         for x, z, u, v in q:
             f.write(zmb.VERT.pack(x, 0, z, u, v, 0, 1, 0, 255, 255, 255, 255))
+
+# Aidan's bag (node chr_01_bag) is a material whose texture channel 52 the game switches (FUN_801d1a04): key 0 =
+# TPL image 2 (32x32, fully transparent: no bag), keys 1/2 = images 3/4 (the bag). Gameplay starts after he has
+# picked it up, so the gameplay model shows key 1; scene models keep key 0.
+# shortcut: which key = which bag size, and when the game switches it, is not traced (callers of FUN_801d1a04).
+CHR01_BAG = {52: 1}
 
 # Stage OBJSET_<name>_NN markers (layout entry 2) -> stage model entry holding that object. Entries 11-38 are the
 # object models in this order and each model's TPL sits 28 entries later (39-66; sizes pair up with the models).
@@ -524,13 +530,15 @@ def stage_objects(a, e, lz, world):
         m = re.match(r"OBJSET_(.+)_\d+$", lz.node_name(nb))
         if m and m.group(1) in STAGE_OBJECTS:
             inst.setdefault(m.group(1), []).append(world[lz.node_index[lz.node_name(nb)]])
-    names, batches, verts, ntex = [], [], bytearray(), 0
+    names, batches, verts, ntex, cols = [], [], bytearray(), 0, []
     for name in sorted(inst):
         k = STAGE_OBJECTS[name]
         zm = zmb.Zmb(a[e[k][1]:e[k][1] + e[k][2]])
         mw = zm.world_matrices()
-        by_mat = {}
+        by_mat, hull = {}, []
         for ni, mat, tri in zm.corners():
+            if zm.node_name(zm.nodes[ni]).startswith("OBJCOL_"):
+                hull += [zmb.xform(mw[ni], v[2]) for v in tri]
             if not zm.node_name(zm.nodes[ni]).startswith(("OBJ_M_", "OBJ_N_")):
                 continue  # OBJCOL_ hulls, OBJLINE_ / POINTINGBOX interaction helpers: not drawn
             by_mat.setdefault(mat, []).extend((mw[ni], v) for v in tri)
@@ -542,6 +550,12 @@ def stage_objects(a, e, lz, world):
                     w = zmb.mat_mul(place, m)
                     verts += zmb.VERT.pack(*zmb.xform(w, v[2]), *v[3], *zmb.rotate(w, v[4]), *v[5])
             batches.append(struct.pack("<III4s4s", ntex + tex if tex < len(zm.textures) else tex, first, len(verts) // zmb.VERT.size - first, dif, amb))
+        for place in inst[name] if hull else ():
+            # OBJCOL_ hull in world space -> vertical cylinder: centre, horizontal radius, height range
+            pts = [zmb.xform(place, p) for p in hull]
+            cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[2] for p in pts) / len(pts)
+            r = max(((p[0] - cx) ** 2 + (p[2] - cz) ** 2) ** 0.5 for p in pts)
+            cols.append(struct.pack("<5f", cx, cz, r, min(p[1] for p in pts), max(p[1] for p in pts)))
         names += zm.textures
         assert tpl_to_t3x(a, e[k + 28][1], os.path.join(OUT, "stage", "area00_obj"), start=ntex) == len(zm.textures), name
         ntex += len(zm.textures)
@@ -550,6 +564,10 @@ def stage_objects(a, e, lz, world):
         for n in names:
             f.write(n.encode("ascii", "replace")[:31].ljust(32, b"\0"))
         f.write(b"".join(batches) + verts)
+    # 'COLC', u32 n, n x {f32 x, z, radius, y_min, y_max}: the placed objects' OBJCOL_ hulls as cylinders.
+    # shortcut: the Wii resolves against the hull triangles (collision code not traced); a cylinder fits trunks.
+    with open(os.path.join(OUT, "stage", "area00_objcol.bin"), "wb") as f:
+        f.write(b"COLC" + struct.pack("<I", len(cols)) + b"".join(cols))
     return len(verts) // zmb.VERT.size // 3, len(batches)
 
 # Story chapter 0 step 0, mode 0 (FUN_801922b0): 7100-7105 on the ship, then Area00 whose event 0 plays 0000.

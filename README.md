@@ -44,8 +44,9 @@ Castaway3DS is a compatibility engine that runs the original game's data on a Ne
 - [x] Round minimap with Aidan's direction marker
 - [x] Trees, bushes, palms and their ground shadows placed from the stage layout; soft shadow under Aidan
 - [x] Items on the beach from the original spawn tables; pick up with A, shake coconuts off palms, bag on the touch screen
-- [x] Hobo the dog follows Aidan (stand-in follow AI)
-- [ ] Tutorials, Aidan's backpack, tree sway, Hobo's original AI
+- [x] Hobo the monkey follows Aidan (stand-in follow AI)
+- [x] Aidan's backpack; trees, palms and bushes block movement (their own collision hulls)
+- [ ] Tutorials, tree sway, Hobo's original AI and coconut fetching, pause menu with inventory and crafting
 
 ## 🎮 Controls
 
@@ -99,7 +100,10 @@ romfs/         Converted data (generated, git-ignored)
 - **Items on the beach:** the 70 pick-ups of the first area come straight from the game's own spawn tables, with their real models and names: water bottle, twigs, driftwood, sticks, vines, seaweed, red fruit and coconuts.
 - **Pick up with A.** Coconuts, sticks and vines hang in the palms and trees; press A underneath to shake one loose, then pick it up.
 - **Bag:** a round vine-ringed bag button left of the minimap (or Y) opens your inventory; a short "Got ..." note shows each pick-up.
-- **Hobo** the dog follows Aidan around the island with his own idle, walk and run animations and a shadow.
+- **Hobo** the monkey follows Aidan around the island with his own animations and a shadow.
+- **Aidan's backpack** now shows on his back (the game's own bag texture, switched on as after he picks it up).
+- **Trees, palms and bushes are solid:** each uses its collision hull from the game files.
+- The bag panel draws above the status display.
 
 ### 2026-11-30
 - **Trees and shadows:** all 180+ palms, bushes, small trees, jungle tree walls and vines are placed from the island's own layout markers, with their painted ground shadows, in gameplay and in the beach scene.

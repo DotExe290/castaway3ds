@@ -180,7 +180,8 @@ def convert(zbytes, out_path, only_node=None):
         f.write(b"".join(batches) + verts)
     return len(verts) // VERT.size, len(batches), zm.textures
 
-def convert_skinned(zbytes, out_path):
+def convert_skinned(zbytes, out_path, switch=None):
+    """switch: {channel: key index} fixes a game-switched texture channel to one of its keys (e.g. {52: 1})."""
     """Character model for CPU skinning, as the Wii does in FUN_801c7c38.
     Layout (LE): 'CSKN', u32 ver, nbones, ntex, nbatch, nvert, nidx; bones {name[32], s32 parent, f32 local[12]};
     tex names[32]; batches {tex, first_idx, count, dif[4], amb[4]}; SKIN_VERT[]; u16 indices.
@@ -212,6 +213,10 @@ def convert_skinned(zbytes, out_path):
         if ch == 0:  # channel 0 with keys = free-running texture animation (FUN_801ccee8)
             if len(keys) != len(frames) or len(frames) < 2:
                 frames, keys = [], []
+        elif switch and ch in switch:  # fixed state chosen by the caller: that key's texture becomes the base
+            tex = frames[switch[ch]]
+            batches[-1] = struct.pack("<III4s4s", tex, len(idx) // 2 - len(by_mat[mat]), len(by_mat[mat]), dif, amb)
+            ch, frames, keys = 0, [], []
         elif ch not in (1, 2):
             # other channels (e.g. 52 on Aidan's bag) are switched by game code via FUN_801d1a04; until that
             # caller is ported they keep frame 0 (base texture) instead of cycling
