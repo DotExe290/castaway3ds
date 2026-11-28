@@ -97,6 +97,9 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-11-29
+- **Climbing:** at the scalable cliff on the first beach, A grabs the wall, each A press climbs a step, and Aidan pulls himself over the top; on the top edge, A drops him back down. Uses his own climbing motions and sounds from the game files, with the game's climbing icon as the prompt. Cliffs can no longer be walked straight up.
+
 ### 2026-12-03 (evening)
 - **New touch-screen layout:** a smaller status display top-left (with room for Lucy's later), a bigger round map top-right set straight into the sand, and Items / Make Tools / Save buttons along the bottom made from the pause menu's own icons.
 

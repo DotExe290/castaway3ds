@@ -71,7 +71,16 @@ enum { ITEM_EV_NONE, ITEM_EV_PICK, ITEM_EV_FULL, ITEM_EV_SHAKE, ITEM_EV_LAND };
 int items_update(float px, float py, float pz, bool act, int *event);
 enum { ITEM_ACT_NONE, ITEM_ACT_PICK, ITEM_ACT_SHAKE };
 int items_action(float px, float py, float pz);
-void hud_context_draw(int action); /* top screen: A + the game's context icon for what A does */ /* kind picked up or -1; event = what happened */
+void hud_context_draw(int icon); /* top screen: A + context icon (CTX_*) for what A does */
+enum { CTX_NONE, CTX_HAND, CTX_PALM, CTX_HOBO, CTX_CLIMB };
+/* climb.c */
+typedef struct Anim Anim;
+enum { CLIMB_NONE, CLIMB_UP, CLIMB_DOWN };
+bool climb_load(Skel *player);
+int climb_action(float px, float py, float pz);
+bool climb_active(void);
+int climb_press(float px, float py, float pz);
+bool climb_update(float *x, float *y, float *z, float *yaw, const Anim **anim, float *t); /* kind picked up or -1; event = what happened */
 void items_draw(const C3D_Mtx *view);
 const char *item_name(int kind);
 int inv_count(void);

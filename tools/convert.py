@@ -285,9 +285,11 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              "amb_beach": "AREA01_DAY_BEACH", "amb_waves": "AREA01_WAVES",
              "item_get": "SYS_ITEMGET", "tree_shake": "PC_ACT_TREE", "item_fall": "G_ITEM_FALL_GROUND",
              "item_land": "G_ITEM_HIT_GROUND", "txt_one": "UI_TXTONE",
-             **{"walk%02d" % i: "PC_ACT_WALK%02d" % i for i in range(1, 11)}}
+             **{"walk%02d" % i: "PC_ACT_WALK%02d" % i for i in range(1, 11)},
+             "climb01": "PC_ACT_CLIMB01", "climb02": "PC_ACT_CLIMB02", "jumpdown": "PC_ACT_JUMPDOWN"}
 # Aidan's item lines, Text/ENG/TextLink.bin section 1 by index: bag full, can't eat raw, empty bottle
 ITEM_MESSAGES = (65, 73, 74)
+CLIMB_CLIPS = {"climb_step": 37, "climb_over": 3, "climb_drop": 6}
 KIND_LIGHTER = 341
 START_TUTORIALS = (4, 6)
 # Wii button icons in the game text -> the 3DS controls this port maps them to
@@ -382,6 +384,21 @@ def main():
     with open(os.path.join(OUT, "stage", "area00_spawn.bin"), "wb") as f:
         f.write(b"CSPN" + struct.pack("<4f", chr0[0][3], chr0[1][3], chr0[2][3], math.atan2(chr0[0][2], chr0[2][2])))
     print("area00 collision: %d tris; CHR_00 spawn %s" % (cv // 3, [round(chr0[r][3], 1) for r in range(3)]))
+    # Climb zones: the layout's UPDNBOX_ boxes (scalable walls), 'CCLB', u32 n, n x {f32 min[3], max[3]} world space
+    boxes = {}
+    for ni, _, tri in lz.corners():
+        nm = lz.node_name(lz.nodes[ni])
+        if nm.startswith("UPDNBOX_"):
+            for v in tri:
+                q = zmb.xform(world[ni], v[2]); bx = boxes.setdefault(nm, [list(q), list(q)])
+                for c in range(3): bx[0][c] = min(bx[0][c], q[c]); bx[1][c] = max(bx[1][c], q[c])
+    with open(os.path.join(OUT, "stage", "area00_climb.bin"), "wb") as f:
+        f.write(b"CCLB" + struct.pack("<I", len(boxes)) + b"".join(struct.pack("<6f", *b[0], *b[1]) for b in boxes.values()))
+    # Aidan's climbing motions, Character/chr_mot_12.bin set 0 (picked by root motion, the player state's motion ids
+    # are not traced): 37 one step up the wall, 3 pull up over the top, 6 drop down from a ledge
+    m12 = read("Character/chr_mot_12.bin"); m12s = wiiarc.parse(m12, wiiarc.parse(m12)[0][1])
+    for name, i in CLIMB_CLIPS.items():
+        zab.convert(m12[m12s[i][1]:m12s[i][1] + m12s[i][2]], os.path.join(OUT, "anim", name + ".canm"))
     print("area00 trees/shadows: %d tris, %d batches" % stage_objects(a, e, lz, world))
     print("area00 items placed/kinds:", stage_items(a, e, lz, world))
     c = read("Character/chr.bin"); e = wiiarc.parse(c)
@@ -447,7 +464,7 @@ PAUSE_SCREENS = {  # sheet name -> groups drawn together
     "p_make": [42, 43, 44, 46, 47, 48, 49],         # MAKE title, category tabs, recipe frames, bag rows, MAKE button
 }
 PAUSE_MAKE_TITLE = 15  # group 6 TPL index of PM_TITLE_MAKE02 ("Make Tools")
-CONTEXT_ICONS = (0, 13, 19, 11)  # A button, grab hand (pick up), palm (shake), monkey (Hobo)
+CONTEXT_ICONS = (0, 13, 19, 11, 17)  # A button, grab hand (pick up), palm (shake), monkey (Hobo), figure (climb)
 PAUSE_BG = (0, 2)  # group 0 P_BG, TPL image 2 = the 854x480 widescreen background
 HUD_BUTTON_GROUPS = (9, 10, 12)  # touch buttons: Items, Make Tools, Save
 PAUSE_TITLE_KEEP = {"P_TITLE_DODAI_1", "P_TITLE_DODAI_2", "P_TITLE_MENU", "P_WAKU01_OFF_01", "P_WAKU01_OFF_02"}

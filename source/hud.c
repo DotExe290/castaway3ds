@@ -201,11 +201,11 @@ void hud_menu_button(bool pressed)
 }
 
 /* Context prompt, top-centre of the top screen: the A button icon and the game's icon for what A does here
- * (romfs:/ui/ctx.t3x: 0 A, 1 grab hand, 2 palm, 3 Hobo). 3DS placement; call inside the top-screen C2D scene. */
-void hud_context_draw(int action)
+ * (romfs:/ui/ctx.t3x: 0 A, 1 grab hand, 2 palm, 3 Hobo, 4 climb). 3DS placement; call inside the top-screen C2D scene. */
+void hud_context_draw(int icon)
 {
-	if (action == ITEM_ACT_NONE) return;
-	C2D_Image a = C2D_SpriteSheetGetImage(ctx, 0), ic = C2D_SpriteSheetGetImage(ctx, action == ITEM_ACT_PICK ? 1 : 2);
+	if (icon == CTX_NONE) return;
+	C2D_Image a = C2D_SpriteSheetGetImage(ctx, 0), ic = C2D_SpriteSheetGetImage(ctx, icon);
 	/* 24 px each (0.75 of the 32 px art keeps the A's lettering crisp), on a dark rounded backdrop for contrast */
 	const float sc = 0.75f, pad = 3.0f, gap = 3.0f;
 	float aw = a.subtex->width * sc, iw = ic.subtex->width * sc, h = ic.subtex->height * sc;

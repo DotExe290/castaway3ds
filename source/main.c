@@ -55,7 +55,7 @@ static Anim *anim_stand, *anim_run, *anim_pick;
 #define PICK_SPEED 1.5f /* user: much faster than the motion's own pace */
 static float pick_t = -1.0f; /* time into the pick-up, < 0 when not picking up */
 static Sound *snd_walk[11], *amb_beach, *amb_waves, *snd_fp_on, *snd_fp_off;
-static Sound *snd_item[5], *snd_item_fall, *snd_txt; /* by ITEM_EV_: -, SYS_ITEMGET, -, PC_ACT_TREE, G_ITEM_HIT_GROUND */
+static Sound *snd_item[5], *snd_item_fall, *snd_txt, *snd_climb[4]; /* by climb_press(): -, PC_ACT_CLIMB01, 02, JUMPDOWN */ /* by ITEM_EV_: -, SYS_ITEMGET, -, PC_ACT_TREE, G_ITEM_HIT_GROUND */
 #define CH_ITEM 18
 #define CH_ITEM_FALL 17
 #define CH_FP 19 /* first-person toggle sounds UI_CAMERA_FPSON / UI_CAMERA_FPSOFF from the sound archive */
@@ -71,6 +71,7 @@ enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
 
 static struct { float x, y, z, yaw, anim_t; bool moving; Expr expr; } pc;
 #define STEP_VOLUME 0.25f
+#define STEP_UP     10.0f /* largest ground rise / drop per movement step */
 #define STEP_DELAY  0.15f /* s of running before the first step sound */
 #define TYPE_SPEED  1.0f
 #define TXT_VOLUME  0.25f
@@ -158,7 +159,14 @@ static void game_update(u32 down, u32 held)
 	}
 	zl_held = held & KEY_ZL;
 	int ev;
-	items_update(pc.x, pc.y, pc.z, (down & KEY_A) && !fp, &ev);
+	/* A: climbing first (on the wall, or at a scalable wall / ledge with nothing to pick up), else items */
+	bool a_press = (down & KEY_A) && !fp;
+	if (a_press && (climb_active() || (climb_action(pc.x, pc.y, pc.z) != CLIMB_NONE && items_action(pc.x, pc.y, pc.z) == ITEM_ACT_NONE))) {
+		int cs = climb_press(pc.x, pc.y, pc.z);
+		if (cs) sound_play(snd_climb[cs], CH_ITEM, false, STEP_VOLUME * 2);
+		a_press = false;
+	}
+	items_update(pc.x, pc.y, pc.z, a_press, &ev);
 	if (ev == ITEM_EV_FULL) ui_say(MSG_BAG_FULL);
 	if (ev == ITEM_EV_SHAKE) sound_play(snd_item_fall, CH_ITEM_FALL, false, 1.0f); /* G_ITEM_FALL_GROUND as it drops */
 	if (snd_item[ev]) sound_play(snd_item[ev], CH_ITEM, false, 1.0f);
@@ -181,7 +189,8 @@ static void game_update(u32 down, u32 held)
 		dz = fz * sy + rz * sx;
 		float nx = pc.x + dx * PC_STEP * PC_STEP_SCALE, nz = pc.z + dz * PC_STEP * PC_STEP_SCALE, ny;
 		objcol_push(&nx, &nz, pc.y, PC_RADIUS);
-		if (ground_height(nx, nz, pc.y + 50.0f, &ny)) { pc.x = nx; pc.z = nz; pc.y = ny; }
+		/* no walking up or off cliffs: those are climbed (climb.c). shortcut: step limit by eye, Wii value not traced */
+		if (ground_height(nx, nz, pc.y + 50.0f, &ny) && ny <= pc.y + STEP_UP && ny >= pc.y - STEP_UP) { pc.x = nx; pc.z = nz; pc.y = ny; }
 		float target = atan2f(dx, dz);
 		pc.yaw += wrap_angle(target - pc.yaw) * PC_TURN_BLEND;
 	}
@@ -199,6 +208,9 @@ static void game_update(u32 down, u32 held)
 	const Anim *a = pc.moving ? anim_run : anim_stand;
 	float at = pc.anim_t;
 	bool loop = true;
+	const Anim *ca;
+	float ct;
+	if (climb_update(&pc.x, &pc.y, &pc.z, &pc.yaw, &ca, &ct)) { a = ca; at = ct; loop = false; }
 	if (pick_t >= 0.0f) { /* bend, grab, stand, then back to the stand / run cycle */
 		pick_t += PICK_SPEED / 30.0f;
 		if (pick_t < anim_length(anim_pick)) { a = anim_pick; at = pick_t; loop = false; }
@@ -312,7 +324,10 @@ static void game_draw(void)
 	if (paused) pause_draw();
 	else {
 		hud_badge_draw(fp, zl_held);
-		if (!fp && start_msg >= ui_start_count()) hud_context_draw(items_action(pc.x, pc.y, pc.z));
+		if (!fp && start_msg >= ui_start_count()) {
+			int ia = items_action(pc.x, pc.y, pc.z), ca = climb_action(pc.x, pc.y, pc.z);
+			hud_context_draw(ia == ITEM_ACT_PICK ? CTX_HAND : ia == ITEM_ACT_SHAKE ? CTX_PALM : ca != CLIMB_NONE ? CTX_CLIMB : CTX_NONE);
+		}
 #ifdef DEBUG_ITEMS
 		{ extern void items_debug(float, float, char *, int); char m[96]; items_debug(pc.x, pc.z, m, sizeof(m));
 		  char m2[160]; snprintf(m2, sizeof(m2), "%s pc=%.0f,%.1f,%.0f", m, pc.x, pc.y, pc.z); font_draw(m2, 4, 220, 0.95f, 0.5f, C2D_Color32(0, 255, 0, 255)); }
@@ -400,6 +415,7 @@ int main(void)
 	       && ground_load("romfs:/stage/area00_col.cmsh")
 	       && objcol_load("romfs:/stage/area00_objcol.bin")
 	       && (player = skel_load("romfs:/chr/chr01.cskn", "romfs:/chr/chr01"))
+	       && climb_load(player)
 	       && (anim_stand = anim_load("romfs:/anim/e01_stand.canm"))
 	       && (anim_pick = anim_load("romfs:/anim/" PICK_CLIP ".canm"))
 	       && (anim_run = anim_load("romfs:/anim/01_run.canm"))
@@ -414,6 +430,9 @@ int main(void)
 	snd_item[ITEM_EV_LAND] = sound_load("romfs:/snd/item_land.cdsp");
 	snd_item_fall = sound_load("romfs:/snd/item_fall.cdsp");
 	snd_txt = sound_load("romfs:/snd/txt_one.cdsp");
+	snd_climb[1] = sound_load("romfs:/snd/climb01.cdsp");
+	snd_climb[2] = sound_load("romfs:/snd/climb02.cdsp");
+	snd_climb[3] = sound_load("romfs:/snd/jumpdown.cdsp");
 	if (!ok) {
 		consoleInit(GFX_BOTTOM, NULL);
 		printf("Missing romfs assets.\nRun: python tools/convert.py\nthen make.\n\nSTART to exit.\n");
@@ -443,6 +462,12 @@ int main(void)
 	item_use(5);
 	item_use(inv_count() - 1);
 #endif
+#endif
+#ifdef AUTOSTART_CLIMB /* debug: skip the start messages and stand at the foot of the UPDNBOX_00 cliff */
+	start_msg = ui_start_count();
+	pc.x = 1032.0f; pc.z = 34.0f; pc.yaw = (float)M_PI;
+	ground_height(pc.x, pc.z, pc.y + 80.0f, &pc.y);
+	cam_yaw = pc.yaw + TWO_PI / 2;
 #endif
 #ifdef AUTOSTART_NEAR_ITEM /* debug: skip the start messages and stand next to the beach water bottle (26, -2) */
 	start_msg = ui_start_count();
