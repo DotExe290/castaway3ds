@@ -560,14 +560,27 @@ def pause_assets():
     to = wiiarc.parse(d, [o for _, o, _ in g if d[o:o + 4] == b"WII\0"][0])[0][1]
     icons = [_half(w, h, px) for w, h, _, px in tpl.images(d, to)]
     sheet("p_icons", icons, "rgba5551")
-    # Touch-screen buttons: the pause menu's own tab art, 3 sprites each (icon off, label off, icon on at half size):
-    # Items (group 9), Make Tools (10), Save (12)
-    imgs = []
-    for gi in HUD_BUTTON_GROUPS:
-        g = wiiarc.parse(d, gs[gi][1])
-        t = [list(tpl.images(d, to))[0] for _, to, _ in wiiarc.parse(d, [o for _, o, _ in g if d[o:o + 4] == b"WII\0"][0])]
-        imgs += [(w, h, px) for w, h, _, px in t[:2]] + [_half(*t[2][:2], t[2][3])]
-    sheet("btn_items", imgs)
+    # Touch-screen Menu button: the pause menu's own title bar (group 6: stretched bar, its mirrored right cap, the two
+    # plaques and "Menu") composited at their resting keys into one 256 x 64 image (canvas y 113..177)
+    import numpy as np
+    g6 = wiiarc.parse(d, gs[6][1])
+    t6 = [list(tpl.images(d, to))[0] for _, to, _ in wiiarc.parse(d, [o for _, o, _ in g6 if d[o:o + 4] == b"WII\0"][0])]
+    els6 = [e for e in cae.parse(d, [o for _, o, _ in g6 if d[o:o + 4] == b"CAE_"][0]) if e["name"] in PAUSE_TITLE_KEEP and e["keys"]]
+    canvas = np.zeros((64, 256, 4), np.float32)
+    for e in sorted(els6, key=lambda e: -e["keys"][-1].get(12, 0)):  # larger priority value further back
+        k = e["keys"][-1]; w, h, _, px = t6[e["tex"]]
+        src = np.frombuffer(px, np.uint8).reshape(h, w, 4).astype(np.float32)
+        sx, sy = k.get(14, 1), k.get(15, 1)
+        x0 = k[8] - k[6] * sx; y0 = k[9] - k[7] * sy - 113
+        xs, ys = sorted((x0, x0 + w * sx)), sorted((y0, y0 + h * sy))
+        for yy in range(max(0, int(ys[0])), min(64, int(np.ceil(ys[1])))):
+            for xx in range(max(0, int(xs[0])), min(256, int(np.ceil(xs[1])))):
+                u, v = int((xx + 0.5 - x0) / sx), int((yy + 0.5 - y0) / sy)  # nearest texel (mirrored when scale < 0)
+                if 0 <= u < w and 0 <= v < h:
+                    s = src[v, u]; a = s[3] / 255
+                    canvas[yy, xx, :3] = canvas[yy, xx, :3] * (1 - a) + s[:3] * a
+                    canvas[yy, xx, 3] = max(canvas[yy, xx, 3], s[3])
+    sheet("btn_menu", [(256, 64, canvas.clip(0, 255).astype(np.uint8).tobytes())])
     dd = dol.Dol(os.path.join(ROOT, "original_assets", "extracted", "DATA", "sys", "main.dol"))
     out = bytearray(b"CRCP" + struct.pack("<I", len(MAKE_TABS)))
     for t in MAKE_TABS:

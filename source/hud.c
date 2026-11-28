@@ -44,13 +44,12 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
 
 static C2D_SpriteSheet hud, map, icons, mask, frame, badge, items_btn;
 /* 3DS touch-screen layout (after the user's sketch): status display at 80% top-left with room below for the second
- * character's, the map at 1.45x top-right without its wreath, and a row of buttons bottom-left built from the pause
- * menu's own tab art (romfs:/ui/btn_items.t3x, 3 sprites each: icon, label, highlighted icon). */
+ * character's, the round map top-right with a brown rim and drop shadow, and a Menu button bottom-left: the pause
+ * menu's own "Menu" title bar (romfs:/ui/btn_menu.t3x), which opens the pause menu. */
 #define STATUS_SCALE 0.8f
-#define BTN_Y        188.0f
-#define BTN_W        52.0f /* Items / Save cells; Make Tools gets BTN_W_MAKE so its long label stays readable */
-#define BTN_W_MAKE   80.0f
-#define BTN_R        24.0f
+#define MENU_SCALE   0.75f /* romfs:/ui/btn_menu.t3x is 256 x 64 */
+#define MENU_W       (256 * MENU_SCALE)
+#define MENU_H       (64 * MENU_SCALE)
 static HudElem el[E_COUNT];
 
 bool hud_load(void)
@@ -61,7 +60,7 @@ bool hud_load(void)
 	mask = C2D_SpriteSheetLoad("romfs:/ui/mmmask.t3x");
 	frame = C2D_SpriteSheetLoad("romfs:/ui/mmframe.t3x");
 	badge = C2D_SpriteSheetLoad("romfs:/ui/badge.t3x");
-	items_btn = C2D_SpriteSheetLoad("romfs:/ui/btn_items.t3x");
+	items_btn = C2D_SpriteSheetLoad("romfs:/ui/btn_menu.t3x");
 	size_t n;
 	u8 *d = read_file("romfs:/ui/hud.lay", &n);
 	bool ok = hud && map && icons && mask && frame && badge && items_btn && d && n >= 8 && !memcmp(d, "CHUD", 4);
@@ -189,33 +188,15 @@ void hud_draw(float px, float pz, float yaw)
 	draw_minimap(px, pz, yaw);
 }
 
-static float btn_cx(int b) /* centre x of button b in its cell row */
-{
-	float x = 0;
-	for (int i = 0; i < b; i++) x += i == HUD_BTN_MAKE ? BTN_W_MAKE : BTN_W;
-	return x + (b == HUD_BTN_MAKE ? BTN_W_MAKE : BTN_W) / 2;
-}
+/* Touch Menu button: true if (x, y) is on it */
+bool hud_menu_hit(int x, int y) { return x < MENU_W && y >= 240 - MENU_H; }
 
-/* Touch button under (x, y): HUD_BTN_ITEMS / MAKE / SAVE, or -1 */
-int hud_button_hit(int x, int y)
+void hud_menu_button(bool pressed)
 {
-	for (int b = 0; b < HUD_BTN_COUNT; b++) {
-		float dx = x - btn_cx(b), dy = y - BTN_Y;
-		if (dx * dx + dy * dy <= BTN_R * BTN_R) return b;
-	}
-	return -1;
-}
-
-void hud_buttons_draw(int pressed)
-{
-	for (int b = 0; b < HUD_BTN_COUNT; b++) {
-		float cx = btn_cx(b), cw = b == HUD_BTN_MAKE ? BTN_W_MAKE : BTN_W;
-		C2D_Image ic = C2D_SpriteSheetGetImage(items_btn, b * 3 + (b == pressed ? 2 : 0));
-		C2D_Image lb = C2D_SpriteSheetGetImage(items_btn, b * 3 + 1);
-		float ls = (cw - 2) / lb.subtex->width < 0.6f ? (cw - 2) / lb.subtex->width : 0.6f; /* label fits the cell */
-		C2D_DrawImageAt(ic, cx - ic.subtex->width / 2.0f, BTN_Y - ic.subtex->height / 2.0f, 0.6f, NULL, 1.0f, 1.0f);
-		C2D_DrawImageAt(lb, cx - lb.subtex->width * ls / 2, BTN_Y + 24.0f, 0.6f, NULL, ls, ls);
-	}
+	C2D_ImageTint dim;
+	C2D_PlainImageTint(&dim, C2D_Color32(0, 0, 0, 255), 0.25f);
+	C2D_DrawImageAt(C2D_SpriteSheetGetImage(items_btn, 0), pressed ? 1 : 0, 240 - MENU_H + (pressed ? 1 : 0), 0.6f,
+	                pressed ? &dim : NULL, MENU_SCALE, MENU_SCALE);
 }
 
 /* Top-screen corner tab for the first-person toggle (3DS control hint, after the user's sketch): slim panel with a
