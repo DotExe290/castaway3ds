@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { SPR_SAND = 0, SPR_BANNER_MID = 1, SPR_BANNER_TOP = 2, SPR_BANNER_BOTTOM = 3, SPR_PLATE = 5 };
+enum { SPR_SAND = 0, SPR_BANNER_MID = 1, SPR_BANNER_TOP = 2, SPR_BANNER_BOTTOM = 3, SPR_BAR_ON = 4, SPR_PLATE = 5 };
 #define MAX_NAMES 17
 static char names[MAX_NAMES][24]; /* romfs:/ui/names.txt, Cmn2D.bin speaker-name strings */
 /* Scene Msg speaker byte -> message-window speaker (Wii main.dol: 0x8010b354), -1 = no name plate */
@@ -74,4 +74,18 @@ void ui_dialog(C2D_TextBuf buf, const char *text, float y, int speaker)
 		C2D_SetTintMode(C2D_TintSolid);
 		C2D_DrawText(&n, C2D_WithColor, px + PLATE_PAD * 0.25f, py + 1.0f, 0.75f, 0.5f, 0.5f, C2D_Color32(255, 255, 255, 255));
 	}
+}
+
+/* Option row: the dialogue set's rounded bar p_t_waku_on (Cmn2D.bin group 1), orange when selected, grey otherwise. */
+void ui_bar(float x, float y, float w, float h, bool selected)
+{
+	C2D_Image img = C2D_SpriteSheetGetImage(sheet, selected ? SPR_BAR_ON : SPR_PLATE);
+	C2D_DrawImageAt(img, x, y, 0.3f, NULL, w / img.subtex->width, h / img.subtex->height);
+}
+
+/* Heading panel: the dialogue banner middle piece (brown, cream border) stretched to w x h. */
+void ui_panel(float x, float y, float w, float h)
+{
+	C2D_Image img = C2D_SpriteSheetGetImage(sheet, SPR_BANNER_MID);
+	C2D_DrawImageAt(img, x, y, 0.3f, NULL, w / img.subtex->width, h / img.subtex->height);
 }

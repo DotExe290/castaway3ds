@@ -39,7 +39,14 @@ static Skel *tmodel[TM_COUNT];
 
 /* Menu audio (tools/convert.py audio()): BGM id 0xd = B_TITLE started by CSelect (Wii main.dol: 0x8002d158);
  * UI ids from the cursor handler 0x8002fc38: 0 UI_OK confirm, 1 UI_CANCEL back, 2 UI_SELECT move, 3 UI_NO locked. */
-enum { CH_UI = 0, CH_BGM = 23 };
+enum { CH_UI = 0, CH_AMB = 22, CH_BGM = 23 };
+/* 3DS presentation: the game's sea loop (EV_ALL_SEA) plays quietly under the title theme, then rises once the
+ * theme (one pass, no loop in its RSEQ) has finished, so the menu never falls silent or cuts in abruptly. */
+#define AMB_QUIET 0.25f
+#define AMB_FULL  0.70f
+#define AMB_RISE  0.01f /* volume per frame after the theme ends (~1.5 s) */
+static Sound *amb;
+static float amb_vol;
 enum { UI_OK, UI_CANCEL, UI_SELECT, UI_NO, UI_COUNT };
 static Sound *bgm, *ui_snd[UI_COUNT];
 static void ui_play(int id) { sound_play(ui_snd[id], CH_UI, false, 1.0f); }
@@ -73,7 +80,7 @@ bool menu_load(void)
 		snprintf(sp, sizeof(sp), "romfs:/snd/%s.cdsp", ui_names[i]);
 		if (!(ui_snd[i] = sound_load(sp))) return false;
 	}
-	if (!(bgm = sound_load("romfs:/bgm/b_title.cpcm"))) return false;
+	if (!(bgm = sound_load("romfs:/bgm/b_title.cpcm")) || !(amb = sound_load("romfs:/snd/amb_sea.cdsp"))) return false;
 	u8 *p = lay_data + 4;
 	u32 n;
 	memcpy(&n, p, 4); p += 4;
@@ -142,9 +149,13 @@ void menu_start(void)
 	state = 0;
 	in_options = false;
 	if (!opt_buf) opt_buf = C2D_TextBufNew(512);
-	/* 3DS: B_TITLE ends after one pass (its RSEQ has no loop); the Wii title then times out to the attract demo,
-	 * which is not ported, so the theme repeats instead of falling silent. */
-	sound_play(bgm, CH_BGM, true, 1.0f);
+	sound_play(bgm, CH_BGM, false, 1.0f); /* B_TITLE plays once (its RSEQ has no loop) */
+	amb_vol = AMB_QUIET;
+	sound_play(amb, CH_AMB, true, amb_vol);
+#ifdef AUTOSTART_OPTIONS /* debug only: open on the Options screen */
+	t_title = 99.0f;
+	in_options = true;
+#endif
 }
 
 /* Options (3DS settings). Rows: camera sensitivity, invert camera, volume, subtitles, back. */
@@ -202,7 +213,7 @@ static void options_draw(void)
 	for (int i = 0; i < OPT_COUNT; i++) {
 		float y = OPT_Y0 + i * OPT_ROW;
 		bool on = i == opt_sel;
-		C2D_DrawRectSolid(12, y, 0.3f, 296, OPT_ROW - 6, on ? C2D_Color32(0xf0, 0xa0, 0x20, 0xd0) : C2D_Color32(0x05, 0x20, 0x40, 0xb0));
+		ui_bar(12, y, 296, OPT_ROW - 6, on);
 		switch (i) {
 		case OPT_SENS:   snprintf(value, sizeof(value), "< %d >", settings.cam_sens); break;
 		case OPT_INVERT: snprintf(value, sizeof(value), "%s", settings.invert_x ? "On" : "Off"); break;
@@ -213,17 +224,21 @@ static void options_draw(void)
 		C2D_Text t;
 		C2D_TextParse(&t, opt_buf, labels[i]);
 		C2D_TextOptimize(&t);
-		C2D_DrawText(&t, C2D_WithColor, 22, y + 7, 0.5f, 0.55f, 0.55f, C2D_Color32(255, 255, 255, 255));
+		u32 ink = on ? C2D_Color32(255, 255, 255, 255) : C2D_Color32(0x3a, 0x2c, 0x1e, 255); /* white on orange, brown on grey */
+		if (on) C2D_DrawText(&t, C2D_WithColor, 25, y + 8, 0.45f, 0.55f, 0.55f, C2D_Color32(0x60, 0x30, 0x00, 160)); /* shadow */
+		C2D_DrawText(&t, C2D_WithColor, 24, y + 7, 0.5f, 0.55f, 0.55f, ink);
 		if (value[0]) {
 			C2D_TextParse(&t, opt_buf, value);
 			C2D_TextOptimize(&t);
-			C2D_DrawText(&t, C2D_WithColor | C2D_AlignRight, 298, y + 7, 0.5f, 0.55f, 0.55f, C2D_Color32(255, 255, 255, 255));
+			if (on) C2D_DrawText(&t, C2D_WithColor | C2D_AlignRight, 297, y + 8, 0.45f, 0.55f, 0.55f, C2D_Color32(0x60, 0x30, 0x00, 160));
+			C2D_DrawText(&t, C2D_WithColor | C2D_AlignRight, 296, y + 7, 0.5f, 0.55f, 0.55f, ink);
 		}
 	}
 	C2D_Text t;
 	C2D_TextParse(&t, opt_buf, "Options");
 	C2D_TextOptimize(&t);
-	C2D_DrawText(&t, C2D_WithColor | C2D_AlignCenter, 160, 6, 0.5f, 0.7f, 0.7f, C2D_Color32(255, 255, 255, 255));
+	ui_panel(100, 3, 120, 26);
+	C2D_DrawText(&t, C2D_WithColor | C2D_AlignCenter, 160, 6, 0.5f, 0.65f, 0.65f, C2D_Color32(255, 255, 255, 255));
 }
 
 /* Returns the chosen item once the fade-out finishes, -1 otherwise. Only Survivor Mode (0) is selectable
@@ -234,9 +249,16 @@ int menu_update(u32 down, float dt)
 	t_on += dt;
 	if (state == 1) {
 		fade += FADE_STEP;
-		if (fade >= 255) { fade = 255; state = 2; sound_stop(CH_BGM); }
-		else sound_volume(CH_BGM, (255 - fade) / 255.0f); /* music fades with the screen */
+		if (fade >= 255) { fade = 255; state = 2; sound_stop(CH_BGM); sound_stop(CH_AMB); }
+		else { /* music and ambience fade with the screen */
+			sound_volume(CH_BGM, (255 - fade) / 255.0f);
+			sound_volume(CH_AMB, amb_vol * (255 - fade) / 255.0f);
+		}
 		return state == 2 ? sel : -1;
+	}
+	if (!sound_active(CH_BGM) && amb_vol < AMB_FULL) { /* theme finished: bring the sea up */
+		amb_vol = amb_vol + AMB_RISE > AMB_FULL ? AMB_FULL : amb_vol + AMB_RISE;
+		sound_volume(CH_AMB, amb_vol);
 	}
 	if (t_title < title_length()) return -1; /* menu slides in once the logo has faded up */
 	if (in_options) { options_update(down); return -1; }

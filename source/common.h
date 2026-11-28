@@ -75,6 +75,7 @@ void audio_update(void);
 Sound *sound_load(const char *path);
 void sound_play(const Sound *s, int channel, bool loop, float volume);
 void sound_stop(int channel);
+bool sound_active(int channel);
 void sound_volume(int channel, float volume);
 void sound_free(Sound *s);
 
@@ -105,4 +106,6 @@ void settings_apply(void);
 /* ui.c */
 bool ui_load(void);
 void ui_sand(float w, float h);
+void ui_bar(float x, float y, float w, float h, bool selected);
+void ui_panel(float x, float y, float w, float h);
 void ui_dialog(C2D_TextBuf buf, const char *text, float y, int speaker);

@@ -116,7 +116,7 @@ def title_sheet():
                 lay += struct.pack("<5f", k.get(8, 0), k.get(9, 0), k.get(6, 0), k.get(7, 0), k.get(24, 255))
     t3s = os.path.join(TMP, "title.t3s")
     with open(t3s, "w") as f:
-        f.write("--atlas -f rgba8888 -z auto\n")
+        f.write("--atlas -f rgba8888 -z auto --border edge\n")
         for i, (w, h, px) in enumerate(sprites):
             png = os.path.join(TMP, "title_%02d.png" % i)
             tpl.write_png(png, w, h, px)
@@ -152,7 +152,7 @@ def common_sheet():
     dialog = [crop_alpha(*img) for img in dialog]  # pieces sit centred on power-of-two canvases (e.g. 1024 wide)
     t3s = os.path.join(TMP, "common.t3s")
     with open(t3s, "w") as f:
-        f.write("--atlas -f rgba8888 -z auto\n")
+        f.write("--atlas -f rgba8888 -z auto --border edge\n")
         for i, (w, h, fmt, px) in enumerate(water + dialog):
             png = os.path.join(TMP, "common_%02d.png" % i)
             tpl.write_png(png, w, h, px)
@@ -193,7 +193,7 @@ def hud_assets():
     def sheet(name, images, fmt="rgba8888"):
         t3s = os.path.join(TMP, name + ".t3s")
         with open(t3s, "w") as f:
-            f.write("--atlas -f %s -z auto\n" % fmt)
+            f.write("--atlas -f %s -z auto --border edge\n" % fmt)
             for i, (w, h, _, px) in enumerate(images):
                 png = os.path.join(TMP, "%s_%02d.png" % (name, i))
                 tpl.write_png(png, w, h, px)
@@ -307,6 +307,13 @@ def audio():
             f.write(b"CDSP" + struct.pack("<IIIHHII16hHhhH", w.samples, w.end_nib + 1, int(round(rate)), w.loop,
                                          int(round(gain * 32767)), w.loop_nib, w.end_nib, *w.coef, w.ps, w.yn1,
                                          w.yn2, 0) + w.adpcm)
+    # Title-menu ambience (3DS presentation): the game's looping sea clip EV_ALL_SEA from scene 7101's sound bank
+    sb = read("Scene/ENG/7101.bin")
+    top = {n: (o, sz) for n, o, sz in wiiarc.parse(sb)}
+    snd = next(v for k, v in top.items() if k.endswith("Snd.bin"))
+    for n, o, sz in wiiarc.parse(sb, snd[0]):
+        if n.startswith("EV_ALL_SEA"):
+            dsp_to_cdsp(sb, o, os.path.join(OUT, "snd", "amb_sea.cdsp"))
     for out, name in BGM_SOUNDS.items():
         s = by_name[name]
         start, bank_id = struct.unpack_from(">II", d, s["detail"])

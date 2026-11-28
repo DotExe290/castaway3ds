@@ -158,6 +158,8 @@ void sound_play(const Sound *cs, int ch, bool loop, float volume)
 	ndspChnWaveBufAdd(ch, &s->wave);
 }
 
+bool sound_active(int ch) { return ch_ok(ch) && ndspChnIsPlaying(ch); }
+
 void sound_stop(int ch)
 {
 	if (!ch_ok(ch)) return;
