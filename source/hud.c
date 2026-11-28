@@ -48,7 +48,8 @@ static C2D_SpriteSheet hud, map, icons, mask, frame, badge, items_btn;
  * menu's own tab art (romfs:/ui/btn_items.t3x, 3 sprites each: icon, label, highlighted icon). */
 #define STATUS_SCALE 0.8f
 #define BTN_Y        188.0f
-#define BTN_W        52.0f
+#define BTN_W        52.0f /* Items / Save cells; Make Tools gets BTN_W_MAKE so its long label stays readable */
+#define BTN_W_MAKE   80.0f
 #define BTN_R        24.0f
 static HudElem el[E_COUNT];
 
@@ -172,6 +173,9 @@ static void draw_minimap(float px, float pz, float yaw)
 	/* player marker: arrow at the centre (plus the edge offset), pointing where Aidan faces */
 	C2D_Image mk = C2D_SpriteSheetGetImage(icons, 0);
 	C2D_DrawImageAtRotated(mk, MM_CX + ox * MM_SCALE, MM_CY + oy * MM_SCALE, 0.45f, (float)M_PI - yaw, NULL, 1.0f, 1.0f);
+	/* brown bevelled rim with a soft drop shadow (tools/mapart.py frame, wreath off) */
+	C2D_Image ring = C2D_SpriteSheetGetImage(frame, 0);
+	C2D_DrawImageAt(ring, MM_CX - ring.subtex->width / 2.0f, MM_CY - ring.subtex->height / 2.0f, 0.46f, NULL, 1.0f, 1.0f);
 	/* frame over the map: vine wreath base, bevelled rim and inner shadow (tools/mapart.py frame) */
 }
 
@@ -185,11 +189,18 @@ void hud_draw(float px, float pz, float yaw)
 	draw_minimap(px, pz, yaw);
 }
 
+static float btn_cx(int b) /* centre x of button b in its cell row */
+{
+	float x = 0;
+	for (int i = 0; i < b; i++) x += i == HUD_BTN_MAKE ? BTN_W_MAKE : BTN_W;
+	return x + (b == HUD_BTN_MAKE ? BTN_W_MAKE : BTN_W) / 2;
+}
+
 /* Touch button under (x, y): HUD_BTN_ITEMS / MAKE / SAVE, or -1 */
 int hud_button_hit(int x, int y)
 {
 	for (int b = 0; b < HUD_BTN_COUNT; b++) {
-		float dx = x - (BTN_W / 2 + b * BTN_W), dy = y - BTN_Y;
+		float dx = x - btn_cx(b), dy = y - BTN_Y;
 		if (dx * dx + dy * dy <= BTN_R * BTN_R) return b;
 	}
 	return -1;
@@ -198,10 +209,10 @@ int hud_button_hit(int x, int y)
 void hud_buttons_draw(int pressed)
 {
 	for (int b = 0; b < HUD_BTN_COUNT; b++) {
-		float cx = BTN_W / 2 + b * BTN_W;
+		float cx = btn_cx(b), cw = b == HUD_BTN_MAKE ? BTN_W_MAKE : BTN_W;
 		C2D_Image ic = C2D_SpriteSheetGetImage(items_btn, b * 3 + (b == pressed ? 2 : 0));
 		C2D_Image lb = C2D_SpriteSheetGetImage(items_btn, b * 3 + 1);
-		float ls = (BTN_W - 2) / lb.subtex->width < 0.6f ? (BTN_W - 2) / lb.subtex->width : 0.6f; /* label fits the cell */
+		float ls = (cw - 2) / lb.subtex->width < 0.6f ? (cw - 2) / lb.subtex->width : 0.6f; /* label fits the cell */
 		C2D_DrawImageAt(ic, cx - ic.subtex->width / 2.0f, BTN_Y - ic.subtex->height / 2.0f, 0.6f, NULL, 1.0f, 1.0f);
 		C2D_DrawImageAt(lb, cx - lb.subtex->width * ls / 2, BTN_Y + 24.0f, 0.6f, NULL, ls, ls);
 	}

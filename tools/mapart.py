@@ -80,9 +80,10 @@ def detailed_map(w, h, rgba, textures):
     return np.dstack([out, img[..., 3].astype(np.uint8)]).tobytes()
 
 
-def frame(w, h, rgba, scale, hole_r, rim_w):
+def frame(w, h, rgba, scale, hole_r, rim_w, wreath=True):
     """Wreath art scaled about its opaque centre; a bevelled rim (wreath colours) covers its inner vines from
-    hole_r to hole_r + rim_w; inside hole_r a soft inner shadow over the map. Returns (size, rgba bytes)."""
+    hole_r to hole_r + rim_w; inside hole_r a soft inner shadow over the map. wreath=False: rim only, with a soft drop
+    shadow down-right behind it. Returns (size, rgba bytes)."""
     src = np.frombuffer(rgba, np.uint8).reshape(h, w, 4).astype(np.float32)
     ys, xs = np.nonzero(src[..., 3] > 128)
     cx, cy = (xs.min() + xs.max() + 1) / 2, (ys.min() + ys.max() + 1) / 2
@@ -98,6 +99,10 @@ def frame(w, h, rgba, scale, hole_r, rim_w):
         return v * ok[..., None]
     out = (tap(x0, y0) * (1 - fx) + tap(x0 + 1, y0) * fx) * (1 - fy) + (tap(x0, y0 + 1) * (1 - fx) + tap(x0 + 1, y0 + 1) * fx) * fy
     r = np.hypot(ii + 0.5 - size / 2, jj + 0.5 - size / 2)
+    if not wreath:  # drop shadow: the rim's disc offset down-right, soft edge, under the rim
+        rs = np.hypot(ii + 0.5 - size / 2 - 2, jj + 0.5 - size / 2 - 3)
+        out[:] = 0
+        out[..., 3] = np.clip((hole_r + rim_w + 2 - rs) / 4.0, 0, 1) * 110
     vine = src[src[..., 3] > 200][:, :3]
     dark, light = np.percentile(vine, 15, axis=0), np.percentile(vine, 85, axis=0)
     # rim: bevel from light (outer-top) to dark (inner), opaque, anti-aliased edges

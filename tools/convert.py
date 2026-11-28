@@ -236,7 +236,7 @@ def hud_assets():
             a = max(0, min(255, int((dist - MM_R) * 255)))  # 1-pixel soft edge
             mask += bytes((r, gg, b, a))
     sheet("mmmask", [(MM_MASK, MM_MASK, 0, bytes(mask))])
-    fsize, fpx = mapart.frame(ims[8][0], ims[8][1], ims[8][3], MM_FSCALE, MM_R, MM_RIM)
+    fsize, fpx = mapart.frame(ims[8][0], ims[8][1], ims[8][3], MM_FSCALE, MM_R, MM_RIM, wreath=False)  # brown rim + shadow
     sheet("mmframe", [(fsize, fsize, 0, fpx)])
     # top-screen corner badge for the first-person toggle: quarter wreath + dialogue-brown panel (3DS layout)
     # vine colours sampled from the wreath art
