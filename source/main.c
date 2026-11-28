@@ -128,6 +128,7 @@ static void game_draw(void)
 	render_begin3d(&proj);
 	sky_draw(&view, eye.x, eye.y, eye.z);
 	render_mesh(&stage, &view);
+	sea_draw(&view);
 	Mtx_Identity(&model);
 	Mtx_Translate(&model, pc.x, pc.y, pc.z, true);
 	Mtx_RotateY(&model, pc.yaw, true);

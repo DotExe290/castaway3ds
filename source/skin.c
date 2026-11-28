@@ -10,7 +10,9 @@ typedef struct { float sv[3], sn[3], uv[2]; u8 rgba[4]; u8 bone[4]; float w[4]; 
 struct Skel {
 	int nbones, nvert, nidx;
 	BoneFile *bones;
-	Mtx34 *inv_bind, *local, *world;
+	Mtx34 *inv_bind, *local, *world, *prev_skin; /* prev_skin: last frame's skin matrices (change detection) */
+	u8 *changed;
+	bool posed;
 	SkinVert *src;
 	Mesh mesh;
 	u32 (*expr)[2 + 2 * SKIN_MAX_FRAMES]; /* per batch: channel (1 eyes, 2 mouth, 0 free-running), count, frames, key end ticks */
@@ -120,6 +122,8 @@ Skel *skel_load(const char *path, const char *tex_prefix)
 	s->local = malloc(s->nbones * sizeof(Mtx34));
 	s->world = malloc(s->nbones * sizeof(Mtx34));
 	s->inv_bind = malloc(s->nbones * sizeof(Mtx34));
+	s->prev_skin = malloc(s->nbones * sizeof(Mtx34));
+	s->changed = malloc(s->nbones ? s->nbones : 1);
 	/* bind pose world, inverted once: FUN_801ccc88 captures it with PSMTXInverse on first calc */
 	for (int i = 0; i < s->nbones; i++) {
 		memcpy(s->local[i].m, s->bones[i].local, sizeof(Mtx34));
@@ -189,12 +193,29 @@ void skel_pose(Skel *s, const Anim *a, float t, bool loop)
 		else s->world[i] = s->local[i];
 	}
 	Mtx34 *skin = s->local; /* reuse: locals are no longer needed this frame */
-	for (int i = 0; i < s->nbones; i++) mtx_mul(&skin[i], &s->world[i], &s->inv_bind[i]);
+	bool any = !s->posed;
+	for (int i = 0; i < s->nbones; i++) {
+		mtx_mul(&skin[i], &s->world[i], &s->inv_bind[i]);
+		s->changed[i] = !s->posed || memcmp(&skin[i], &s->prev_skin[i], sizeof(Mtx34)) != 0;
+		any |= s->changed[i];
+	}
+	if (!any) return; /* nothing moved: keep the current vertex buffer */
+	memcpy(s->prev_skin, skin, s->nbones * sizeof(Mtx34));
 
+	/* 3DS: only vertices bound to a moved bone are re-skinned; the rest are copied from the previous buffer
+	 * (title beach: two rotating cloud layers out of 5.9k vertices). */
+	const Vertex *prev = s->vbo[s->cur];
+	bool full = !s->posed;
+	s->posed = true;
 	s->cur ^= 1;
 	Vertex *out = s->vbo[s->cur];
 	for (int v = 0; v < s->nvert; v++) {
 		const SkinVert *sv = &s->src[v];
+		if (!full) {
+			bool moved = false;
+			for (int k = 0; k < 4; k++) if (sv->w[k] != 0.0f && s->changed[sv->bone[k]]) { moved = true; break; }
+			if (!moved) { out[v] = prev[v]; continue; }
+		}
 		float p[3] = {0}, n[3] = {0};
 		for (int k = 0; k < 4; k++) {
 			float w = sv->w[k];
@@ -224,7 +245,7 @@ void skel_free(Skel *s)
 	free(s->mesh.tex); free(s->mesh.tex_ok); free(s->mesh.batch);
 	linearFree(s->mesh.idx);
 	linearFree(s->vbo[0]); linearFree(s->vbo[1]);
-	free(s->bones); free(s->src); free(s->local); free(s->world); free(s->inv_bind); free(s->expr);
+	free(s->bones); free(s->src); free(s->local); free(s->world); free(s->inv_bind); free(s->expr); free(s->prev_skin); free(s->changed);
 	free(s);
 }
 

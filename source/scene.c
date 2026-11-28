@@ -303,6 +303,7 @@ void scene_draw(C3D_RenderTarget *top, const Mesh *stage)
 	if (stage) {
 		if (cam) sky_draw(&view, cam->world.m[0][3], cam->world.m[1][3], cam->world.m[2][3]);
 		render_mesh(stage, &view);
+		sea_draw(&view);
 	}
 	for (u32 i = 0; i < ct->n; i++) {
 		const Track *tr = &ct->t[i];
