@@ -59,6 +59,7 @@ typedef struct Sound Sound;
 bool audio_init(void);
 void audio_exit(void);
 bool audio_available(void);
+void audio_update(void);
 Sound *sound_load(const char *path);
 void sound_play(const Sound *s, int channel, bool loop, float volume);
 void sound_stop(int channel);
@@ -80,6 +81,7 @@ bool scene_load(const char *id);
 bool scene_update(float dt);
 void scene_draw(C3D_RenderTarget *top, const Mesh *stage);
 const char *scene_subtitle(void);
+int scene_subtitle_speaker(void);
 
 /* settings.c */
 typedef struct { u32 magic, version; u8 cam_sens, invert_x, volume, subtitles; } Settings;
@@ -91,4 +93,4 @@ void settings_apply(void);
 /* ui.c */
 bool ui_load(void);
 void ui_sand(float w, float h);
-void ui_dialog(C2D_TextBuf buf, const char *text, float y);
+void ui_dialog(C2D_TextBuf buf, const char *text, float y, int speaker);

@@ -17,6 +17,8 @@ enum { T_ROOT = 0, T_MDL = 1, T_EFF = 2, T_MSG = 3, T_CAM = 4, T_FADE = 5, T_SND
 #define FAR_DEFAULT  11000.0f/* r2-0x5fe4 */
 #define MAX_SLOTS    32
 #define MAX_ANIMS    24
+#define SND_CH_FIRST 1       /* scene Snd tracks use NDSP channels 1..22 (0 = SFX, 23 = BGM) */
+#define SND_CH_COUNT 22
 
 typedef struct { float t0, t1; u32 interp; s32 bone; u32 nkeys; s32 anim; u32 loop, blend, force, start, nexpr; const u8 *expr; const float *keys; } Seg;
 typedef struct { float t0, t1; u32 a, b, c; } Entry;     /* Fade {type, enabled}, Snd {mode, volume, ramp} */
@@ -43,6 +45,7 @@ static int cut;
 static float t, fade, far_plane;
 static bool fade_white, done;
 static const char *subtitle;
+static int subtitle_speaker = -1;
 
 static const u8 *rd(const u8 **p, size_t n) { const u8 *r = *p; *p += n; return r; }
 static u32 rd32(const u8 **p) { u32 v; memcpy(&v, *p, 4); *p += 4; return v; }
@@ -75,7 +78,8 @@ static void scene_unload(void)
 		for (u32 a = 0; a < slot[i].nanims; a++) anim_free(slot[i].anim[a]);
 	}
 	memset(slot, 0, sizeof(slot)); nslots = 0;
-	for (int i = 0; i < 32; i++) { sound_stop(i + 1); sound_free(snd[i]); snd[i] = NULL; }
+	for (int i = 0; i < SND_CH_COUNT; i++) sound_stop(SND_CH_FIRST + i);
+	for (int i = 0; i < 32; i++) { sound_free(snd[i]); snd[i] = NULL; }
 	free(file); file = NULL;
 }
 
@@ -257,7 +261,7 @@ bool scene_update(float dt)
 			}
 			tr->cur = e;
 		} else if (tr->type == T_SND) { /* FUN_8010c93c */
-			int e = -1, ch = 1 + (int)(i % 22);
+			int e = -1, ch = SND_CH_FIRST + (int)(i % SND_CH_COUNT);
 			for (u32 k = 0; k < tr->n; k++) if (active(tr->ent[k].t0, tr->ent[k].t1)) { e = k; break; }
 			if (e >= 0 && e != tr->cur) {
 				const Entry *n = &tr->ent[e];
@@ -275,6 +279,7 @@ bool scene_update(float dt)
 			for (u32 k = 0; k < tr->n; k++)
 				if (active(tr->line[k].t0, tr->line[k].t1) && (int)k != tr->cur) {
 					subtitle = tr->line[k].mode == 0 && tr->line[k].text[0] ? tr->line[k].text : NULL;
+					subtitle_speaker = (int)tr->line[k].speaker;
 					tr->cur = k;
 				}
 		}
@@ -332,3 +337,4 @@ void scene_draw(C3D_RenderTarget *top, const Mesh *stage)
 }
 
 const char *scene_subtitle(void) { return subtitle; }
+int scene_subtitle_speaker(void) { return subtitle_speaker; }

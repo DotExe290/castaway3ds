@@ -164,7 +164,7 @@ static void scene_frame(bool on_stage)
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	const char *line = scene_subtitle();
-	if (line && settings.subtitles) ui_dialog(text_buf, line, 68); /* clears text_buf */
+	if (line && settings.subtitles) ui_dialog(text_buf, line, 68, scene_subtitle_speaker()); /* clears text_buf */
 	else C2D_TextBufClear(text_buf);
 	C2D_Text t;
 	C2D_TextParse(&t, text_buf, "START: next scene   SELECT / tap here: skip intro");
@@ -213,6 +213,20 @@ int main(void)
 	State st = ST_TITLE;
 	int scene_idx = 0;
 	menu_start();
+#ifdef AUTOSTART_GAME /* debug only: start on the beach in gameplay */
+	sound_stop(23);
+	game_start();
+	st = ST_GAME;
+#endif
+#ifdef AUTOSTART_SCENE /* debug only: make EXTRA_CFLAGS='-DAUTOSTART_SCENE=2 -DAUTOSTART_T=4.3f' jumps to opening[2] at 4.3 s */
+	scene_idx = AUTOSTART_SCENE;
+	settings.subtitles = 1; /* debug view only; not saved */
+	sound_stop(23);
+	if (scene_load(opening[scene_idx])) {
+		st = ST_SCENE;
+		for (int i = 0; i < (int)(AUTOSTART_T * 30.0f); i++) scene_update(1.0f / 30.0f);
+	}
+#endif
 	u64 last_ms = osGetTime();
 	while (aptMainLoop()) {
 		hidScanInput();
@@ -230,7 +244,11 @@ int main(void)
 		} else if (st == ST_SCENE) {
 			/* START skips the current scene (3DS convenience; the Wii skip input is not ported yet) */
 			if (skip_pressed(down)) { game_start(); st = ST_GAME; } /* 3DS: skip the whole opening */
+#ifdef AUTOSTART_FREEZE
+			else if (!scene_update(0.0f)) {
+#else
 			else if (!scene_update(real_dt) || (down & KEY_START)) {
+#endif
 				if (++scene_idx < OPENING_COUNT && scene_load(opening[scene_idx])) {}
 				else { game_start(); st = ST_GAME; }
 			}
@@ -239,10 +257,25 @@ int main(void)
 			if (down & KEY_START) { menu_start(); st = ST_TITLE; }
 		}
 
+		audio_update();
 		C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 		if (st == ST_TITLE) menu_draw(top, bottom);
 		else if (st == ST_SCENE) scene_frame(strcmp(opening[scene_idx], "0000") == 0);
 		else game_draw();
+#ifdef DEBUG_HUD /* make EXTRA_CFLAGS=-DDEBUG_HUD: CPU/GPU ms of the previous frame, top-left of the touch screen */
+		{
+			static C2D_TextBuf dbuf;
+			if (!dbuf) dbuf = C2D_TextBufNew(64);
+			char line[64];
+			snprintf(line, sizeof(line), "cpu %.1f gpu %.1f t %.0f", C3D_GetProcessingTime(), C3D_GetDrawingTime(), osGetTime() / 1000.0);
+			C2D_TextBufClear(dbuf);
+			C2D_Text dt;
+			C2D_TextParse(&dt, dbuf, line);
+			C2D_SceneBegin(bottom);
+			C2D_DrawRectSolid(0, 0, 0.95f, 200, 16, C2D_Color32(0, 0, 0, 200));
+			C2D_DrawText(&dt, C2D_WithColor, 2, 1, 0.96f, 0.5f, 0.5f, C2D_Color32(0, 255, 0, 255));
+		}
+#endif
 		C3D_FrameEnd(0);
 	}
 

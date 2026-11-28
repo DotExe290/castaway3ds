@@ -68,11 +68,14 @@ void render_mesh(const Mesh *m, const C3D_Mtx *modelview)
 			C3D_TexEnvSrc(env, C3D_Both, GPU_PRIMARY_COLOR, 0, 0);
 			C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
 		}
+		/* Alpha test per material (Wii main.dol: 0x801f462c): converter stores the "alpha > ref" threshold in amb[3]. */
+		C3D_AlphaTest(true, GPU_GREATER, b->amb[3] ? b->amb[3] : 1); /* alpha 1 = transparent decal texel (convert.py) */
 		/* Material diffuse, already rescaled 255/149 by the converter (CzanModel::Bind 0x801c4b7c). */
 		C3D_FVUnifSet(GPU_VERTEX_SHADER, uLoc_material, b->dif[0] / 255.0f, b->dif[1] / 255.0f, b->dif[2] / 255.0f, b->dif[3] / 255.0f);
 		if (m->idx) C3D_DrawElements(GPU_TRIANGLES, b->count, C3D_UNSIGNED_SHORT, m->idx + b->first);
 		else C3D_DrawArrays(GPU_TRIANGLES, b->first, b->count);
 	}
+	C3D_AlphaTest(true, GPU_GREATER, 0); /* leave the default for later 3D and citro2d passes */
 }
 
 bool mesh_load_textures(Mesh *m, const char *tex_prefix, int ntex)

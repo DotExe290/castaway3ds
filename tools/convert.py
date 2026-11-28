@@ -39,18 +39,33 @@ def find(buf, base, want):
 def tex3ds(args, out):
     subprocess.run([TEX3DS] + args + ["-o", out], check=True)
 
-def tpl_to_t3x(buf, base, prefix):
-    """Every image of a TPL -> <prefix>_NN.t3x (ETC1A4, downscaled to TEX_LIMIT, sizes stay powers of two)."""
+def tpl_to_t3x(buf, base, prefix, character=False):
+    """Every image of a TPL -> <prefix>_NN.t3x (ETC1A4, downscaled to TEX_LIMIT, sizes stay powers of two).
+    character=True keeps CMPR (DXT1) skins lossless as RGB565 / RGBA5551 (DXT1 is 565 colour + 1-bit alpha): the
+    eye/mouth decals carry painted skin that must match the face texture under them exactly, and ETC1 block
+    colour shifts showed as dotted seams around the mouth and eyes."""
     n = 0
     for i, (w, h, fmt, px) in enumerate(tpl.images(buf, base)):
         w, h, px = tpl.downscale(w, h, px, TEX_LIMIT)
-        # small RGB5A3 images are alpha decals (eyes, mouths): keep them lossless with bled edges
+        # small RGB5A3 images are alpha decals (eyes, mouths): keep them lossless. No colour bleeding: their
+        # transparent texels already hold the painted skin, which bilinear edges must blend towards.
         decal = fmt == 5 and w * h <= 128 * 128
         if decal:
-            px = tpl.bleed(w, h, px)
+            f = "rgba8888"
+            # tex3ds writes alpha-0 texels as black, and bilinear edges then pull a dark line into the decal; alpha 1
+            # keeps the painted skin colour (the renderer discards alpha <= 1, so they stay invisible)
+            px = bytearray(px)
+            for k in range(3, len(px), 4):
+                if px[k] == 0:
+                    px[k] = 1
+            px = bytes(px)
+        elif character and fmt == 14:
+            f = "rgba5551" if any(a < 128 for a in px[3::4]) else "rgb565"
+        else:
+            f = "etc1a4"
         png = os.path.join(TMP, os.path.basename(prefix) + "_%02d.png" % i)
         tpl.write_png(png, w, h, px)
-        tex3ds(["-f", "rgba8888" if decal else "etc1a4", "-z", "auto", png], prefix + "_%02d.t3x" % i)
+        tex3ds(["-f", f, "-z", "auto", png], prefix + "_%02d.t3x" % i)
         n += 1
     return n
 
@@ -124,8 +139,8 @@ def crop_alpha(w, h, fmt, px):
 
 def common_sheet():
     """ui/common.t3x: sprite 0 = beach sand (l07_sd01.tga, title scene TPL 0 image 6, select_ENG.bin), 1 = dialogue
-    banner middle, 2 = top cap, 3 = bottom cap (Game2D/ENG/Cmn2D.bin group 1, p_ber_serif02/01/03), 4 = name frame
-    (p_t_waku_on)."""
+    banner middle, 2 = top cap, 3 = bottom cap (Game2D/ENG/Cmn2D.bin group 1, p_ber_serif02/01/03), 4/5 = rounded
+    bar p_t_waku_on (orange / grey). Also ui/names.txt: the speaker-name strings of the same file."""
     s = read("select/select_ENG.bin")
     scene = wiiarc.parse(s, wiiarc.parse(s)[1][1])
     water = [list(tpl.images(s, wiiarc.parse(s, scene[0][1])[0][1]))[6]]  # sand tile (kept name: first sprites)
@@ -133,7 +148,7 @@ def common_sheet():
     groups = wiiarc.parse(d)  # Cmn2D.bin keeps its groups at the top level
     sub = wiiarc.parse(d, groups[1][1])
     tpls = [e for e in sub if d[e[1]:e[1] + 4] == b"WII\0"]
-    dialog = [img for _, to, _ in wiiarc.parse(d, tpls[0][1]) if d[to:to + 4] == b"\x00\x20\xaf\x30" for img in tpl.images(d, to)][:4]
+    dialog = [img for _, to, _ in wiiarc.parse(d, tpls[0][1]) if d[to:to + 4] == b"\x00\x20\xaf\x30" for img in tpl.images(d, to)][:5]
     dialog = [crop_alpha(*img) for img in dialog]  # pieces sit centred on power-of-two canvases (e.g. 1024 wide)
     t3s = os.path.join(TMP, "common.t3s")
     with open(t3s, "w") as f:
@@ -143,6 +158,17 @@ def common_sheet():
             tpl.write_png(png, w, h, px)
             f.write(os.path.basename(png) + "\n")
     tex3ds(["-i", t3s], os.path.join(OUT, "ui", "common.t3x"))
+    # Speaker names: string list starting "???", "---", "Aidan"... (2-byte aligned); the message window shows entry
+    # speaker + 2 (FUN_800b9d94 -> FUN_80073c08(speaker + 2)); 17 entries up to "Gorilla" cover speakers 0-14
+    p = d.index(b"???\0---\0")
+    base, names = p, []
+    while len(names) < 17:
+        e = d.index(b"\0", p)
+        names.append(d[p:e].decode("latin-1"))
+        p = e + 1
+        p += (p - base) & 1
+    with open(os.path.join(OUT, "ui", "names.txt"), "w", encoding="latin-1") as f:
+        f.write("\n".join(names) + "\n")
     return len(water), len(dialog)
 
 def sky():
@@ -263,7 +289,7 @@ def main():
 
     c = read("Character/chr.bin"); e = wiiarc.parse(c)
     print("chr01 verts/tris/bones:", zmb.convert_skinned(c[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "chr", "chr01.cskn")),
-          "textures:", tpl_to_t3x(c, e[1][1], os.path.join(OUT, "chr", "chr01")))
+          "textures:", tpl_to_t3x(c, e[1][1], os.path.join(OUT, "chr", "chr01"), character=True))
 
     s = read("Scene/ENG/0000.bin")
     m00 = find(s, 0, "0000Model00.bin")
@@ -280,7 +306,7 @@ def main():
     # chr.bin order and the monkey animations in kind-2 slots; confirm against FUN_8006e314 / FUN_8006e324.
     for kind, entry in ((0, 0), (1, 3), (4, 6), (5, 9), (2, 12), (3, 15)):
         zmb.convert_skinned(c[e[entry][1]:e[entry][1] + e[entry][2]], os.path.join(OUT, "chr", "kind%d.cskn" % kind))
-        tpl_to_t3x(c, e[entry + 1][1], os.path.join(OUT, "chr", "kind%d" % kind))
+        tpl_to_t3x(c, e[entry + 1][1], os.path.join(OUT, "chr", "kind%d" % kind), character=True)
 
     import scene
     for sid in OPENING_SCENES:

@@ -21,7 +21,7 @@ OUT_MAGIC = b"CMSH"
 VERT = struct.Struct("<3f2f3f4B")  # 36 bytes: pos, uv, normal, rgba
 SKIN_MAGIC = b"CSKN"
 SUB_MATERIAL_BASE = 1000  # second-pass batches sort after their base material
-NO_MATERIAL = (0xffffffff, bytes([255] * 4), bytes([255] * 4))  # collision models have no material section
+NO_MATERIAL = (0xffffffff, bytes([255] * 4), bytes([255, 255, 255, 0]))  # collision models have no material section
 SKIN_MAX_FRAMES = 32  # per-batch texture-frame table after the indices: {u32 channel, u32 n, u32 frames[32], u32 key_ticks[32]}
 SKIN_VERT = struct.Struct("<3f3f2f4B4B4f")  # 56 bytes: pos, normal, uv, rgba, 4 bone indices, 4 weights
 
@@ -55,13 +55,19 @@ class Zmb:
                 dif = [int(255.0 * c / 149.0) & 0xff for c in dif[:3]] + [255]
                 amb = [int(255.0 * c / 149.0) & 0xff for c in amb[:3]] + [255]
             tex = u32(u32(b + 0x18)) if u32(b + 0x18) else 0xffffffff  # frame 0 of the texture list (draw FUN_801c7e58)
+            # alpha test, FUN_801f462c: blend mode +0x12 (low 7 bits) != 0 on a material without a sub-material ->
+            # GX_SetAlphaCompare(GREATER, 0xa0) (bit 7 set -> GREATER 0); otherwise ALWAYS. Stored in amb[3] as the
+            # "alpha > ref" threshold the renderer applies (ambient alpha is otherwise unused).
+            mode = z[b + 0x12]
+            ref = 0xa0 if (mode & 0x7f) and not u32(b + 0x2c) and not (mode & 0x80) else 0
+            amb = amb[:3] + [ref]
             self.materials.append((tex, bytes(dif), bytes(amb)))
             self.mat_anim[i] = self._frames(b)
             # Sub-material (+0x2a count, +0x2c ptr): FUN_801c7e58 redraws the mesh with it and UV set 2 (group +0x14)
             # unless its +0x13 flag is set (other paths FUN_801ceab4/FUN_801cef9c, not ported). Faces use it for eyes/mouth.
             sp = u32(b + 0x2c)
             if struct.unpack_from(">h", z, b + 0x2a)[0] and sp and z[sp + 0x13] == 0 and u32(sp + 0x18):
-                self.sub_materials[i] = (u32(u32(sp + 0x18)), bytes(dif), bytes(amb))
+                self.sub_materials[i] = (u32(u32(sp + 0x18)), bytes(dif), bytes(amb[:3] + [0]))  # sub pass: ALWAYS
                 self.mat_anim[SUB_MATERIAL_BASE + i] = self._frames(sp)
         ns = u32(0x20)
         self.node_ver = f32(ns + 4)
@@ -202,10 +208,13 @@ def convert_skinned(zbytes, out_path):
         batches.append(struct.pack("<III4s4s", tex, len(idx) // 2, len(by_mat[mat]), dif, amb))
         idx += struct.pack("<%dH" % len(by_mat[mat]), *by_mat[mat])
         ch, frames, keys = zm.mat_anim.get(mat, (0, [], []))
-        if ch not in (1, 2):
-            ch = 0  # channel 0 with keys = free-running texture animation
+        if ch == 0:  # channel 0 with keys = free-running texture animation (FUN_801ccee8)
             if len(keys) != len(frames) or len(frames) < 2:
                 frames, keys = [], []
+        elif ch not in (1, 2):
+            # other channels (e.g. 52 on Aidan's bag) are switched by game code via FUN_801d1a04; until that
+            # caller is ported they keep frame 0 (base texture) instead of cycling
+            ch, frames, keys = 0, [], []
         frames, keys = frames[:SKIN_MAX_FRAMES], keys[:SKIN_MAX_FRAMES]
         pad = lambda v: v + [0] * (SKIN_MAX_FRAMES - len(v))
         anim += struct.pack("<II%dI%dI" % (SKIN_MAX_FRAMES, SKIN_MAX_FRAMES), ch, len(frames), *pad(frames), *pad(keys))

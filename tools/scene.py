@@ -83,7 +83,9 @@ def convert(scene_id, src_dir, out_dir, tex_fn):
             if kind == -1:
                 z = ents[0]
                 zmb.convert_skinned(binb[z[1]:z[1] + z[2]], os.path.join(out_dir, "slot_%02d.cskn" % i))
-                tex_fn(binb, ents[1][1], os.path.join(out_dir, "slot_%02d" % i))
+                # models with eye/mouth sub-materials (scene-local costumes such as tuxedo Aidan) keep lossless skins
+                faces = bool(zmb.Zmb(binb[z[1]:z[1] + z[2]]).sub_materials)
+                tex_fn(binb, ents[1][1], os.path.join(out_dir, "slot_%02d" % i), character=faces)
             for a, (n, o, s) in enumerate(ents[first:]):
                 if binb[o:o + 4] == b"ZAB ":
                     zab.convert(binb[o:o + s], os.path.join(out_dir, "slot_%02d_%02d.canm" % (i, a)))

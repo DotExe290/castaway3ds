@@ -26,10 +26,21 @@ struct Sound {
 	u32 loop_frame;
 	u8 *data; /* linearAlloc */
 	ndspAdpcmData adpcm;
-	ndspWaveBuf wave, wave_loop; /* PCM: intro once, then [loop_frame, end) repeating */
+	ndspWaveBuf wave;
+	/* PCM music is streamed as small slices of the resident data: one huge wave buffer slows Azahar's HLE DSP to
+	 * ~40% speed (measured: 100% without the 4 MB title theme queued, 36-64% with it), which distorts playback. */
+	ndspWaveBuf chunk[4];
+	u32 next_frame;
+	int ch;          /* channel while streaming, -1 idle */
+	bool loop_play;
 };
+#define STREAM_CHUNK 8192 /* frames per slice: 0.256 s at 32 kHz, 4 slices queued = ~1 s ahead */
+#define MAX_STREAMS 2
+static Sound *streams[MAX_STREAMS];
 
 static bool audio_ok;
+#define AUDIO_CHANNELS 24 /* NDSP hardware channels 0..23 */
+static bool ch_ok(int ch) { return audio_ok && ch >= 0 && ch < AUDIO_CHANNELS; }
 
 bool audio_init(void)
 {
@@ -60,6 +71,7 @@ Sound *sound_load(const char *path)
 		s->channels = c.channels;
 		s->h.samples = c.frames; s->h.rate = c.rate; s->h.loop = c.loop;
 		s->loop_frame = c.loop_frame < c.frames ? c.loop_frame : 0;
+		s->ch = -1;
 	} else if (!memcmp(d, "CDSP", 4) && size >= sizeof(CdspHeader)) {
 		memcpy(&s->h, d, sizeof(CdspHeader));
 		hdr = sizeof(CdspHeader);
@@ -73,32 +85,63 @@ Sound *sound_load(const char *path)
 	return s;
 }
 
+/* Queue the next slice of a streaming sound; false once a non-looping sound has been fully queued. */
+static bool stream_fill(Sound *s, ndspWaveBuf *b)
+{
+	if (s->next_frame >= s->h.samples) {
+		if (!s->loop_play) return false;
+		s->next_frame = s->loop_frame;
+	}
+	u32 n = s->h.samples - s->next_frame;
+	if (n > STREAM_CHUNK) n = STREAM_CHUNK;
+	b->data_vaddr = s->data + s->next_frame * s->channels * sizeof(s16);
+	b->nsamples = n;
+	b->looping = false;
+	s->next_frame += n;
+	ndspChnWaveBufAdd(s->ch, b);
+	return true;
+}
+
+static void stream_detach(int ch)
+{
+	for (int i = 0; i < MAX_STREAMS; i++)
+		if (streams[i] && streams[i]->ch == ch) { streams[i]->ch = -1; streams[i] = NULL; }
+}
+
+/* Call once per frame: re-queues finished music slices. */
+void audio_update(void)
+{
+	if (!audio_ok) return;
+	for (int i = 0; i < MAX_STREAMS; i++) {
+		Sound *s = streams[i];
+		if (!s) continue;
+		for (int k = 0; k < 4; k++)
+			if (s->chunk[k].status == NDSP_WBUF_DONE && !stream_fill(s, &s->chunk[k])) break;
+	}
+}
+
 void sound_play(const Sound *cs, int ch, bool loop, float volume)
 {
 	Sound *s = (Sound *)cs;
-	if (!audio_ok || !s) return;
+	if (!ch_ok(ch) || !s) return;
 	ndspChnWaveBufClear(ch);
 	ndspChnReset(ch);
 	ndspChnSetInterp(ch, NDSP_INTERP_LINEAR);
 	ndspChnSetRate(ch, (float)s->h.rate);
-	if (s->pcm) { /* music: intro buffer, then the loop region repeating */
+	if (s->pcm) { /* music: streamed in slices from frame 0, wrapping to loop_frame when looping */
 		ndspChnSetFormat(ch, s->channels == 2 ? NDSP_FORMAT_STEREO_PCM16 : NDSP_FORMAT_MONO_PCM16);
-		size_t frame = s->channels * sizeof(s16);
-		memset(&s->wave, 0, sizeof(s->wave));
-		memset(&s->wave_loop, 0, sizeof(s->wave_loop));
 		float mix[12] = {volume, volume};
 		ndspChnSetMix(ch, mix);
-		if (s->loop_frame) {
-			s->wave.data_vaddr = s->data;
-			s->wave.nsamples = s->loop_frame;
-			ndspChnWaveBufAdd(ch, &s->wave);
-		}
-		s->wave_loop.data_vaddr = s->data + s->loop_frame * frame;
-		s->wave_loop.nsamples = s->h.samples - s->loop_frame;
-		s->wave_loop.looping = loop;
-		ndspChnWaveBufAdd(ch, &s->wave_loop);
+		stream_detach(ch);
+		s->ch = ch;
+		s->loop_play = loop;
+		s->next_frame = 0;
+		memset(s->chunk, 0, sizeof(s->chunk));
+		for (int i = 0; i < 4; i++) stream_fill(s, &s->chunk[i]);
+		for (int i = 0; i < MAX_STREAMS; i++) if (!streams[i]) { streams[i] = s; break; }
 		return;
 	}
+	stream_detach(ch);
 	if (s->h.gain) volume *= s->h.gain / 32767.0f;
 	ndspChnSetFormat(ch, NDSP_FORMAT_MONO_ADPCM);
 	ndspChnSetAdpcmCoefs(ch, (u16 *)s->h.coef);
@@ -117,12 +160,14 @@ void sound_play(const Sound *cs, int ch, bool loop, float volume)
 
 void sound_stop(int ch)
 {
-	if (audio_ok) ndspChnWaveBufClear(ch);
+	if (!ch_ok(ch)) return;
+	stream_detach(ch);
+	ndspChnWaveBufClear(ch);
 }
 
 void sound_volume(int ch, float volume)
 {
-	if (!audio_ok) return;
+	if (!ch_ok(ch)) return;
 	float mix[12] = {volume, volume};
 	ndspChnSetMix(ch, mix);
 }
@@ -130,6 +175,7 @@ void sound_volume(int ch, float volume)
 void sound_free(Sound *s)
 {
 	if (!s) return;
+	if (s->ch >= 0) sound_stop(s->ch);
 	linearFree(s->data);
 	free(s);
 }
