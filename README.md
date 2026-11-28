@@ -97,6 +97,9 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-02 (evening)
+- **Start of gameplay** (after the intro or a skip): the island fades in from black with the game's first tutorials (moving and the A button, first-person view) written for the 3DS buttons, then "You got a bag!" and "You got Key Item: Lighter!". A steps through them.
+
 ### 2026-12-02 (later)
 - **Item sounds:** the game's own pick-up jingle, tree-shake rustle, and the fall/land sounds when a coconut drops.
 - **Aidan's item lines** from the game text: "My bag is full. I'd better organize it.", "I can't eat this like it is." and "I can't drink this. It's empty." appear in his dialogue box on the touch screen.

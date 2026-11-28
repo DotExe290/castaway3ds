@@ -287,6 +287,11 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              "item_land": "G_ITEM_HIT_GROUND"}
 # Aidan's item lines, Text/ENG/TextLink.bin section 1 by index: bag full, can't eat raw, empty bottle
 ITEM_MESSAGES = (65, 73, 74)
+KIND_LIGHTER = 341
+START_TUTORIALS = (4, 6)
+# Wii button icons in the game text -> the 3DS controls this port maps them to
+TUTORIAL_BUTTONS = {"#ba": "A", "#bj": "the Circle Pad", "#bd": "ZL", "#bg": "START", "#bk": "the C-Stick",
+                    "#bl": "the Circle Pad"}
 BGM_SOUNDS = {"b_title": "B_TITLE"}
 
 def audio():
@@ -666,6 +671,17 @@ def stage_items(a, e, lz, world):
     lines = item_names(1)
     with open(os.path.join(OUT, "ui", "msgs.txt"), "w", encoding="latin1") as f:  # one per line, '|' = line break
         f.write("\n".join(lines[i].replace("\n", "|") for i in ITEM_MESSAGES) + "\n")
+    # Gameplay start: the first tutorials, then "You got a bag!" (section 2 #21) and "You got Key Item: %s!" (section 2 #0)
+    # with the Lighter's name; tutorials are (section 0 #4 moving / A actions, #6 first-person view), Wii button codes -> 3DS names
+    got, tut, names = item_names(2), item_names(0), item_names()
+    def clean(t):
+        for code, btn in TUTORIAL_BUTTONS.items():
+            t = t.replace(code, btn)
+        t = re.sub(r"#c.", "", t)  # colour codes: the font is drawn in one colour
+        return t.strip("\n").replace("\n", "|")
+    out = [tut[i] for i in START_TUTORIALS] + [got[21], got[0].replace("%s", names[KIND_LIGHTER])]  # tutorials first, as in the original
+    with open(os.path.join(OUT, "ui", "start.txt"), "w", encoding="latin1") as f:
+        f.write("\n".join(clean(t) for t in out) + "\n")
     return len(recs), sorted(models)
 
 def stage_objects(a, e, lz, world):

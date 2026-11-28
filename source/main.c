@@ -72,7 +72,13 @@ static float cam_yaw = CAM_YAW;
 #define FP_PITCH_MAX  1.0f   /* radians */
 static bool fp, zl_held;
 static float fp_yaw, fp_pitch, fp_blend;
-static bool paused; /* pause menu (pause.c) open on the top screen */ /* fp_blend 0 = third person, 1 = first person */
+static bool paused; /* pause menu (pause.c) open on the top screen */
+/* Gameplay start (as in the original after the beach scene): fade in from black over the first tutorials, then
+ * "You got a bag!" / "You got Key Item: Lighter!", each closed with A; the island waits until they are read.
+ * shortcut: fade length by eye; the Wii fade and message window timing are not traced. */
+#define START_FADE_SECONDS 1.0f
+static float start_fade;
+static int start_msg; /* fp_blend 0 = third person, 1 = first person */
 #define FP_ZOOM_SECONDS 0.5f /* camera glide into/out of Aidan's head (3DS presentation) */
 
 static float wrap_angle(float a)
@@ -99,6 +105,8 @@ static void game_start(void)
 	fp = false;
 	fp_blend = 0.0f;
 	paused = false;
+	start_fade = 1.0f;
+	start_msg = 0;
 	items_reset();
 	hobo_start(pc.x, pc.y, pc.z, pc.yaw);
 	survival_start();
@@ -110,6 +118,11 @@ static void game_start(void)
  * On 3DS the circle pad supplies the direction relative to the camera instead of the Wii pointer target. */
 static void game_update(u32 down, u32 held)
 {
+	if (start_fade > 0.0f) start_fade -= 1.0f / (30.0f * START_FADE_SECONDS);
+	if (start_msg < ui_start_count()) { /* got-item / tutorial lines: A goes to the next one */
+		if (down & KEY_A) { start_msg++; ui_sound(0); }
+		return;
+	}
 	circlePosition cp;
 	hidCircleRead(&cp);
 	float dx = 0, dz = 0;
@@ -251,10 +264,12 @@ static void game_draw(void)
 	C2D_SceneBegin(top);
 	if (paused) pause_draw();
 	else hud_badge_draw(fp, zl_held);
+	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
 	ui_say_draw();
+	if (start_msg < ui_start_count()) ui_dialog(ui_start_line(start_msg), 68, -1);
 }
 
 /* 3DS-only: skip the remaining opening scenes straight to gameplay (SELECT, or tap the bottom strip). */

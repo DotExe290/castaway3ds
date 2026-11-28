@@ -157,6 +157,8 @@ void ui_panel(float x, float y, float w, float h, float depth);
 void ui_dialog(const char *text, float y, int speaker);
 enum { MSG_BAG_FULL, MSG_CANT_EAT, MSG_EMPTY, MSG_COUNT }; /* romfs:/ui/msgs.txt, TextLink section 1 */
 void ui_say(int msg);
+int ui_start_count(void);          /* romfs:/ui/start.txt: got-bag, got-lighter, first tutorials */
+const char *ui_start_line(int i);
 void ui_say_draw(void);
 /* font.c: the game's own text font */
 bool font_load(void);

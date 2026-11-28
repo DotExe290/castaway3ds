@@ -21,6 +21,11 @@ static C2D_SpriteSheet sheet;
 /* Aidan's short item lines (CysChatMsg-style) in the dialogue banner on the touch screen. */
 #define SAY_SECONDS 2.5f /* shortcut: on-screen time by eye; the Wii message timing is not traced */
 static char msgs[MSG_COUNT][64];
+#define START_MAX 8
+static char start[START_MAX][256];
+static int n_start;
+int ui_start_count(void) { return n_start; }
+const char *ui_start_line(int i) { return start[i]; }
 static int say_id = -1;
 static float say_t;
 void ui_say(int msg) { say_id = msg; say_t = SAY_SECONDS; }
@@ -43,6 +48,11 @@ bool ui_load(void)
 		for (char *c = msgs[i]; *c; c++) { if (*c == '|') *c = 10; else if (*c == 13 || *c == 10) *c = 0; } /* '|' = line break */
 	}
 	fclose(f);
+	if ((f = fopen("romfs:/ui/start.txt", "r"))) {
+		for (n_start = 0; n_start < START_MAX && fgets(start[n_start], sizeof(start[0]), f); n_start++)
+			for (char *c = start[n_start]; *c; c++) { if (*c == '|') *c = 10; else if (*c == 13 || *c == 10) *c = 0; }
+		fclose(f);
+	}
 	if (!sheet) return false;
 	for (size_t i = 0; i < C2D_SpriteSheetCount(sheet); i++)
 		C3D_TexSetFilter(C2D_SpriteSheetGetImage(sheet, i).tex, GPU_LINEAR, GPU_LINEAR); /* banner is stretched */
