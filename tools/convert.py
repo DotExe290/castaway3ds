@@ -177,10 +177,9 @@ HUD_TEX_IMAGE = {**{t: t for t in range(11)}, 11: 11, 12: 21, 13: 22, 14: 32, 15
                  19: 55, 20: 59, 21: 61}
 HUD_ELEMENTS = 29  # first character's set (the second, for two players, follows)
 # Bottom-screen minimap circle (3DS layout choice); the sand mask is cut to match the tiled sand background.
-# Small round minimap in the bottom-right corner under the status display's vine wreath (COM_P_FRAME01) drawn on top
-# at 1.5x so the 96-px art stays sharp; the map radius (40 = art r~27) ends inside the densest vines (art r 26-32),
-# so the map's edge is hidden by the wreath.
-MM_CX, MM_CY, MM_R, MM_MASK, MM_FSCALE = 256, 176, 40, 84, 1.5
+# Small round minimap in the bottom-right corner: the status display's vine wreath (COM_P_FRAME01) at 1.5x (keeps the
+# 96-px art sharp) as the base, a clean bevelled rim covering its inner vines, the map inside (tools/mapart.py).
+MM_CX, MM_CY, MM_R, MM_MASK, MM_FSCALE, MM_RIM = 256, 176, 32, 68, 1.5, 4
 
 def hud_assets():
     """ui/hud.t3x (every status image, sprite = TPL image index) + ui/hud.lay ('CHUD': u32 n, n x {u32 image,
@@ -210,8 +209,15 @@ def hud_assets():
         lay += struct.pack("<I4f", HUD_TEX_IMAGE[e["tex"]], k[8], k[9], k[6], k[7])
     open(os.path.join(OUT, "ui", "hud.lay"), "wb").write(lay)
     # minimap
+    import mapart
     m = next(tpl.images(read("Game2D/area00.tpl")))
-    sheet("minimap", [m], "rgba5551" if any(a < 128 for a in m[3][3::4]) else "rgb565")
+    s = read("select/select_ENG.bin")
+    scene = wiiarc.parse(s, wiiarc.parse(s)[1][1])
+    beach = list(tpl.images(s, wiiarc.parse(s, scene[0][1])[0][1]))  # title beach textures (names in its ZMB)
+    pick = lambda i: (beach[i][0], beach[i][1], beach[i][3])
+    textures = {"sand": pick(6), "grass": pick(7), "rock": pick(3), "water": pick(53)}  # l07_sd01, grass01_01, rock02_01, wat03_00
+    m = (m[0], m[1], m[2], mapart.detailed_map(m[0], m[1], m[3], textures))
+    sheet("minimap", [m], "rgb565")
     cd = read("Game2D/Cond2D.bin")
     top = wiiarc.parse(cd)
     cg = wiiarc.parse(cd, top[0][1]) if (cd[top[0][1]:top[0][1] + 4] == b"WII\0" and len(top) <= 2) else top
@@ -220,9 +226,7 @@ def hud_assets():
     icons = [im for _, to, _ in wiiarc.parse(cd, ctp[1]) if cd[to:to + 4] == b"\x00\x20\xaf\x30" for im in tpl.images(cd, to)]
     sheet("mmicons", [im for im in icons if im[0] <= 64])
     # sand mask: same sand tile as the menu background, sampled at the screen positions it covers
-    s = read("select/select_ENG.bin")
-    scene = wiiarc.parse(s, wiiarc.parse(s)[1][1])
-    sw, sh, _, spx = list(tpl.images(s, wiiarc.parse(s, scene[0][1])[0][1]))[6]
+    sw, sh, _, spx = beach[6]
     x0, y0, mask = MM_CX - MM_MASK // 2, MM_CY - MM_MASK // 2, bytearray()
     for j in range(MM_MASK):
         for i in range(MM_MASK):
@@ -232,28 +236,8 @@ def hud_assets():
             a = max(0, min(255, int((dist - MM_R) * 255)))  # 1-pixel soft edge
             mask += bytes((r, gg, b, a))
     sheet("mmmask", [(MM_MASK, MM_MASK, 0, bytes(mask))])
-    # frame: the wreath image centred on its opaque bounds, scaled by MM_FSCALE, drawn whole over the map
-    fw, fh, _, fpx = ims[8]
-    opaque = [(x, y) for y in range(fh) for x in range(fw) if fpx[(y * fw + x) * 4 + 3] > 128]
-    fcx = (min(p[0] for p in opaque) + max(p[0] for p in opaque) + 1) / 2
-    fcy = (min(p[1] for p in opaque) + max(p[1] for p in opaque) + 1) / 2
-    size = int(max(fw, fh) * MM_FSCALE)
-    frame = bytearray()
-    for j in range(size):
-        for i in range(size):
-            sx = (i + 0.5 - size / 2) / MM_FSCALE + fcx - 0.5   # bilinear sample of the source art
-            sy = (j + 0.5 - size / 2) / MM_FSCALE + fcy - 0.5
-            if not (-1 < sx < fw and -1 < sy < fh):
-                frame += b"\0\0\0\0"
-                continue
-            x0, y0 = int(sx // 1), int(sy // 1)
-            fx, fy = sx - x0, sy - y0
-            def tap(x, y, ch):
-                return fpx[(y * fw + x) * 4 + ch] if 0 <= x < fw and 0 <= y < fh else 0
-            px4 = [(tap(x0, y0, ch) * (1 - fx) + tap(x0 + 1, y0, ch) * fx) * (1 - fy)
-                   + (tap(x0, y0 + 1, ch) * (1 - fx) + tap(x0 + 1, y0 + 1, ch) * fx) * fy for ch in range(4)]
-            frame += bytes((int(px4[0]), int(px4[1]), int(px4[2]), int(px4[3])))
-    sheet("mmframe", [(size, size, 0, bytes(frame))])
+    fsize, fpx = mapart.frame(ims[8][0], ims[8][1], ims[8][3], MM_FSCALE, MM_R, MM_RIM)
+    sheet("mmframe", [(fsize, fsize, 0, fpx)])
     return len(ims), len(els)
 
 def sky():

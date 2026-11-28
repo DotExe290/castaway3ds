@@ -95,7 +95,8 @@ romfs/         Converted data (generated, git-ignored)
 - **Status display** on the touch screen using the game's own art: Aidan and Hobo portraits, the Strength bar and the Hydration / Fullness / Stamina gauges with their numbers.
 - **Survival stats** now drain exactly as on the Wii (per game hour: Hydration −5, Stamina −4, Fullness −3; Strength only drops when Hydration or Fullness is empty).
 - **Game clock**: one day lasts 24 real minutes; the sky blends between dawn, day, evening and night.
-- **Round minimap** in the bottom-right corner with the original island map and Aidan's direction marker, tucked under the game's vine wreath (drawn at a size that keeps it sharp) so its edge is hidden, over the sand background.
+- **Redesigned minimap** in the bottom-right corner: the game's vine wreath as the base with a clean bevelled rim, so no vine covers the map, and a soft inner shadow.
+- **More detailed map**, generated from the game's own files: the original island map keeps its shapes and colours, with the in-game sand, grass, rock and water textures as surface detail, raised-looking cliffs, shoreline foam and deeper water further out.
 
 ### 2026-11-28
 - **Audio fixed:** title music now streams in small slices (one big buffer slowed the emulator to ~40% and distorted it); fixed a crash when the intro started.

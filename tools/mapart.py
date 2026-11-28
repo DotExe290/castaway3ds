@@ -1,0 +1,128 @@
+"""Offline minimap art for the 3DS bottom screen, built only from game data.
+
+detailed_map(): the Wii area map (Game2D/areaNN.tpl, flat colours) with each colour region given the matching
+in-game surface texture as grain, a relief shade from a per-region height, shoreline foam and deeper water away
+from land. The original shapes and palette are kept; this is a 3DS presentation layer, not Wii behaviour.
+frame(): the status display's vine wreath with a clean bevelled rim and a hole for the map, plus an inner shadow.
+"""
+import numpy as np
+
+# Wii map palette (most common CMPR colours) -> region, and a relative height for the relief shade
+REGIONS = [  # (name, rgb, height)
+    ("sea", (76, 211, 244), 0.00),
+    ("shallow", (170, 217, 230), 0.12),
+    ("sand", (236, 197, 150), 0.30),
+    ("grass", (117, 160, 76), 0.50),
+    ("rock", (134, 152, 159), 0.80),
+    ("cliff", (74, 103, 111), 1.00),
+]
+MATCH = 30.0  # colour distance within which a pixel belongs to a region; others (paths, trees) keep their colour
+
+
+def _blur(a, r):
+    k = np.exp(-0.5 * (np.arange(-2 * r, 2 * r + 1) / r) ** 2)
+    k /= k.sum()
+    for axis in (0, 1):
+        a = np.apply_along_axis(lambda v: np.convolve(np.pad(v, 2 * r, mode="edge"), k, "valid"), axis, a)
+    return a
+
+
+def _tile(tex, w, h, scale):
+    """Luminance detail of a game texture tiled over w x h at the given scale, mean 0, std 1."""
+    tw, th, tpx = tex
+    t = np.frombuffer(tpx, np.uint8).reshape(th, tw, 4)[..., :3].astype(np.float32).mean(axis=2)
+    ys = (np.arange(h) / scale).astype(int) % th
+    xs = (np.arange(w) / scale).astype(int) % tw
+    d = t[ys][:, xs]
+    return (d - d.mean()) / (d.std() + 1e-6)
+
+
+def detailed_map(w, h, rgba, textures):
+    """textures: {region: (w, h, rgba bytes)} for sand, grass, rock, water."""
+    img = np.frombuffer(rgba, np.uint8).reshape(h, w, 4).astype(np.float32)
+    rgb = img[..., :3]
+    dist = np.stack([np.linalg.norm(rgb - np.array(c, np.float32), axis=2) for _, c, _ in REGIONS])
+    region = np.where(dist.min(0) < MATCH, dist.argmin(0), -1)
+    names = [n for n, _, _ in REGIONS]
+    out = rgb.copy()
+    # surface grain from the matching game texture (scaled so one texel ~ one map pixel or finer)
+    grain = {"sea": ("water", 0.06), "shallow": ("water", 0.07), "sand": ("sand", 0.10),
+             "grass": ("grass", 0.14), "rock": ("rock", 0.14), "cliff": ("rock", 0.12)}
+    for i, n in enumerate(names):
+        tex, amount = grain[n]
+        mask = region == i
+        if mask.any():
+            out[mask] *= (1.0 + amount * _tile(textures[tex], w, h, 0.5))[mask][:, None]
+    # relief: blurred height field lit from the top-left
+    height = np.zeros((h, w), np.float32)
+    for i, (_, _, hh) in enumerate(REGIONS):
+        height[region == i] = hh
+    height[region < 0] = 0.5
+    hb = _blur(height, 3)
+    gy, gx = np.gradient(hb)
+    shade = np.clip(1.0 - (gx + gy) * 9.0, 0.7, 1.25)
+    out *= shade[..., None]
+    # water: deeper blue further from land, foam on the shoreline
+    land = ~np.isin(region, [0, 1])
+    near = land.copy()
+    depth = np.zeros((h, w), np.float32)
+    for step in range(1, 25):
+        grown = near | np.roll(near, 1, 0) | np.roll(near, -1, 0) | np.roll(near, 1, 1) | np.roll(near, -1, 1)
+        depth[grown & ~near] = step
+        near = grown
+    depth[~near] = 24
+    water = ~land
+    deep = np.clip(depth / 24.0, 0, 1)[..., None]
+    out[water] = (out * (1 - 0.35 * deep) + np.array([20, 70, 140], np.float32) * 0.35 * deep)[water]
+    shore = water & (depth <= 2) & (depth > 0)
+    out[shore] = out[shore] * 0.55 + 255 * 0.45
+    out = np.clip(out, 0, 255).astype(np.uint8)
+    return np.dstack([out, img[..., 3].astype(np.uint8)]).tobytes()
+
+
+def frame(w, h, rgba, scale, hole_r, rim_w):
+    """Wreath art scaled about its opaque centre; a bevelled rim (wreath colours) covers its inner vines from
+    hole_r to hole_r + rim_w; inside hole_r a soft inner shadow over the map. Returns (size, rgba bytes)."""
+    src = np.frombuffer(rgba, np.uint8).reshape(h, w, 4).astype(np.float32)
+    ys, xs = np.nonzero(src[..., 3] > 128)
+    cx, cy = (xs.min() + xs.max() + 1) / 2, (ys.min() + ys.max() + 1) / 2
+    size = int(max(w, h) * scale)
+    jj, ii = np.mgrid[0:size, 0:size].astype(np.float32)
+    sx = (ii + 0.5 - size / 2) / scale + cx - 0.5
+    sy = (jj + 0.5 - size / 2) / scale + cy - 0.5
+    x0, y0 = np.floor(sx).astype(int), np.floor(sy).astype(int)
+    fx, fy = (sx - x0)[..., None], (sy - y0)[..., None]
+    def tap(x, y):
+        ok = (x >= 0) & (x < w) & (y >= 0) & (y < h)
+        v = src[np.clip(y, 0, h - 1), np.clip(x, 0, w - 1)]
+        return v * ok[..., None]
+    out = (tap(x0, y0) * (1 - fx) + tap(x0 + 1, y0) * fx) * (1 - fy) + (tap(x0, y0 + 1) * (1 - fx) + tap(x0 + 1, y0 + 1) * fx) * fy
+    r = np.hypot(ii + 0.5 - size / 2, jj + 0.5 - size / 2)
+    vine = src[src[..., 3] > 200][:, :3]
+    dark, light = np.percentile(vine, 15, axis=0), np.percentile(vine, 85, axis=0)
+    # rim: bevel from light (outer-top) to dark (inner), opaque, anti-aliased edges
+    t = np.clip((r - hole_r) / rim_w, 0, 1)
+    ang = np.arctan2(jj + 0.5 - size / 2, ii + 0.5 - size / 2)
+    lit = 0.5 + 0.5 * np.cos(ang + 2.35)  # light from the top-left
+    rim_rgb = dark + (light - dark) * np.clip(0.35 + 0.45 * lit[..., None] + 0.2 * (1 - np.abs(2 * t[..., None] - 1)), 0, 1)
+    rim_a = np.clip(r - hole_r + 0.5, 0, 1) * np.clip(hole_r + rim_w - r + 0.5, 0, 1)
+    out[..., :3] = out[..., :3] * (1 - rim_a[..., None]) + rim_rgb * rim_a[..., None]
+    out[..., 3] = np.maximum(out[..., 3] * (r > hole_r + rim_w - 0.5), rim_a * 255)
+    # inner shadow over the map edge
+    inside = r <= hole_r
+    sh = np.clip(1 - (hole_r - r) / 6.0, 0, 1) ** 2 * 110 * inside
+    out[inside, :3] = 0
+    out[inside, 3] = sh[inside]
+    return size, np.clip(out, 0, 255).astype(np.uint8).tobytes()
+
+
+if __name__ == "__main__":
+    # self-check: a flat sand square stays sand-coloured within the grain amount; frame hole is transparent at centre
+    flat = bytes((236, 197, 150, 255)) * (16 * 16)
+    tex = (4, 4, bytes(range(64)))
+    m = np.frombuffer(detailed_map(16, 16, flat, {"sand": tex, "grass": tex, "rock": tex, "water": tex}), np.uint8)
+    assert abs(int(m.reshape(16, 16, 4)[8, 8, 0]) - 236) < 60
+    ring = bytes((200, 180, 120, 255)) * (8 * 8)
+    s, f = frame(8, 8, ring, 4.0, 12, 2)
+    assert np.frombuffer(f, np.uint8).reshape(s, s, 4)[s // 2, s // 2, 3] == 0
+    print("mapart self-check ok")
