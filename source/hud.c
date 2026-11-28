@@ -186,15 +186,22 @@ void hud_badge_draw(bool first_person, bool pressed)
 	C2D_ImageTint dim;
 	C2D_PlainImageTint(&dim, C2D_Color32(0, 0, 0, 255), 0.25f);
 	C2D_DrawImageAt(C2D_SpriteSheetGetImage(badge, 0), o, o, 0.9f, pressed ? &dim : NULL, 1.0f, 1.0f);
+	/* contents centred on one line inside the panel (48 x 20 art, panel interior ~45 x 17) */
+	const float cy = 8.5f + o, scale = 0.5f;
 	C2D_Text t;
 	C2D_TextBufClear(badge_buf);
 	C2D_TextParse(&t, badge_buf, "ZL");
 	C2D_TextOptimize(&t);
+	float tw, th;
+	C2D_TextGetDimensions(&t, scale, scale, &tw, &th);
 	u32 white = C2D_Color32(255, 255, 255, 255), dark = C2D_Color32(0x2a, 0x1e, 0x10, 255);
-	C2D_DrawText(&t, C2D_WithColor, 3 + o, 2 + o, 0.92f, 0.42f, 0.42f, white);
-	C2D_DrawTriangle(17 + o, 5 + o, white, 17 + o, 11 + o, white, 21 + o, 8 + o, white, 0.92f);  /* arrow */
-	float ex = 30 + o, ey = 8 + o;                                               /* eye */
-	C2D_DrawEllipseSolid(ex - 6, ey - 4, 0.92f, 12, 8, dark);
-	C2D_DrawEllipseSolid(ex - 5, ey - 3, 0.93f, 10, 6, white);
-	C2D_DrawCircleSolid(ex, ey, 0.94f, 2.3f, first_person ? C2D_Color32(0xf0, 0xb0, 0x20, 255) : dark);
+	float tx = 3.0f + o, ty = cy - th / 2.0f;
+	C2D_DrawText(&t, C2D_WithColor, tx + 1, ty + 1, 0.91f, scale, scale, dark);   /* shadow for weight */
+	C2D_DrawText(&t, C2D_WithColor, tx, ty, 0.92f, scale, scale, white);
+	float ax = tx + tw + 2.0f;                                                     /* arrow */
+	C2D_DrawTriangle(ax, cy - 3.5f, white, ax, cy + 3.5f, white, ax + 5.0f, cy, white, 0.92f);
+	float ex = ax + 13.0f;                                                         /* eye, same centre line */
+	C2D_DrawEllipseSolid(ex - 7.5f, cy - 5.0f, 0.92f, 15, 10, dark);
+	C2D_DrawEllipseSolid(ex - 6.5f, cy - 4.0f, 0.93f, 13, 8, white);
+	C2D_DrawCircleSolid(ex, cy, 0.94f, 2.8f, first_person ? C2D_Color32(0xf0, 0xb0, 0x20, 255) : dark);
 }
