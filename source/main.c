@@ -19,9 +19,12 @@
 #define CAM_OFS_Z        (-80.0f)
 #define CAM_PITCH        (-0.13962634f) /* +0x39c.x = r2-0x7884 */
 #define CAM_YAW          3.1415927f  /* +0x39c.y = r2-0x7880 */
-#define CAM_PROBES       16          /* camera boom collision stand-in (3DS) */
+#define CAM_PROBES       32          /* camera boom collision stand-in (3DS) */
 #define CAM_CLEAR        4.0f
-#define CAM_MIN_BOOM     0.25f
+#define CAM_PAD          10.0f       /* probe this far past the eye so the near plane stays out of walls */
+#define CAM_MIN_BOOM     0.08f       /* keeps the look-at direction defined */
+#define CAM_LIFT_FROM    0.4f        /* below this boom fraction the eye rises over Aidan */
+#define CAM_LIFT         35.0f
 /* 3DS hardware calibration, not gameplay: circle pad / C-Stick noise floor */
 #define PAD_DEADZONE     20
 /* C-Stick camera (the Wii has no second stick): full deflection turns cam_sens x 0.6 degrees per frame
@@ -121,16 +124,22 @@ static void game_draw(void)
 	Mtx_PerspTilt(&proj, C3D_AngleFromDegrees(CAM_FOVY_DEG), C3D_AspectRatioTop, CAM_NEAR, CAM_FAR, false);
 	/* shortcut: the Wii camera collision is not traced; the boom shortens to the last point where the ground under
 	 * the boom (at the eye's height above Aidan) stays below it (cliffs) and exists (map edge). */
-	float boom = 1.0f;
+	float boom = 0.0f;
 	for (int i = 1; i <= CAM_PROBES; i++) {
-		float f = (float)i / CAM_PROBES, gx = pc.x + sinf(cam_yaw) * -CAM_OFS_Z * f, gz = pc.z + cosf(cam_yaw) * -CAM_OFS_Z * f, gy;
+		float f = (float)i / CAM_PROBES, d = -CAM_OFS_Z * f + CAM_PAD, gy;
+		float gx = pc.x + sinf(cam_yaw) * d, gz = pc.z + cosf(cam_yaw) * d;
 		if (!ground_height(gx, gz, pc.y + 1000.0f, &gy) || gy > pc.y + CAM_OFS_Y - CAM_CLEAR) break;
 		boom = f;
 	}
 	if (boom < CAM_MIN_BOOM) boom = CAM_MIN_BOOM;
-	C3D_FVec eye = FVec3_New(pc.x + sinf(cam_yaw) * -CAM_OFS_Z * boom, pc.y + CAM_OFS_Y, pc.z + cosf(cam_yaw) * -CAM_OFS_Z * boom);
+	float lift = boom < CAM_LIFT_FROM ? (CAM_LIFT_FROM - boom) / CAM_LIFT_FROM * CAM_LIFT : 0.0f;
+	C3D_FVec eye = FVec3_New(pc.x + sinf(cam_yaw) * -CAM_OFS_Z * boom, pc.y + CAM_OFS_Y + lift, pc.z + cosf(cam_yaw) * -CAM_OFS_Z * boom);
 	float hx = pc.x - eye.x, hz = pc.z - eye.z, hl = sqrtf(hx * hx + hz * hz);
 	C3D_FVec at = FVec3_New(eye.x + hx / hl * cosf(CAM_PITCH), eye.y + sinf(CAM_PITCH), eye.z + hz / hl * cosf(CAM_PITCH));
+	if (lift > 0.0f) { /* lifted close-up: aim toward Aidan's head as the eye rises */
+		float k = lift / CAM_LIFT;
+		at = FVec3_New(at.x + (pc.x - at.x) * k, at.y + (pc.y + CAM_OFS_Y * 0.6f - at.y) * k, at.z + (pc.z - at.z) * k);
+	}
 	Mtx_LookAt(&view, eye, at, FVec3_New(0, 1, 0), false);
 
 	C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
