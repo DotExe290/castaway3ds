@@ -13,7 +13,9 @@
 #define SECONDS_PER_HOUR 3600.0f   /* r2-0x74cc: rates are per game hour, applied each game second */
 /* shortcut: the story code that sets the clock when Area00 starts is not traced yet; 07:00 is the first hour of
  * full daytime in FUN_800c8170 (the new-game init leaves 00:00 and a stopped clock). Upgrade when found. */
+#ifndef START_HOUR
 #define START_HOUR      7
+#endif
 
 /* Per-character base rates per game hour, table 0x802c1b60 (Aidan row), order Hydration, Stamina, Fullness,
  * Strength (Strength gains EMPTY_DRAIN when stat 0 or 2 is empty, matching the tutorial text). */

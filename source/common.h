@@ -55,6 +55,9 @@ void survival_add(int i, float v);
 u32 survival_time_ms(void);
 int survival_day(void);
 void survival_sky_weights(float w[4]);
+/* sunshadow.c */
+bool sunshadow_load(void);
+void sunshadow_draw(const C3D_Mtx *view, const float sky_w[4]);
 /* hobo.c */
 bool hobo_load(void);
 void hobo_start(float px, float py, float pz, float pyaw);
@@ -84,7 +87,7 @@ bool recipe_make(int r);
 int item_use(int slot); /* eat / drink the item in a bag slot: 1 done, 0 not edible */
 /* pause.c */
 bool pause_load(void);
-void pause_open(void);
+bool pause_open(void); /* loads the menu art; false if it could not */
 enum { PAUSE_OPEN, PAUSE_CLOSED, PAUSE_QUIT };
 int pause_update(u32 down); /* PAUSE_OPEN while up */
 void pause_draw(void);

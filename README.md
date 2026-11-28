@@ -97,6 +97,10 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-02
+- **Fixed black intro scenes and flashing white water:** the 3DS ran out of GPU memory once the trees, items, Hobo and menus were loaded. GPU memory is now 64 MB, and the pause menu's art loads only while it is open.
+- **Tree and palm shadows follow the sun** using the game's own shadow animations: long in the morning, short under the trees at noon, long the other way at sunset, fading out at night.
+
 ### 2026-12-01 (later)
 - **The game's own font:** all menu, options, dialogue, name-plate and pause-menu text now uses the original typewriter font from the game files (Cmn2D.bin, 224 glyphs) instead of the 3DS system font.
 

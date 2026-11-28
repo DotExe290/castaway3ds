@@ -568,7 +568,10 @@ def pause_assets():
 # shortcut: placed rigidly in their bind pose; the sway ZABs (entries 67-71) are not played yet.
 STAGE_OBJECTS = {"bush01": 11, "bush02": 12, "lowyashi01": 13, "lowyashi02": 14, "minitree01": 15, "minitree02": 16,
                  "minitree03": 17, "minitree04": 18, "treewall01": 19, "tuta01": 25, "rolltree01": 26, "shadow01": 27,
-                 "tree01": 29, "treeshdw01": 30, "yashi01": 31, "yashi02": 32, "yashisdw01": 33, "yashisdw02": 34}
+                 "tree01": 29, "yashi01": 31, "yashi02": 32}
+# Ground shadows that follow the sun: model entry + its ZAB (Dummy bones sweep the shadow parts across 200 frames, longest
+# at frames 0/199 and shortest at ~100, i.e. sunrise -> noon -> sunset). Drawn animated, not baked (source/sunshadow.c).
+SUN_SHADOWS = {"treeshdw01": (30, 69), "yashisdw01": (33, 70), "yashisdw02": (34, 71)}
 
 # Item tables in main.dol (CkyEventManager / item manager):
 #   0x802c3018  u32[26] item count per category; item id = category * 1000 + sub
@@ -668,7 +671,21 @@ def stage_objects(a, e, lz, world):
         if m and m.group(1) in STAGE_OBJECTS:
             inst.setdefault(m.group(1), []).append(world[lz.node_index[lz.node_name(nb)]])
     names, batches, verts, ntex, cols = [], [], bytearray(), 0, []
-    for name in sorted(inst):
+    # sun-following shadows: skinned model + ZAB + instance matrices ('CINS', u32 n, n x f32[12] rows of the 3x4)
+    for nb in lz.nodes:
+        m = re.match(r"OBJSET_(.+)_\d+$", lz.node_name(nb))
+        if m and m.group(1) in SUN_SHADOWS:
+            inst.setdefault(m.group(1), []).append(world[lz.node_index[lz.node_name(nb)]])
+    for name, (k, za) in SUN_SHADOWS.items():
+        base = os.path.join(OUT, "stage", "shd_" + name)
+        zmb.convert_skinned(a[e[k][1]:e[k][1] + e[k][2]], base + ".cskn")
+        tpl_to_t3x(a, e[k + 28][1], base)
+        zab.convert(a[e[za][1]:e[za][1] + e[za][2]], os.path.join(OUT, "anim", "shd_" + name + ".canm"))
+        with open(base + ".bin", "wb") as f:
+            f.write(b"CINS" + struct.pack("<I", len(inst.get(name, []))))
+            for w in inst.get(name, []):
+                f.write(struct.pack("<12f", *[w[r][c] for r in range(3) for c in range(4)]))
+    for name in sorted(n for n in inst if n in STAGE_OBJECTS):
         k = STAGE_OBJECTS[name]
         zm = zmb.Zmb(a[e[k][1]:e[k][1] + e[k][2]])
         mw = zm.world_matrices()

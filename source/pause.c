@@ -32,24 +32,38 @@ static int n_slots;
 static const char *cat_icon[MAKE_CATS + 1] = { "PM_I_HARPOON", "PM_I_FISH", "DA_I_RUA", "PM_I_BOW", "PM_I_ARROW",
 	"PM_I_TARAP", "PM_I_OTHER", "PM_I_TOY", "PM_I_DRUG", "PM_I_SOZAI", "PM_I_RETURN" };
 
+/* Layout tables stay loaded; the sprite sheets (several MB of linear memory) are loaded only while the menu is open,
+ * so cutscenes and the stage keep the memory they need. */
 static bool lay_load(Lay *l, const char *base)
 {
 	char path[48];
-	snprintf(path, sizeof(path), "romfs:/ui/%s.t3x", base);
-	l->sheet = C2D_SpriteSheetLoad(path);
 	snprintf(path, sizeof(path), "romfs:/ui/%s.lay", base);
 	size_t n;
 	u8 *d = read_file(path, &n);
-	if (!l->sheet || !d || n < 8 || memcmp(d, "CLAY", 4)) { free(d); return false; }
+	if (!d || n < 8 || memcmp(d, "CLAY", 4)) { free(d); return false; }
 	u32 c;
 	memcpy(&c, d + 4, 4);
 	if (8 + (size_t)c * sizeof(El) > n || !(l->el = malloc(c * sizeof(El)))) { free(d); return false; }
 	memcpy(l->el, d + 8, c * sizeof(El));
 	l->n = c;
 	free(d);
-	for (size_t i = 0; i < C2D_SpriteSheetCount(l->sheet); i++)
-		C3D_TexSetFilter(C2D_SpriteSheetGetImage(l->sheet, i).tex, GPU_LINEAR, GPU_LINEAR);
 	return true;
+}
+
+static C2D_SpriteSheet sheet_load(const char *base)
+{
+	char path[48];
+	snprintf(path, sizeof(path), "romfs:/ui/%s.t3x", base);
+	C2D_SpriteSheet s = C2D_SpriteSheetLoad(path);
+	for (size_t i = 0; s && i < C2D_SpriteSheetCount(s); i++)
+		C3D_TexSetFilter(C2D_SpriteSheetGetImage(s, i).tex, GPU_LINEAR, GPU_LINEAR);
+	return s;
+}
+
+static void sheets_free(void)
+{
+	C2D_SpriteSheet *all[] = { &lmain.sheet, &litem.sheet, &lmake.sheet, &bg, &icons };
+	for (unsigned i = 0; i < sizeof(all) / sizeof(all[0]); i++) if (*all[i]) { C2D_SpriteSheetFree(*all[i]); *all[i] = NULL; }
 }
 
 /* nth element of a group (in file = draw order), optionally only names starting with prefix */
@@ -107,8 +121,6 @@ static void icon(int kind, float x, float y, float alpha, float scale) /* item i
 bool pause_load(void)
 {
 	if (!lay_load(&lmain, "p_main") || !lay_load(&litem, "p_item") || !lay_load(&lmake, "p_make")) return false;
-	bg = C2D_SpriteSheetLoad("romfs:/ui/p_bg.t3x");
-	icons = C2D_SpriteSheetLoad("romfs:/ui/p_icons.t3x");
 	/* bag slots in reading order (rows top to bottom, left to right) */
 	for (int i = 0; i < litem.n && n_slots < 32; i++)
 		if (litem.el[i].group == 30 && !strcmp(litem.el[i].name, "PI_IWAKU_NON")) slot_el[n_slots++] = &litem.el[i];
@@ -117,15 +129,22 @@ bool pause_load(void)
 		                          (fabsf(slot_el[j]->y - slot_el[j - 1]->y) <= 1 && slot_el[j]->x < slot_el[j - 1]->x)); j--) {
 			const El *t = slot_el[j]; slot_el[j] = slot_el[j - 1]; slot_el[j - 1] = t;
 		}
-	return bg && icons;
+	return true;
 }
 
-void pause_open(void) { scr = SCR_MAIN; tab = TAB_ITEM; ui_sound(0); }
+bool pause_open(void)
+{
+	lmain.sheet = sheet_load("p_main"); litem.sheet = sheet_load("p_item"); lmake.sheet = sheet_load("p_make");
+	bg = sheet_load("p_bg"); icons = sheet_load("p_icons");
+	if (!lmain.sheet || !litem.sheet || !lmake.sheet || !bg || !icons) { sheets_free(); ui_sound(3); return false; }
+	scr = SCR_MAIN; tab = TAB_ITEM; ui_sound(0);
+	return true;
+}
 void pause_debug_screen(int s) { scr = s; tab = s ? TAB_MAKE : TAB_ITEM; cat = 3; row = top_row = 0; slot = 0; } /* AUTOSTART_PAUSE */
 
 static int dir(u32 down, u32 neg, u32 pos) { return (down & pos) ? 1 : (down & neg) ? -1 : 0; }
 
-int pause_update(u32 down)
+static int input(u32 down)
 {
 	int dy = dir(down, KEY_UP, KEY_DOWN), dx = dir(down, KEY_LEFT, KEY_RIGHT);
 	if (scr == SCR_MAIN) {
@@ -161,6 +180,13 @@ int pause_update(u32 down)
 		if (down & KEY_A) ui_sound(recipe_make(make_tab_recipe(cat, row)) ? 0 : 3);
 	}
 	return PAUSE_OPEN;
+}
+
+int pause_update(u32 down)
+{
+	int r = input(down);
+	if (r != PAUSE_OPEN) sheets_free();
+	return r;
 }
 
 static void draw_main(void)

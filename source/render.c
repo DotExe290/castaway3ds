@@ -130,6 +130,7 @@ bool mesh_load_static(Mesh *m, const char *path, const char *tex_prefix)
 	m->batch = malloc(nbatch * sizeof(Batch));
 	memcpy(m->batch, d + boff, nbatch * sizeof(Batch));
 	m->vbo = linearAlloc(size - voff);
+	if (!m->vbo) { free(d); free(m->batch); memset(m, 0, sizeof(*m)); return false; } /* out of GPU memory */
 	memcpy(m->vbo, d + voff, size - voff);
 	GSPGPU_FlushDataCache(m->vbo, size - voff);
 	free(d);

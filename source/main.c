@@ -6,6 +6,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* GPU (linear) memory: the default 32 MB ran out once the stage, trees, items, Hobo and a cutscene were all resident
+ * (cutscene models and sea textures failed to load: black scenes, white water). The app region has ~96 MB and the
+ * regular heap used little of its share, so the linear heap gets 64 MB (libctru reads this at startup). */
+u32 __ctru_linear_heap_size = 64 * 1024 * 1024;
+
 /* CmaChara movement, FUN_8004d3dc / ctor FUN_8004bf40 (60 Hz video mode => 30 fps logic step) */
 #define PC_STEP          2.5f        /* r2-0x7ac4: units per logic frame */
 #define PC_STEP_SCALE    1.0f        /* +0x1b18 = r2-0x7acc in 60 Hz mode (frame time r2-0x7ad0 = 1/30) */
@@ -204,6 +209,7 @@ static void game_draw(void)
 	sky_draw(&view, eye.x, eye.y, eye.z, sky_w);
 	render_mesh(&stage, &view);
 	render_mesh(&stage_objs, &view);
+	sunshadow_draw(&view, sky_w);
 	items_draw(&view);
 	sea_draw(&view);
 	/* Blob shadow (Character/shadow.tpl) flat on the ground under Aidan's feet.
@@ -263,6 +269,13 @@ static void scene_frame(bool on_stage)
 	const char *line = scene_subtitle();
 	if (line && settings.subtitles) ui_dialog(line, 68, scene_subtitle_speaker());
 	static const char *hint = "START: next scene   SELECT / tap here: skip intro";
+#ifdef DEBUG_MEM
+	{ extern u32 __ctru_heap_size, __ctru_linear_heap_size; char m[96];
+	  snprintf(m, sizeof(m), "linear free %lu KB of %lu\nheap %lu KB app %lu KB", (unsigned long)(linearSpaceFree() / 1024),
+	           (unsigned long)(__ctru_linear_heap_size / 1024), (unsigned long)(__ctru_heap_size / 1024),
+	           (unsigned long)(osGetMemRegionSize(MEMREGION_APPLICATION) / 1024));
+	  font_draw(m, 4, 4, 0.9f, 0.6f, C2D_Color32(0, 255, 0, 255)); }
+#endif
 	C2D_DrawRectSolid(0, SKIP_Y, 0.4f, 320, 240 - SKIP_Y, C2D_Color32(255, 255, 255, 40));
 	font_draw(hint, 160 - font_width(hint, 0.45f) / 2, SKIP_Y + 7, 0.5f, 0.45f, C2D_Color32(255, 255, 255, 200));
 }
@@ -286,7 +299,7 @@ int main(void)
 	audio_init();
 	settings_load();
 	settings_apply();
-	bool ok = font_load() && menu_load() && ui_load() && hud_load() && items_load() && hobo_load() && pause_load()
+	bool ok = font_load() && menu_load() && ui_load() && hud_load() && items_load() && hobo_load() && pause_load() && sunshadow_load()
 	       && mesh_load_static(&stage, "romfs:/stage/area00.cmsh", "romfs:/stage/area00")
 	       && mesh_load_static(&shadow, "romfs:/chr/shadow.cmsh", "romfs:/chr/shadow")
 	       && mesh_load_static(&stage_objs, "romfs:/stage/area00_obj.cmsh", "romfs:/stage/area00_obj")
@@ -323,7 +336,7 @@ int main(void)
                        * few beach items in the bag */
 	{ static const int give[] = { 69, 73, 73, 63, 63, 140, 140, 66, 322 };
 	  for (unsigned i = 0; i < sizeof(give) / sizeof(give[0]); i++) inv_add(give[i]); }
-	pause_open(); paused = true;
+	paused = pause_open();
 	pause_debug_screen(AUTOSTART_PAUSE);
 #ifdef AUTOSTART_EAT /* debug: all stats -50, then eat the first coconut (slot 5) and drink the bottle (last slot) */
 	for (int i = 0; i < STAT_COUNT; i++) survival_add(i, -50.0f);
@@ -377,7 +390,7 @@ int main(void)
 				if (r == PAUSE_QUIT) { sound_stop(CH_AMB_BEACH); sound_stop(CH_AMB_WAVES); menu_start(); st = ST_TITLE; }
 			} else {
 				game_update(down, held);
-				if (down & KEY_START) { pause_open(); paused = true; } /* 3DS: START = the Wii pause button */
+				if (down & KEY_START) paused = pause_open(); /* 3DS: START = the Wii pause button */
 			}
 		}
 

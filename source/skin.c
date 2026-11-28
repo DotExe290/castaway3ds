@@ -111,6 +111,7 @@ Skel *skel_load(const char *path, const char *tex_prefix)
 	s->src = malloc(s->nvert * sizeof(SkinVert));
 	memcpy(s->src, p, s->nvert * sizeof(SkinVert)); p += s->nvert * sizeof(SkinVert);
 	s->mesh.idx = linearAlloc((s->nidx ? s->nidx : 1) * sizeof(u16)); /* camera rigs have no geometry */
+	if (!s->mesh.idx) { free(d); skel_free(s); return NULL; } /* out of GPU memory: fail the load, never write NULL */
 	memcpy(s->mesh.idx, p, s->nidx * sizeof(u16));
 	GSPGPU_FlushDataCache(s->mesh.idx, s->nidx * sizeof(u16));
 	p += s->nidx * sizeof(u16);
@@ -132,6 +133,7 @@ Skel *skel_load(const char *path, const char *tex_prefix)
 		mtx_inverse(&s->inv_bind[i], &s->world[i]);
 	}
 	for (int i = 0; i < 2; i++) s->vbo[i] = linearAlloc((s->nvert ? s->nvert : 1) * sizeof(Vertex));
+	if (!s->vbo[0] || !s->vbo[1]) { skel_free(s); return NULL; }
 	s->mesh.vbo = s->vbo[0];
 	BufInfo_Init(&s->mesh.buf);
 	BufInfo_Add(&s->mesh.buf, s->vbo[0], sizeof(Vertex), 4, 0x3210);
