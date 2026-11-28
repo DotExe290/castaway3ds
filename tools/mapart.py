@@ -116,6 +116,41 @@ def frame(w, h, rgba, scale, hole_r, rim_w):
     return size, np.clip(out, 0, 255).astype(np.uint8).tobytes()
 
 
+
+def corner_badge(w, h, rgba, scale, panel_r, panel_rgba):
+    """Quarter of the wreath art centred on the image's top-left corner (bottom-right quadrant shows), with a
+    translucent panel inside panel_r for the label. Returns (size, rgba bytes)."""
+    full, data = frame_art(w, h, rgba, scale)
+    c = full // 2
+    q = data[c:, c:].copy()
+    size = q.shape[0]
+    jj, ii = np.mgrid[0:size, 0:size].astype(np.float32)
+    r = np.hypot(ii + 0.5, jj + 0.5)
+    pa = np.clip(panel_r - r + 0.5, 0, 1)[..., None] * (panel_rgba[3] / 255.0)
+    under = q[..., 3:4] / 255.0
+    rgb = q[..., :3] * under + np.array(panel_rgba[:3], np.float32) * pa * (1 - under)
+    a = under + pa * (1 - under)
+    rgb = np.where(a > 0, rgb / np.maximum(a, 1e-6), 0)
+    out = np.dstack([rgb, a * 255])
+    return size, np.clip(out, 0, 255).astype(np.uint8).tobytes()
+
+
+def frame_art(w, h, rgba, scale):
+    """Wreath art bilinearly scaled about its opaque centre: (size, float array size x size x 4)."""
+    src = np.frombuffer(rgba, np.uint8).reshape(h, w, 4).astype(np.float32)
+    ys, xs = np.nonzero(src[..., 3] > 128)
+    cx, cy = (xs.min() + xs.max() + 1) / 2, (ys.min() + ys.max() + 1) / 2
+    size = int(max(w, h) * scale) // 2 * 2
+    jj, ii = np.mgrid[0:size, 0:size].astype(np.float32)
+    sx = (ii + 0.5 - size / 2) / scale + cx - 0.5
+    sy = (jj + 0.5 - size / 2) / scale + cy - 0.5
+    x0, y0 = np.floor(sx).astype(int), np.floor(sy).astype(int)
+    fx, fy = (sx - x0)[..., None], (sy - y0)[..., None]
+    def tap(x, y):
+        ok = (x >= 0) & (x < w) & (y >= 0) & (y < h)
+        return src[np.clip(y, 0, h - 1), np.clip(x, 0, w - 1)] * ok[..., None]
+    return size, (tap(x0, y0) * (1 - fx) + tap(x0 + 1, y0) * fx) * (1 - fy) + (tap(x0, y0 + 1) * (1 - fx) + tap(x0 + 1, y0 + 1) * fx) * fy
+
 if __name__ == "__main__":
     # self-check: a flat sand square stays sand-coloured within the grain amount; frame hole is transparent at centre
     flat = bytes((236, 197, 150, 255)) * (16 * 16)

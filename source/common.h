@@ -55,6 +55,7 @@ void survival_sky_weights(float w[4]);
 /* hud.c */
 bool hud_load(void);
 void hud_draw(float px, float pz, float yaw);
+void hud_badge_draw(bool first_person);
 void sea_draw(const C3D_Mtx *view);
 bool skel_bone_pos(const Skel *s, const char *name, float out[3]);
 typedef struct Anim Anim;

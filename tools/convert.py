@@ -237,6 +237,9 @@ def hud_assets():
     sheet("mmmask", [(MM_MASK, MM_MASK, 0, bytes(mask))])
     fsize, fpx = mapart.frame(ims[8][0], ims[8][1], ims[8][3], MM_FSCALE, MM_R, MM_RIM)
     sheet("mmframe", [(fsize, fsize, 0, fpx)])
+    # top-screen corner badge for the first-person toggle: quarter wreath + dialogue-brown panel (3DS layout)
+    bsize, bpx = mapart.corner_badge(ims[8][0], ims[8][1], ims[8][3], 1.6, 34, (0x5a, 0x4a, 0x30, 190))
+    sheet("badge", [(bsize, bsize, 0, bpx)])
     return len(ims), len(els)
 
 def sky():

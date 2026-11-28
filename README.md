@@ -51,7 +51,7 @@ Castaway3DS is a compatibility engine that runs the original game's data on a Ne
 | Circle Pad | Move |
 | C-Stick | Camera |
 | L | Re-centre camera |
-| ZL | First-person view *(planned)* |
+| ZL | Toggle first-person view (look around with the sticks) |
 | A / touch | Confirm |
 | B | Back |
 | START | Next cutscene / back to title |
@@ -96,7 +96,8 @@ romfs/         Converted data (generated, git-ignored)
 - **Beach ambience** in gameplay (the game's own day-beach and waves loops).
 - **Title music** plays once; the sea ambience plays quietly underneath and rises when the music ends.
 - **Options screen** restyled with the game's menu bars and dialogue panel; menu sprites no longer show a thin line at their edges.
-- **Camera** no longer pushes through cliffs or past the edge of the map.
+- **Camera** no longer pushes through cliffs or past the edge of the map; Aidan fades out when the camera is pressed right behind him.
+- **First-person view on ZL** from Aidan's head, with a corner badge in the game's wreath style.
 
 ### 2026-11-28 (evening)
 - **Status display** on the touch screen using the game's own art: Aidan and Hobo portraits, the Strength bar and the Hydration / Fullness / Stamina gauges with their numbers.

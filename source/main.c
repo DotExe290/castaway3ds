@@ -50,6 +50,14 @@ static C2D_TextBuf text_buf;
 
 static struct { float x, y, z, yaw, anim_t; bool moving; int last_loop; Expr expr; } pc;
 static float cam_yaw = CAM_YAW;
+/* First-person view on ZL (3DS toggle; the Wii holds a button, tutorial text "Press and hold ... to switch to
+ * Aidan's point of view. You can then use ... to look around"): Aidan stands still, the sticks look around, the eye
+ * sits at his head bone (Bip01 Head). shortcut: the Wii first-person camera code is not traced; look rate and pitch
+ * limit are 3DS choices. */
+#define FP_LOOK_DEG   2.0f
+#define FP_PITCH_MAX  1.0f   /* radians */
+static bool fp;
+static float fp_yaw, fp_pitch;
 
 static float wrap_angle(float a)
 {
@@ -72,6 +80,7 @@ static void game_start(void)
 	cam_yaw = pc.yaw + TWO_PI / 2; /* camera behind the player */
 	pc.anim_t = 0.0f;
 	expr_reset(&pc.expr);
+	fp = false;
 	survival_start();
 	sound_play(amb_beach, CH_AMB_BEACH, true, 1.0f);
 	sound_play(amb_waves, CH_AMB_WAVES, true, 1.0f);
@@ -84,6 +93,17 @@ static void game_update(u32 down, u32 held)
 	circlePosition cp;
 	hidCircleRead(&cp);
 	float dx = 0, dz = 0;
+	if (down & KEY_ZL) { fp = !fp; fp_yaw = pc.yaw; fp_pitch = 0.0f; }
+	if (fp) { /* look around: circle pad or C-Stick */
+		circlePosition cs;
+		hidCstickRead(&cs);
+		int lx = abs(cs.dx) > abs(cp.dx) ? cs.dx : cp.dx, ly = abs(cs.dy) > abs(cp.dy) ? cs.dy : cp.dy;
+		float step = FP_LOOK_DEG * (TWO_PI / 360.0f) * settings.cam_sens / 5.0f;
+		if (abs(lx) > PAD_DEADZONE) fp_yaw -= (settings.invert_x ? -lx : lx) / 146.0f * step;
+		if (abs(ly) > PAD_DEADZONE) fp_pitch += ly / 146.0f * step;
+		fp_pitch = fp_pitch > FP_PITCH_MAX ? FP_PITCH_MAX : fp_pitch < -FP_PITCH_MAX ? -FP_PITCH_MAX : fp_pitch;
+		cp.dx = cp.dy = 0; /* no walking while looking */
+	}
 	pc.moving = (cp.dx * cp.dx + cp.dy * cp.dy) > PAD_DEADZONE * PAD_DEADZONE;
 	if (pc.moving) {
 		float len = sqrtf((float)(cp.dx * cp.dx + cp.dy * cp.dy));
@@ -99,6 +119,7 @@ static void game_update(u32 down, u32 held)
 		pc.yaw += wrap_angle(target - pc.yaw) * PC_TURN_BLEND;
 	}
 	if (down & KEY_L) cam_yaw = pc.yaw + TWO_PI / 2; /* recentre behind the player */
+	if (fp) cam_yaw = fp_yaw + TWO_PI / 2; /* third person resumes behind the view direction */
 	circlePosition cs;
 	hidCstickRead(&cs);
 	if (abs(cs.dx) > PAD_DEADZONE) {
@@ -138,6 +159,14 @@ static void game_draw(void)
 	float hx = pc.x - eye.x, hz = pc.z - eye.z, hl = sqrtf(hx * hx + hz * hz);
 	C3D_FVec at = FVec3_New(eye.x + hx / hl * cosf(CAM_PITCH), eye.y + sinf(CAM_PITCH), eye.z + hz / hl * cosf(CAM_PITCH));
 
+	if (fp) { /* eye at the head bone, posed with Aidan's position and facing */
+		float hb[3] = { 0.0f, CAM_OFS_Y, 0.0f };
+		skel_bone_pos(player, "Bip01 Head", hb);
+		float c = cosf(pc.yaw), sn = sinf(pc.yaw);
+		eye = FVec3_New(pc.x + c * hb[0] + sn * hb[2], pc.y + hb[1], pc.z - sn * hb[0] + c * hb[2]);
+		at = FVec3_New(eye.x + sinf(fp_yaw) * cosf(fp_pitch), eye.y + sinf(fp_pitch), eye.z + cosf(fp_yaw) * cosf(fp_pitch));
+		pc_alpha = 0.0f;
+	}
 	Mtx_LookAt(&view, eye, at, FVec3_New(0, 1, 0), false);
 
 	C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
@@ -159,9 +188,11 @@ static void game_draw(void)
 	}
 
 	C2D_Prepare();
+	C2D_SceneBegin(top);
+	hud_badge_draw(fp);
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
-	hud_draw(pc.x, pc.z, pc.yaw);
+	hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
 }
 
 /* 3DS-only: skip the remaining opening scenes straight to gameplay (SELECT, or tap the bottom strip). */
@@ -236,6 +267,9 @@ int main(void)
 	sound_stop(23);
 	game_start();
 	st = ST_GAME;
+#ifdef AUTOSTART_FP /* debug: start in first person */
+	fp = true; fp_yaw = pc.yaw;
+#endif
 #ifdef AUTOSTART_TURN /* debug: turn Aidan and the camera by this many degrees */
 	pc.yaw += AUTOSTART_TURN * (TWO_PI / 360.0f);
 	cam_yaw = pc.yaw + TWO_PI / 2;

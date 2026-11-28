@@ -41,7 +41,8 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
 #define MM_MASK 78.0f
 #define MM_SCALE (MM_MASK / (MAP_WINDOW * MAP_PX))
 
-static C2D_SpriteSheet hud, map, icons, mask, frame;
+static C2D_SpriteSheet hud, map, icons, mask, frame, badge;
+static C2D_TextBuf badge_buf;
 static HudElem el[E_COUNT];
 
 bool hud_load(void)
@@ -51,9 +52,11 @@ bool hud_load(void)
 	icons = C2D_SpriteSheetLoad("romfs:/ui/mmicons.t3x");
 	mask = C2D_SpriteSheetLoad("romfs:/ui/mmmask.t3x");
 	frame = C2D_SpriteSheetLoad("romfs:/ui/mmframe.t3x");
+	badge = C2D_SpriteSheetLoad("romfs:/ui/badge.t3x");
+	badge_buf = C2D_TextBufNew(16);
 	size_t n;
 	u8 *d = read_file("romfs:/ui/hud.lay", &n);
-	bool ok = hud && map && icons && mask && frame && d && n >= 8 && !memcmp(d, "CHUD", 4);
+	bool ok = hud && map && icons && mask && frame && badge && d && n >= 8 && !memcmp(d, "CHUD", 4);
 	if (ok) {
 		u32 cnt;
 		memcpy(&cnt, d + 4, 4);
@@ -172,4 +175,22 @@ void hud_draw(float px, float pz, float yaw)
 	ui_sand(320, 240);
 	draw_status();
 	draw_minimap(px, pz, yaw);
+}
+
+/* Top-screen corner badge for the first-person toggle (3DS control hint): quarter wreath + "ZL > eye".
+ * In first person the eye is open and gold; otherwise it is outlined. Call inside a top-screen C2D scene. */
+void hud_badge_draw(bool first_person)
+{
+	C2D_DrawImageAt(C2D_SpriteSheetGetImage(badge, 0), 0, 0, 0.9f, NULL, 1.0f, 1.0f);
+	C2D_Text t;
+	C2D_TextBufClear(badge_buf);
+	C2D_TextParse(&t, badge_buf, "ZL");
+	C2D_TextOptimize(&t);
+	u32 white = C2D_Color32(255, 255, 255, 255), dark = C2D_Color32(0x2a, 0x1e, 0x10, 255);
+	C2D_DrawText(&t, C2D_WithColor, 4, 3, 0.92f, 0.5f, 0.5f, white);
+	C2D_DrawTriangle(22, 6, white, 22, 14, white, 27, 10, white, 0.92f);  /* arrow */
+	float ex = 36, ey = 10;                                              /* eye */
+	C2D_DrawEllipseSolid(ex - 8, ey - 5, 0.92f, 16, 10, dark);
+	C2D_DrawEllipseSolid(ex - 7, ey - 4, 0.93f, 14, 8, white);
+	C2D_DrawCircleSolid(ex, ey, 0.94f, 3.2f, first_person ? C2D_Color32(0xf0, 0xb0, 0x20, 255) : dark);
 }
