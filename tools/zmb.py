@@ -60,7 +60,8 @@ class Zmb:
             # "alpha > ref" threshold the renderer applies (ambient alpha is otherwise unused).
             mode = z[b + 0x12]
             ref = 0xa0 if (mode & 0x7f) and not u32(b + 0x2c) and not (mode & 0x80) else 0
-            amb = amb[:3] + [ref]
+            # blend mode 1 = additive (GX_SetBlendMode(BLEND, SRCALPHA, ONE), no Z update): flagged in amb[3] bit 0
+            amb = amb[:3] + [ref | (1 if (mode & 0x7f) == 1 else 0)]
             self.materials.append((tex, bytes(dif), bytes(amb)))
             self.mat_anim[i] = self._frames(b)
             # Sub-material (+0x2a count, +0x2c ptr): FUN_801c7e58 redraws the mesh with it and UV set 2 (group +0x14)

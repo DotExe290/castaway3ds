@@ -206,6 +206,10 @@ int main(void)
 	sound_stop(23);
 	game_start();
 	st = ST_GAME;
+#ifdef AUTOSTART_TURN /* debug: turn Aidan and the camera by this many degrees */
+	pc.yaw += AUTOSTART_TURN * (TWO_PI / 360.0f);
+	cam_yaw = pc.yaw + TWO_PI / 2;
+#endif
 #endif
 #ifdef AUTOSTART_SCENE /* debug only: make EXTRA_CFLAGS='-DAUTOSTART_SCENE=2 -DAUTOSTART_T=4.3f' jumps to opening[2] at 4.3 s */
 	scene_idx = AUTOSTART_SCENE;
