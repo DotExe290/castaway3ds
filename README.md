@@ -1,0 +1,114 @@
+<div align="center">
+
+# 🏝️ Castaway3DS
+
+**A clean-room New Nintendo 3DS port of *Lost in Blue: Shipwrecked* (Wii, 2008)**
+
+Every system is rebuilt from the decompiled Wii `main.dol` in Ghidra — no guessed gameplay, no guessed constants.
+
+![platform](https://img.shields.io/badge/platform-New%203DS-d12228?style=for-the-badge)
+![language](https://img.shields.io/badge/C-libctru%20%7C%20citro3d%20%7C%20citro2d-00599c?style=for-the-badge)
+![tools](https://img.shields.io/badge/tools-Python%203-3776ab?style=for-the-badge)
+![status](https://img.shields.io/badge/status-vertical%20slice-f0a020?style=for-the-badge)
+
+</div>
+
+---
+
+## ✨ What it is
+
+Castaway3DS is a compatibility engine that runs the original game's data on a New 3DS. The game's own files are converted offline into 3DS-friendly formats; the engine code mirrors the Wii engine (Konami's *zan* engine) function by function, citing the Wii address it was ported from.
+
+> **No game data lives in this repository.** You need your own copy of the game. The converter reads it from `original_assets/` and writes everything the 3DS needs into `romfs/` (both git-ignored).
+
+## 🎯 Goals
+
+| Milestone | Scope | Status |
+|---|---|---|
+| **1 · Vertical slice** | Title screen, main menu, ship opening, first beach, 3DS controls, dual screens, music + sound | 🟡 In progress |
+| **2 · Starting area** | HUD, survival stats, day clock, items, Hobo, tutorials, first minigames | 🔜 Next |
+| **3 · Full game** | All areas, Lucy, story chapters, saving, extra modes | ⏳ Later |
+
+### Milestone 1 checklist
+
+- [x] Title screen with the original 3D beach backdrop, logo and CAE menu animations
+- [x] Main menu on the touch screen, Options screen (camera speed, invert, volume, subtitles)
+- [x] Title music and menu sounds from the original sound archive
+- [x] In-engine ship opening (scenes 7100–7105) with faces, expressions, voices and sound effects
+- [x] Dialogue box with speaker name plates on the touch screen, skip-intro button
+- [x] Beach scene (title card, waking up) on the real island stage
+- [x] Island sky dome and clouds, animated sea layer
+- [x] Player movement, ground collision and camera from the Wii code
+- [ ] Status HUD (health, water, food, stamina) — *in progress*
+- [ ] Survival stats and day/night clock
+- [ ] Interaction, items and tutorials on the first beach
+
+## 🎮 Controls
+
+| 3DS | Action |
+|---|---|
+| Circle Pad | Move |
+| C-Stick | Camera |
+| L | Re-centre camera |
+| A / touch | Confirm |
+| B | Back |
+| START | Next cutscene / back to title |
+| SELECT or tap the bottom strip | Skip the whole intro |
+
+## 🛠️ Building
+
+**Requirements:** [devkitPro](https://devkitpro.org/) (devkitARM, libctru, citro2d, citro3d, tex3ds), Python 3 with `numpy`, your own extracted game files in `original_assets/extracted/DATA/files/`.
+
+```sh
+python tools/convert.py   # converts the original files into romfs/ (~2 minutes)
+make                      # builds castaway3ds.3dsx
+```
+
+Run `castaway3ds.3dsx` on a New 3DS (Homebrew Launcher) or in [Azahar](https://azahar-emu.org/). Sound needs `sdmc:/3ds/dspfirm.cdc` (dump it from your console with DSP1).
+
+<details>
+<summary><b>Debug builds</b></summary>
+
+```sh
+make EXTRA_CFLAGS=-DDEBUG_HUD                                   # CPU/GPU frame times on the touch screen
+make EXTRA_CFLAGS='-DAUTOSTART_SCENE=2 -DAUTOSTART_T=4.0f'      # jump to opening scene 2 at 4 s
+make EXTRA_CFLAGS='-DAUTOSTART_SCENE=0 -DAUTOSTART_T=14.8f -DAUTOSTART_FREEZE'   # freeze a frame
+make EXTRA_CFLAGS=-DAUTOSTART_GAME                              # start on the beach
+```
+</details>
+
+## 🗂️ Project layout
+
+```
+source/        3DS engine (C): render, skinning, cutscenes, menu, audio, sky, UI
+tools/         Offline converters (Python): containers, textures, models, animations,
+               scenes, 2D layouts, sound archive + sequenced-music renderer
+docs/          Reverse-engineering notes (asset_map.md: formats, flow, Wii addresses)
+romfs/         Converted data (generated, git-ignored)
+```
+
+## 📜 Update log
+
+### 2026-11-28
+- **Audio fixed:** title music now streams in small slices (one big buffer slowed the emulator to ~40% and distorted it); fixed a crash when the intro started.
+- **Faces fixed:** lossless character skins and decal colours kept through conversion — no more outlines around eyes and mouths.
+- **Speaker name plates** in the dialogue box, with the original per-speaker colours.
+- Aidan's bag no longer flashes; per-material transparency now follows the Wii rules.
+- Sea layer on the beach; skinning only recomputes moving parts (faster).
+- Debug builds: frame-time overlay and jump-to-scene/gameplay switches.
+
+### 2026-11-27
+- Main menu driven by the original layouts, Options screen, dialogue subtitles.
+- Full in-engine ship opening (7100–7105) and the beach scene, with faces and expressions.
+- Wii 3D beach behind the title, island sky dome and clouds, skip-intro button.
+- Sound archive tools: menu sounds plus the title theme rendered from its note sequence.
+- Cutscenes keep time with the real clock so voices stay in sync.
+
+### 2026-11-26
+- Project start: Makefile, project rules and asset converters (containers, textures, models, animations).
+- First runnable slice: title screen and the beach with an animated, controllable Aidan.
+- Collision, spawn point and display fixes; title-flow and opening research.
+
+## ⚖️ Legal
+
+This is a non-commercial fan project for preservation and research. *Lost in Blue* is © Konami Digital Entertainment. No copyrighted game data is included or distributed; you must own the game to use this project.
