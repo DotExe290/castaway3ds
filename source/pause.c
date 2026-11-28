@@ -25,7 +25,6 @@ enum { TAB_ITEM, TAB_MAKE, TAB_BREAK, TAB_SAVE, TAB_TREASURE, TAB_RETURN, TAB_CO
 
 static Lay lmain, litem, lmake;
 static C2D_SpriteSheet bg, icons;
-static C2D_TextBuf tb;
 static int scr, tab, slot, cat, row, top_row;
 static float depth;
 static const El *slot_el[32];
@@ -96,11 +95,8 @@ static void draw_groups(const Lay *l, const int *groups, int ng)
 /* text on the book page (dark ink, no shadow) */
 static void text(const char *s, float x, float y, float scale, u32 color)
 {
-	C2D_Text t;
-	C2D_TextParse(&t, tb, s);
-	C2D_TextOptimize(&t);
 	depth += 0.0005f;
-	C2D_DrawText(&t, C2D_WithColor, OX + x, y, depth, scale, scale, color);
+	font_draw(s, OX + x, y, depth, scale * 1.2f, color); /* scales were set for the 3DS system font */
 }
 
 static void icon(int kind, float x, float y, float alpha, float scale) /* item icon (32 px at 1) centred on a point */
@@ -113,7 +109,6 @@ bool pause_load(void)
 	if (!lay_load(&lmain, "p_main") || !lay_load(&litem, "p_item") || !lay_load(&lmake, "p_make")) return false;
 	bg = C2D_SpriteSheetLoad("romfs:/ui/p_bg.t3x");
 	icons = C2D_SpriteSheetLoad("romfs:/ui/p_icons.t3x");
-	tb = C2D_TextBufNew(1024);
 	/* bag slots in reading order (rows top to bottom, left to right) */
 	for (int i = 0; i < litem.n && n_slots < 32; i++)
 		if (litem.el[i].group == 30 && !strcmp(litem.el[i].name, "PI_IWAKU_NON")) slot_el[n_slots++] = &litem.el[i];
@@ -260,7 +255,6 @@ static void draw_make_list(void)
 void pause_draw(void)
 {
 	depth = 0.5f;
-	C2D_TextBufClear(tb);
 	C2D_Image b = C2D_SpriteSheetGetImage(bg, 0);
 	C2D_DrawImageAt(b, (400.0f - b.subtex->width) / 2.0f, 0, depth, NULL, 1.0f, 1.0f);
 	if (scr == SCR_MAIN) draw_main();

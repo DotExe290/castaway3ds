@@ -52,7 +52,6 @@ enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
 #define SHADOW_LIFT 0.3f
 #define HOBO_SHADOW 0.45f /* shortcut: monkey shadow relative to Aidan's, by eye */
 #define AMB_GAME_VOL 0.25f /* user request: beach ambience at a quarter of full volume */
-static C2D_TextBuf text_buf;
 
 
 static struct { float x, y, z, yaw, anim_t; bool moving; int last_loop; Expr expr; } pc;
@@ -262,13 +261,10 @@ static void scene_frame(bool on_stage)
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	const char *line = scene_subtitle();
-	if (line && settings.subtitles) ui_dialog(text_buf, line, 68, scene_subtitle_speaker()); /* clears text_buf */
-	else C2D_TextBufClear(text_buf);
-	C2D_Text t;
-	C2D_TextParse(&t, text_buf, "START: next scene   SELECT / tap here: skip intro");
-	C2D_TextOptimize(&t);
+	if (line && settings.subtitles) ui_dialog(line, 68, scene_subtitle_speaker());
+	static const char *hint = "START: next scene   SELECT / tap here: skip intro";
 	C2D_DrawRectSolid(0, SKIP_Y, 0.4f, 320, 240 - SKIP_Y, C2D_Color32(255, 255, 255, 40));
-	C2D_DrawText(&t, C2D_WithColor | C2D_AlignCenter, 160, SKIP_Y + 7, 0.5f, 0.38f, 0.38f, C2D_Color32(255, 255, 255, 200));
+	font_draw(hint, 160 - font_width(hint, 0.45f) / 2, SKIP_Y + 7, 0.5f, 0.45f, C2D_Color32(255, 255, 255, 200));
 }
 
 int main(void)
@@ -290,8 +286,7 @@ int main(void)
 	audio_init();
 	settings_load();
 	settings_apply();
-	text_buf = C2D_TextBufNew(256);
-	bool ok = menu_load() && ui_load() && hud_load() && items_load() && hobo_load() && pause_load()
+	bool ok = font_load() && menu_load() && ui_load() && hud_load() && items_load() && hobo_load() && pause_load()
 	       && mesh_load_static(&stage, "romfs:/stage/area00.cmsh", "romfs:/stage/area00")
 	       && mesh_load_static(&shadow, "romfs:/chr/shadow.cmsh", "romfs:/chr/shadow")
 	       && mesh_load_static(&stage_objs, "romfs:/stage/area00_obj.cmsh", "romfs:/stage/area00_obj")

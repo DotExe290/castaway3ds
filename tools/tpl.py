@@ -20,7 +20,15 @@ def decode(buf, off, w, h, fmt):
             i = (y * w + x) * 4
             out[i:i + 4] = bytes(px)
     p = off
-    if fmt == 5:  # RGB5A3, 4x4 tiles of u16
+    if fmt == 2:  # IA4, 8x4 tiles of bytes: high nibble alpha, low nibble intensity (the Cmn2D font glyphs)
+        for ty in range(0, h, 4):
+            for tx in range(0, w, 8):
+                for y in range(4):
+                    for x in range(8):
+                        v = buf[p]; p += 1
+                        a, i = (v >> 4) * 17, (v & 15) * 17
+                        put(tx + x, ty + y, (i, i, i, a))
+    elif fmt == 5:  # RGB5A3, 4x4 tiles of u16
         for ty in range(0, h, 4):
             for tx in range(0, w, 4):
                 for y in range(4):

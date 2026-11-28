@@ -26,7 +26,6 @@ static float t_title, t_on;
 static int sel, fade, state; /* state: 0 running, 1 fading out, 2 done */
 static bool in_options;
 static int opt_sel;
-static C2D_TextBuf opt_buf;
 
 /* Title 3D backdrop (select_ENG.bin top entry 1; Wii main.dol: 0x8002e6c8 loads it, 0x8002eb30 draws it):
  * model 0 beach/sky/ocean, model 1 palm, model 2 camera rig; GXPerspective 45 deg, near 1, far 10000;
@@ -153,7 +152,6 @@ void menu_start(void)
 	fade = 0;
 	state = 0;
 	in_options = false;
-	if (!opt_buf) opt_buf = C2D_TextBufNew(512);
 	t_bgm = 0.0f;
 	sound_play(bgm, CH_BGM, false, BGM_VOL); /* B_TITLE plays once (its RSEQ has no loop) */
 	amb_vol = AMB_QUIET;
@@ -211,11 +209,11 @@ static void options_update(u32 down)
 	if (opt_sel != prev && in_options) ui_play(UI_SELECT);
 }
 
+#define OPT_TEXT 0.7f /* game font scale (20 px glyphs) */
 static void options_draw(void)
 {
 	static const char *labels[OPT_COUNT] = { "Camera Speed (C-Stick)", "Invert Camera", "Volume", "Subtitles", "Back" };
 	char value[16];
-	C2D_TextBufClear(opt_buf);
 	for (int i = 0; i < OPT_COUNT; i++) {
 		float y = OPT_Y0 + i * OPT_ROW;
 		bool on = i == opt_sel;
@@ -227,24 +225,12 @@ static void options_draw(void)
 		case OPT_SUBS:   snprintf(value, sizeof(value), "%s", settings.subtitles ? "On" : "Off"); break;
 		default: value[0] = 0;
 		}
-		C2D_Text t;
-		C2D_TextParse(&t, opt_buf, labels[i]);
-		C2D_TextOptimize(&t);
 		u32 ink = on ? C2D_Color32(255, 255, 255, 255) : C2D_Color32(0x3a, 0x2c, 0x1e, 255); /* white on orange, brown on grey */
-		if (on) C2D_DrawText(&t, C2D_WithColor, 25, y + 8, 0.45f, 0.55f, 0.55f, C2D_Color32(0x60, 0x30, 0x00, 160)); /* shadow */
-		C2D_DrawText(&t, C2D_WithColor, 24, y + 7, 0.5f, 0.55f, 0.55f, ink);
-		if (value[0]) {
-			C2D_TextParse(&t, opt_buf, value);
-			C2D_TextOptimize(&t);
-			if (on) C2D_DrawText(&t, C2D_WithColor | C2D_AlignRight, 297, y + 8, 0.45f, 0.55f, 0.55f, C2D_Color32(0x60, 0x30, 0x00, 160));
-			C2D_DrawText(&t, C2D_WithColor | C2D_AlignRight, 296, y + 7, 0.5f, 0.55f, 0.55f, ink);
-		}
+		font_draw(labels[i], 24, y + 6, 0.5f, OPT_TEXT, ink);
+		if (value[0]) font_draw(value, 296 - font_width(value, OPT_TEXT), y + 6, 0.5f, OPT_TEXT, ink);
 	}
-	C2D_Text t;
-	C2D_TextParse(&t, opt_buf, "Options");
-	C2D_TextOptimize(&t);
 	ui_panel(100, 3, 120, 26, 0.3f);
-	C2D_DrawText(&t, C2D_WithColor | C2D_AlignCenter, 160, 6, 0.5f, 0.65f, 0.65f, C2D_Color32(255, 255, 255, 255));
+	font_draw("Options", 160 - font_width("Options", 0.8f) / 2, 7, 0.5f, 0.8f, C2D_Color32(255, 255, 255, 255));
 }
 
 /* Returns the chosen item once the fade-out finishes, -1 otherwise. Only Survivor Mode (0) is selectable
@@ -321,12 +307,9 @@ void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 	ui_sand(320, 240);
 	float tm = t_title - title_length();
 	if (!audio_available()) { /* ndspInit failed: the DSP firmware dump is missing from the SD card */
-		C2D_Text t;
-		C2D_TextBufClear(opt_buf);
-		C2D_TextParse(&t, opt_buf, "No sound: copy dspfirm.cdc to sdmc:/3ds/");
-		C2D_TextOptimize(&t);
+		static const char *msg = "No sound: copy dspfirm.cdc to sdmc:/3ds/";
 		C2D_DrawRectSolid(0, 222, 0.85f, 320, 18, C2D_Color32(0, 0, 0, 180));
-		C2D_DrawText(&t, C2D_WithColor | C2D_AlignCenter, 160, 224, 0.9f, 0.4f, 0.4f, C2D_Color32(255, 220, 120, 255));
+		font_draw(msg, 160 - font_width(msg, 0.5f) / 2, 225, 0.9f, 0.5f, C2D_Color32(255, 220, 120, 255));
 	}
 	if (in_options) options_draw();
 	else if (tm >= 0.0f)

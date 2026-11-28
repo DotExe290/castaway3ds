@@ -43,7 +43,6 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
 #define MM_SCALE (MM_MASK / (MAP_WINDOW * MAP_PX))
 
 static C2D_SpriteSheet hud, map, icons, mask, frame, badge;
-static C2D_TextBuf badge_buf;
 static HudElem el[E_COUNT];
 
 bool hud_load(void)
@@ -54,7 +53,6 @@ bool hud_load(void)
 	mask = C2D_SpriteSheetLoad("romfs:/ui/mmmask.t3x");
 	frame = C2D_SpriteSheetLoad("romfs:/ui/mmframe.t3x");
 	badge = C2D_SpriteSheetLoad("romfs:/ui/badge.t3x");
-	badge_buf = C2D_TextBufNew(16);
 	size_t n;
 	u8 *d = read_file("romfs:/ui/hud.lay", &n);
 	bool ok = hud && map && icons && mask && frame && badge && d && n >= 8 && !memcmp(d, "CHUD", 4);
@@ -189,16 +187,11 @@ void hud_badge_draw(bool first_person, bool pressed)
 	C2D_DrawImageAt(C2D_SpriteSheetGetImage(badge, 0), o, o, 0.9f, pressed ? &dim : NULL, 1.0f, 1.0f);
 	/* contents centred on one line inside the panel (48 x 20 art, panel interior ~45 x 17) */
 	const float cy = 8.5f + o, scale = 0.5f;
-	C2D_Text t;
-	C2D_TextBufClear(badge_buf);
-	C2D_TextParse(&t, badge_buf, "ZL");
-	C2D_TextOptimize(&t);
-	float tw, th;
-	C2D_TextGetDimensions(&t, scale, scale, &tw, &th);
+	float tw = font_width("ZL", scale), th = font_height(scale);
 	u32 white = C2D_Color32(255, 255, 255, 255), dark = C2D_Color32(0x2a, 0x1e, 0x10, 255);
 	float tx = 3.0f + o, ty = cy - th / 2.0f;
-	C2D_DrawText(&t, C2D_WithColor, tx + 1, ty + 1, 0.91f, scale, scale, dark);   /* shadow for weight */
-	C2D_DrawText(&t, C2D_WithColor, tx, ty, 0.92f, scale, scale, white);
+	font_draw("ZL", tx + 1, ty + 1, 0.91f, scale, dark);   /* shadow for weight */
+	font_draw("ZL", tx, ty, 0.92f, scale, white);
 	float ax = tx + tw + 2.0f;                                                     /* arrow */
 	C2D_DrawTriangle(ax, cy - 3.5f, white, ax, cy + 3.5f, white, ax + 5.0f, cy, white, 0.92f);
 	float ex = ax + 13.0f;                                                         /* eye, same centre line */

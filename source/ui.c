@@ -42,7 +42,7 @@ void ui_sand(float w, float h)
 
 /* Dialogue banner (p_ber_serif01/02/03 stacked as in its CAE layout: caps 32 px, middle 64 px on the 640x480 canvas)
  * stretched across the touch screen, with the line drawn inside. */
-void ui_dialog(C2D_TextBuf buf, const char *text, float y, int speaker)
+void ui_dialog(const char *text, float y, int speaker)
 {
 	C2D_Image top = C2D_SpriteSheetGetImage(sheet, SPR_BANNER_TOP);
 	C2D_Image mid = C2D_SpriteSheetGetImage(sheet, SPR_BANNER_MID);
@@ -51,20 +51,12 @@ void ui_dialog(C2D_TextBuf buf, const char *text, float y, int speaker)
 	C2D_DrawImageAt(top, 0, y, 0.5f, NULL, sx, 16.0f / top.subtex->height);
 	C2D_DrawImageAt(mid, 0, y + 16, 0.5f, NULL, sx, 72.0f / mid.subtex->height);
 	C2D_DrawImageAt(bot, 0, y + 88, 0.5f, NULL, sx, 16.0f / bot.subtex->height);
-	C2D_Text t;
-	C2D_TextBufClear(buf);
-	C2D_TextParse(&t, buf, text);
-	C2D_TextOptimize(&t);
-	C2D_DrawText(&t, C2D_WithColor, 16, y + 22, 0.6f, 0.55f, 0.55f, C2D_Color32(255, 255, 255, 255));
+	font_draw(text, 16, y + 22, 0.6f, 0.7f, C2D_Color32(255, 255, 255, 255));
 	int who = (speaker >= 0 && speaker < 15) ? speaker_map[speaker] : -1;
 	if (who >= 0 && who + 2 < MAX_NAMES && names[who + 2][0]) {
 		/* shortcut: plate art is the dialogue set's grey rounded bar (p_t_waku_on) multiplied by the speaker colour;
 		 * the exact element FUN_800b9d94 resizes is not traced yet. */
-		C2D_Text n;
-		C2D_TextParse(&n, buf, names[who + 2]);
-		C2D_TextOptimize(&n);
-		float tw, th;
-		C2D_TextGetDimensions(&n, 0.5f, 0.5f, &tw, &th);
+		float tw = font_width(names[who + 2], 0.6f), th = font_height(0.6f);
 		float pw = tw + PLATE_PAD * 0.5f, ph = th + 2.0f, px = 12.0f, py = y - ph * 0.5f;
 		C2D_Image plate = C2D_SpriteSheetGetImage(sheet, SPR_PLATE);
 		C2D_ImageTint tint;
@@ -72,7 +64,7 @@ void ui_dialog(C2D_TextBuf buf, const char *text, float y, int speaker)
 		C2D_SetTintMode(C2D_TintMult);
 		C2D_DrawImageAt(plate, px, py, 0.7f, &tint, pw / plate.subtex->width, ph / plate.subtex->height);
 		C2D_SetTintMode(C2D_TintSolid);
-		C2D_DrawText(&n, C2D_WithColor, px + PLATE_PAD * 0.25f, py + 1.0f, 0.75f, 0.5f, 0.5f, C2D_Color32(255, 255, 255, 255));
+		font_draw(names[who + 2], px + PLATE_PAD * 0.25f, py + 1.0f, 0.75f, 0.6f, C2D_Color32(255, 255, 255, 255));
 	}
 }
 

@@ -97,6 +97,9 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-01 (later)
+- **The game's own font:** all menu, options, dialogue, name-plate and pause-menu text now uses the original typewriter font from the game files (Cmn2D.bin, 224 glyphs) instead of the 3DS system font.
+
 ### 2026-12-01
 - **Eat and drink:** press A on an item in the pause menu's Items page. Values come from the game's item table (a coconut gives +4 hydration and +4 fullness, a water bottle +50 hydration and leaves an empty bottle, Red and Yellow Medicine +50 strength or stamina). Only things the game lets you eat raw can be eaten.
 - **Status display fix:** the fullness and stamina gauges were swapped; they now show the right stats.

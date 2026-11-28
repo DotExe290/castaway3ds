@@ -150,4 +150,9 @@ bool ui_load(void);
 void ui_sand(float w, float h);
 void ui_bar(float x, float y, float w, float h, bool selected);
 void ui_panel(float x, float y, float w, float h, float depth);
-void ui_dialog(C2D_TextBuf buf, const char *text, float y, int speaker);
+void ui_dialog(const char *text, float y, int speaker);
+/* font.c: the game's own text font */
+bool font_load(void);
+float font_width(const char *s, float scale);
+float font_height(float scale);
+void font_draw(const char *s, float x, float y, float depth, float scale, u32 color);

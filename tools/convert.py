@@ -344,6 +344,7 @@ def main():
     sky()
     print("hud images/elements:", hud_assets())
     print("pause layouts/recipes:", pause_assets())
+    print("font glyphs:", font_assets())
     audio()
 
     a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
@@ -439,6 +440,30 @@ RECIPE_COUNT = 74         # records 0..73 are crafting (Make); 74+ are cooking (
 MAKE_TABS = [list(range(5, 10)), list(range(15, 19)), list(range(39, 45)), list(range(0, 5)), list(range(23, 39)),
              list(range(19, 22)), [10, 11, 12, 13, 14, 22, 45, 46] + list(range(50, 56)), [47, 48, 49],
              [65, 66, 70, 71, 72, 73], list(range(56, 65)) + list(range(67, 70))]
+
+FONT_SPACE = 6  # shortcut: advance of the blank space glyph (no ink to measure); CysFont's width table not traced
+
+def font_assets():
+    """The game's text font: Game2D/ENG/Cmn2D.bin group 0 TPL 0, 224 IA4 glyphs of 20x20 for chars 0x20..0xFF (white,
+    tinted when drawn). ui/font.t3x (sprite = char - 0x20) + ui/font.wid (u8 left, u8 width per glyph, from the ink).
+    shortcut: widths are measured from each glyph's alpha, not read from CysFont (FUN_80072eac); upgrade if they differ."""
+    d = read("Game2D/ENG/Cmn2D.bin")
+    g = wiiarc.parse(d, wiiarc.parse(d)[0][1])
+    ims = list(tpl.images(d, g[0][1]))
+    t3s = os.path.join(TMP, "font.t3s")
+    wid = bytearray()
+    with open(t3s, "w") as f:
+        f.write("--atlas -f rgba8888 -z auto --border edge\n")
+        for i, (w, h, _, px) in enumerate(ims):
+            png = os.path.join(TMP, "font_%03d.png" % i)
+            tpl.write_png(png, w, h, px)
+            f.write(os.path.basename(png) + "\n")
+            cols = [x for x in range(w) if any(px[(y * w + x) * 4 + 3] > 64 for y in range(h))]
+            wid += bytes((cols[0], cols[-1] - cols[0] + 1)) if cols else bytes((0, FONT_SPACE))
+    tex3ds(["-i", t3s], os.path.join(OUT, "ui", "font.t3x"))
+    open(os.path.join(OUT, "ui", "font.wid"), "wb").write(wid)
+    assert len(wid) == 2 * 224
+    return len(ims)
 
 def _half(w, h, px):
     """Box-filter halve (the 640x480 layouts are shown at half size on the 400x240 top screen)."""
