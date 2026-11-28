@@ -97,6 +97,10 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-03 (later)
+- **Footsteps match the ground:** each of the island's surface codes picks the game's own walking sound (sand on the beach, a softer step on grass and in the jungle, and so on), with no more doubled or spammed steps.
+- **Touch Items button** next to the minimap, made from the pause menu's own Items art; tapping it opens the bag.
+
 ### 2026-12-03
 - **Footsteps** land on each foot as Aidan runs (instead of once per stride), and are quieter.
 - **Subtitles type out** like the original's message window, with the game's soft text-tick sound kept below the voices.

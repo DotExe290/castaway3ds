@@ -128,6 +128,7 @@ void sound_free(Sound *s);
 /* collision.c */
 bool ground_load(const char *path);
 bool ground_height(float x, float z, float from_y, float *out_y);
+u32 ground_attr(float x, float z, float from_y); /* COL_base surface code (beach sand 9, grass 4, ...), 0 if none */
 bool objcol_load(const char *path);
 void objcol_push(float *x, float *z, float y, float r);
 

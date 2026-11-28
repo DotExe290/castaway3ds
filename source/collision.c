@@ -11,6 +11,7 @@
 
 static Vertex *tri;
 static int ntri;
+static u32 *tri_attr; /* surface code per triangle (romfs:/stage/area00_col.atr, by CMSH batch) */
 static float minx, minz, cellx, cellz;
 static int *cell_start, *cell_list;
 
@@ -26,6 +27,20 @@ bool ground_load(const char *path)
 	ntri = (size - voff) / sizeof(Vertex) / 3;
 	tri = malloc(ntri * 3 * sizeof(Vertex));
 	memcpy(tri, d + voff, ntri * 3 * sizeof(Vertex));
+	/* surface codes: one per batch, batches cover consecutive triangles */
+	tri_attr = calloc(ntri ? ntri : 1, sizeof(u32));
+	size_t an;
+	u8 *a = read_file("romfs:/stage/area00_col.atr", &an);
+	u32 na = 0;
+	if (a && an >= 8 && !memcmp(a, "CATR", 4)) memcpy(&na, a + 4, 4);
+	for (u32 b = 0; b < nbatch && b < na && 8 + (b + 1) * 4 <= an; b++) {
+		Batch bt;
+		memcpy(&bt, d + 16 + ntex * 32 + b * sizeof(Batch), sizeof(Batch));
+		u32 attr;
+		memcpy(&attr, a + 8 + b * 4, 4);
+		for (u32 t = bt.first / 3; t < (bt.first + bt.count) / 3 && t < (u32)ntri; t++) tri_attr[t] = attr;
+	}
+	free(a);
 	free(d);
 
 	float maxx = -FLT_MAX, maxz = -FLT_MAX;
@@ -67,8 +82,8 @@ bool ground_load(const char *path)
 	return true;
 }
 
-/* Highest surface at (x, z) at or below from_y. */
-bool ground_height(float x, float z, float from_y, float *out_y)
+/* Highest surface at (x, z) at or below from_y; *out_attr (may be NULL) gets its surface code. */
+static bool ground_query(float x, float z, float from_y, float *out_y, u32 *out_attr)
 {
 	if (!tri) return false;
 	int cx = (int)((x - minx) / cellx), cz = (int)((z - minz) / cellz);
@@ -84,10 +99,20 @@ bool ground_height(float x, float z, float from_y, float *out_y)
 		float v = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / d;
 		if (u < 0 || v < 0 || u + v > 1) continue;
 		float y = a[1] + u * (b[1] - a[1]) + v * (p[1] - a[1]);
-		if (y <= from_y && y > best) { best = y; hit = true; }
+		if (y <= from_y && y > best) { best = y; hit = true; if (out_attr) *out_attr = tri_attr[cell_list[i]]; }
 	}
 	if (hit) *out_y = best;
 	return hit;
+}
+
+bool ground_height(float x, float z, float from_y, float *out_y) { return ground_query(x, z, from_y, out_y, NULL); }
+
+u32 ground_attr(float x, float z, float from_y)
+{
+	float y;
+	u32 a = 0;
+	ground_query(x, z, from_y, &y, &a);
+	return a;
 }
 
 /* Placed-object hulls (romfs:/stage/area00_objcol.bin, tools/convert.py stage_objects): the OBJCOL_ hulls of the

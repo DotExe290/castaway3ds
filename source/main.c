@@ -47,7 +47,7 @@ static C3D_RenderTarget *top, *bottom;
 static Mesh stage, stage_objs, shadow; /* stage_objs: OBJSET trees, bushes, palms and their ground shadows (convert.py stage_objects) */
 static Skel *player;
 static Anim *anim_stand, *anim_run;
-static Sound *snd_step, *amb_beach, *amb_waves, *snd_fp_on, *snd_fp_off;
+static Sound *snd_walk[11], *amb_beach, *amb_waves, *snd_fp_on, *snd_fp_off;
 static Sound *snd_item[5], *snd_item_fall, *snd_txt; /* by ITEM_EV_: -, SYS_ITEMGET, -, PC_ACT_TREE, G_ITEM_HIT_GROUND */
 #define CH_ITEM 18
 #define CH_ITEM_FALL 17
@@ -201,7 +201,10 @@ static void game_update(u32 down, u32 held)
 		float p[3];
 		if (!skel_bone_pos(player, foot[f], p)) continue;
 		if (pc.moving && moving_t > STEP_DELAY && since_step > gap && down_[f] && p[1] > prev_y[f]) { /* lowest point */
-			sound_play(snd_step, 0, false, STEP_VOLUME);
+			/* PC_ACT_WALK01..10 by the surface under him: the COL_base code's last two digits (beach sand 9 = WALK09,
+			 * as the beach cutscene plays; grass 4). shortcut: code -> clip read off the data, the Wii lookup is not traced */
+			u32 n = ground_attr(pc.x, pc.z, pc.y + 5.0f) % 100;
+			sound_play(snd_walk[n >= 1 && n <= 10 ? n : 9], 0, false, STEP_VOLUME);
 			since_step = 0.0f;
 		}
 		down_[f] = p[1] < prev_y[f];
@@ -374,7 +377,7 @@ int main(void)
 	       && (anim_stand = anim_load("romfs:/anim/e01_stand.canm"))
 	       && (anim_run = anim_load("romfs:/anim/01_run.canm"))
 	       && sky_load();
-	snd_step = sound_load("romfs:/snd/PC_ACT_WALK09_k.cdsp");
+	for (int i = 1; i <= 10; i++) { char p[40]; snprintf(p, sizeof(p), "romfs:/snd/walk%02d.cdsp", i); snd_walk[i] = sound_load(p); }
 	amb_beach = sound_load("romfs:/snd/amb_beach.cdsp");
 	amb_waves = sound_load("romfs:/snd/amb_waves.cdsp");
 	snd_fp_on = sound_load("romfs:/snd/fp_on.cdsp");

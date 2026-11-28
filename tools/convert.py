@@ -284,7 +284,8 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              "fp_on": "UI_CAMERA_FPSON", "fp_off": "UI_CAMERA_FPSOFF",
              "amb_beach": "AREA01_DAY_BEACH", "amb_waves": "AREA01_WAVES",
              "item_get": "SYS_ITEMGET", "tree_shake": "PC_ACT_TREE", "item_fall": "G_ITEM_FALL_GROUND",
-             "item_land": "G_ITEM_HIT_GROUND", "txt_one": "UI_TXTONE"}
+             "item_land": "G_ITEM_HIT_GROUND", "txt_one": "UI_TXTONE",
+             **{"walk%02d" % i: "PC_ACT_WALK%02d" % i for i in range(1, 11)}}
 # Aidan's item lines, Text/ENG/TextLink.bin section 1 by index: bag full, can't eat raw, empty bottle
 ITEM_MESSAGES = (65, 73, 74)
 KIND_LIGHTER = 341
@@ -367,6 +368,12 @@ def main():
     # entry 2 = stage layout (stage init FUN_80036014 -> FUN_80066b94): COL_base ground + CHR_/OBJSET_/LIGS markers
     layout = a[e[2][1]:e[2][1] + e[2][2]]
     cv, _, _ = zmb.convert(layout, os.path.join(OUT, "stage", "area00_col.cmsh"), only_node="COL_base01")
+    # Ground attribute per collision batch (zmb.convert batches by material id, sorted): the COL_base material ids are
+    # surface codes (beach sand 9, grass 4, ...); 'CATR', u32 n, u32 attr[n] in batch order. Footsteps use them.
+    lzc = zmb.Zmb(layout)
+    attrs = sorted({mat for ni, mat, _ in lzc.corners() if lzc.node_name(lzc.nodes[ni]) == "COL_base01"})
+    with open(os.path.join(OUT, "stage", "area00_col.atr"), "wb") as f:
+        f.write(b"CATR" + struct.pack("<I%dI" % len(attrs), len(attrs), *attrs))
     lz = zmb.Zmb(layout)
     world = lz.world_matrices()
     chr0 = world[lz.node_index["CHR_00"]]
