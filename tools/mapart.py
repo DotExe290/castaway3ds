@@ -151,6 +151,50 @@ def frame_art(w, h, rgba, scale):
         return src[np.clip(y, 0, h - 1), np.clip(x, 0, w - 1)] * ok[..., None]
     return size, (tap(x0, y0) * (1 - fx) + tap(x0 + 1, y0) * fx) * (1 - fy) + (tap(x0, y0 + 1) * (1 - fx) + tap(x0 + 1, y0 + 1) * fx) * fy
 
+
+def corner_tab(w, h, panel_rgba, vine_rgb, leaf_rgb):
+    """Slim top-left tab: translucent panel with a rounded bottom-right corner, edged by two twisted vine strands
+    along the bottom and up the right side, with two small leaves (wreath style, drawn procedurally)."""
+    jj, ii = np.mgrid[0:h, 0:w].astype(np.float32) + 0.5
+    rad = 7.0
+    # panel: distance outside a rounded rectangle [0, w-3] x [0, h-3] (rounded bottom-right only)
+    cx, cy = np.clip(ii, 0, w - 3 - rad), np.clip(jj, 0, h - 3 - rad)
+    d_round = np.hypot(np.maximum(ii - (w - 3 - rad), 0), np.maximum(jj - (h - 3 - rad), 0)) - rad
+    inside = np.clip(0.5 - d_round, 0, 1) * (ii < w - 3) * (jj < h - 3) + 0
+    inside = np.clip(0.5 - d_round, 0, 1)
+    out = np.zeros((h, w, 4), np.float32)
+    out[..., :3] = panel_rgba[:3]
+    out[..., 3] = inside * panel_rgba[3]
+    # vine path along the panel edge: bottom edge then the rounded corner then up the right edge
+    t = np.linspace(0, 1, 400)
+    L1, L2, L3 = w - 3 - rad, np.pi * rad / 2, h - 3 - rad
+    total = L1 + L2 + L3
+    pts = []
+    for u in t * total:
+        if u < L1: x, y, nx, ny = u, h - 3, 0, 1
+        elif u < L1 + L2:
+            a = (u - L1) / rad
+            x, y = (w - 3 - rad) + rad * np.sin(a), (h - 3 - rad) + rad * np.cos(a)
+            nx, ny = np.sin(a), np.cos(a)
+        else: x, y, nx, ny = w - 3, (h - 3 - rad) - (u - L1 - L2), 1, 0
+        pts.append((x, y, nx, ny, u))
+    for phase, col in ((0.0, vine_rgb), (np.pi, tuple(int(c * 0.8) for c in vine_rgb))):
+        sx = np.array([p[0] + p[2] * 1.4 * np.sin(p[4] / 3.2 + phase) for p in pts])
+        sy = np.array([p[1] + p[3] * 1.4 * np.sin(p[4] / 3.2 + phase) for p in pts])
+        d = np.min(np.hypot(ii[..., None] - sx, jj[..., None] - sy), axis=2)
+        a = np.clip(1.35 - d, 0, 1)
+        out[..., :3] = out[..., :3] * (1 - a[..., None]) + np.array(col, np.float32) * a[..., None]
+        out[..., 3] = np.maximum(out[..., 3], a * 255)
+    for lx, ly, ang in ((w * 0.35, h - 3, -0.6), (w - 3, h * 0.25, 0.9)):  # leaves
+        c, s_ = np.cos(ang), np.sin(ang)
+        u = (ii - lx) * c + (jj - ly) * s_
+        v = -(ii - lx) * s_ + (jj - ly) * c
+        a = np.clip(1.0 - ((u / 3.6) ** 2 + (v / 1.6) ** 2), 0, 1) * 1.8
+        a = np.clip(a, 0, 1)
+        out[..., :3] = out[..., :3] * (1 - a[..., None]) + np.array(leaf_rgb, np.float32) * a[..., None]
+        out[..., 3] = np.maximum(out[..., 3], a * 255)
+    return np.clip(out, 0, 255).astype(np.uint8).tobytes()
+
 if __name__ == "__main__":
     # self-check: a flat sand square stays sand-coloured within the grain amount; frame hole is transparent at centre
     flat = bytes((236, 197, 150, 255)) * (16 * 16)

@@ -41,7 +41,8 @@ static C3D_RenderTarget *top, *bottom;
 static Mesh stage;
 static Skel *player;
 static Anim *anim_stand, *anim_run;
-static Sound *snd_step, *amb_beach, *amb_waves;
+static Sound *snd_step, *amb_beach, *amb_waves, *snd_fp_on, *snd_fp_off;
+#define CH_FP 19 /* first-person toggle sounds UI_CAMERA_FPSON / UI_CAMERA_FPSOFF from the sound archive */
 /* Area01 (first beach) ambience from the sound archive, looping under gameplay.
  * shortcut: the stage sound manager that picks area/time-of-day ambience is not traced; day clips are used. */
 enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
@@ -56,8 +57,9 @@ static float cam_yaw = CAM_YAW;
  * limit are 3DS choices. */
 #define FP_LOOK_DEG   2.0f
 #define FP_PITCH_MAX  1.0f   /* radians */
-static bool fp;
-static float fp_yaw, fp_pitch;
+static bool fp, zl_held;
+static float fp_yaw, fp_pitch, fp_blend; /* fp_blend 0 = third person, 1 = first person */
+#define FP_ZOOM_SECONDS 0.5f /* camera glide into/out of Aidan's head (3DS presentation) */
 
 static float wrap_angle(float a)
 {
@@ -81,6 +83,7 @@ static void game_start(void)
 	pc.anim_t = 0.0f;
 	expr_reset(&pc.expr);
 	fp = false;
+	fp_blend = 0.0f;
 	survival_start();
 	sound_play(amb_beach, CH_AMB_BEACH, true, 1.0f);
 	sound_play(amb_waves, CH_AMB_WAVES, true, 1.0f);
@@ -93,7 +96,11 @@ static void game_update(u32 down, u32 held)
 	circlePosition cp;
 	hidCircleRead(&cp);
 	float dx = 0, dz = 0;
-	if (down & KEY_ZL) { fp = !fp; fp_yaw = pc.yaw; fp_pitch = 0.0f; }
+	if (down & KEY_ZL) {
+		fp = !fp;
+		if (fp) { fp_yaw = pc.yaw; fp_pitch = 0.0f; }
+		sound_play(fp ? snd_fp_on : snd_fp_off, CH_FP, false, 1.0f);
+	}
 	if (fp) { /* look around: circle pad or C-Stick */
 		circlePosition cs;
 		hidCstickRead(&cs);
@@ -104,6 +111,9 @@ static void game_update(u32 down, u32 held)
 		fp_pitch = fp_pitch > FP_PITCH_MAX ? FP_PITCH_MAX : fp_pitch < -FP_PITCH_MAX ? -FP_PITCH_MAX : fp_pitch;
 		cp.dx = cp.dy = 0; /* no walking while looking */
 	}
+	zl_held = held & KEY_ZL;
+	fp_blend += (fp ? 1.0f : -1.0f) / (30.0f * FP_ZOOM_SECONDS);
+	fp_blend = fp_blend < 0.0f ? 0.0f : fp_blend > 1.0f ? 1.0f : fp_blend;
 	pc.moving = (cp.dx * cp.dx + cp.dy * cp.dy) > PAD_DEADZONE * PAD_DEADZONE;
 	if (pc.moving) {
 		float len = sqrtf((float)(cp.dx * cp.dx + cp.dy * cp.dy));
@@ -159,13 +169,17 @@ static void game_draw(void)
 	float hx = pc.x - eye.x, hz = pc.z - eye.z, hl = sqrtf(hx * hx + hz * hz);
 	C3D_FVec at = FVec3_New(eye.x + hx / hl * cosf(CAM_PITCH), eye.y + sinf(CAM_PITCH), eye.z + hz / hl * cosf(CAM_PITCH));
 
-	if (fp) { /* eye at the head bone, posed with Aidan's position and facing */
+	if (fp_blend > 0.0f) { /* eye at the head bone, posed with Aidan's position and facing; eased glide */
 		float hb[3] = { 0.0f, CAM_OFS_Y, 0.0f };
 		skel_bone_pos(player, "Bip01 Head", hb);
 		float c = cosf(pc.yaw), sn = sinf(pc.yaw);
-		eye = FVec3_New(pc.x + c * hb[0] + sn * hb[2], pc.y + hb[1], pc.z - sn * hb[0] + c * hb[2]);
-		at = FVec3_New(eye.x + sinf(fp_yaw) * cosf(fp_pitch), eye.y + sinf(fp_pitch), eye.z + cosf(fp_yaw) * cosf(fp_pitch));
-		pc_alpha = 0.0f;
+		C3D_FVec eye3 = eye, at3 = at;
+		C3D_FVec feye = FVec3_New(pc.x + c * hb[0] + sn * hb[2], pc.y + hb[1], pc.z - sn * hb[0] + c * hb[2]);
+		C3D_FVec fat = FVec3_New(feye.x + sinf(fp_yaw) * cosf(fp_pitch), feye.y + sinf(fp_pitch), feye.z + cosf(fp_yaw) * cosf(fp_pitch));
+		float k = fp_blend * fp_blend * (3.0f - 2.0f * fp_blend); /* smoothstep */
+		eye = FVec3_New(eye3.x + (feye.x - eye3.x) * k, eye3.y + (feye.y - eye3.y) * k, eye3.z + (feye.z - eye3.z) * k);
+		at = FVec3_New(at3.x + (fat.x - at3.x) * k, at3.y + (fat.y - at3.y) * k, at3.z + (fat.z - at3.z) * k);
+		pc_alpha *= 1.0f - k;
 	}
 	Mtx_LookAt(&view, eye, at, FVec3_New(0, 1, 0), false);
 
@@ -189,7 +203,7 @@ static void game_draw(void)
 
 	C2D_Prepare();
 	C2D_SceneBegin(top);
-	hud_badge_draw(fp);
+	hud_badge_draw(fp, zl_held);
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
@@ -252,6 +266,8 @@ int main(void)
 	snd_step = sound_load("romfs:/snd/PC_ACT_WALK09_k.cdsp");
 	amb_beach = sound_load("romfs:/snd/amb_beach.cdsp");
 	amb_waves = sound_load("romfs:/snd/amb_waves.cdsp");
+	snd_fp_on = sound_load("romfs:/snd/fp_on.cdsp");
+	snd_fp_off = sound_load("romfs:/snd/fp_off.cdsp");
 	if (!ok) {
 		consoleInit(GFX_BOTTOM, NULL);
 		printf("Missing romfs assets.\nRun: python tools/convert.py\nthen make.\n\nSTART to exit.\n");
@@ -268,7 +284,7 @@ int main(void)
 	game_start();
 	st = ST_GAME;
 #ifdef AUTOSTART_FP /* debug: start in first person */
-	fp = true; fp_yaw = pc.yaw;
+	fp = true; fp_yaw = pc.yaw; fp_blend = 1.0f;
 #endif
 #ifdef AUTOSTART_TURN /* debug: turn Aidan and the camera by this many degrees */
 	pc.yaw += AUTOSTART_TURN * (TWO_PI / 360.0f);

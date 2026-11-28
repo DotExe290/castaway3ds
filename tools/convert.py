@@ -178,6 +178,7 @@ HUD_TEX_IMAGE = {**{t: t for t in range(11)}, 11: 11, 12: 21, 13: 22, 14: 32, 15
 HUD_ELEMENTS = 29  # first character's set (the second, for two players, follows)
 # Bottom-screen minimap circle (3DS layout choice); the sand mask is cut to match the tiled sand background.
 # Round minimap filling the bottom-right corner under the status display: the vine wreath (COM_P_FRAME01) at 1.75x as the base, a clean bevelled rim covering its inner vines, the map inside (tools/mapart.py).
+BADGE_W, BADGE_H = 48, 20  # first-person hint tab, top-left of the top screen (3DS layout)
 MM_CX, MM_CY, MM_R, MM_MASK, MM_FSCALE, MM_RIM = 246, 166, 37, 78, 1.75, 5
 
 def hud_assets():
@@ -238,8 +239,9 @@ def hud_assets():
     fsize, fpx = mapart.frame(ims[8][0], ims[8][1], ims[8][3], MM_FSCALE, MM_R, MM_RIM)
     sheet("mmframe", [(fsize, fsize, 0, fpx)])
     # top-screen corner badge for the first-person toggle: quarter wreath + dialogue-brown panel (3DS layout)
-    bsize, bpx = mapart.corner_badge(ims[8][0], ims[8][1], ims[8][3], 1.6, 34, (0x5a, 0x4a, 0x30, 190))
-    sheet("badge", [(bsize, bsize, 0, bpx)])
+    # vine colours sampled from the wreath art
+    vine = (0x9a, 0x8c, 0x5c)
+    sheet("badge", [(BADGE_W, BADGE_H, 0, mapart.corner_tab(BADGE_W, BADGE_H, (0x4a, 0x3c, 0x26, 170), vine, (0x5a, 0xa0, 0x30)))])
     return len(ims), len(els)
 
 def sky():
@@ -279,6 +281,7 @@ def title_scene():
 # UI ids from CSelect cursor FUN_8002fc38: 0 confirm, 1 back, 2 cursor move, 3 locked item; same table -> sounds 0-3.
 # + the first beach's ambience: each is one held note on a looping sample (bank 23), exported the same way
 UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT", "ui_no": "UI_NO",
+             "fp_on": "UI_CAMERA_FPSON", "fp_off": "UI_CAMERA_FPSOFF",
              "amb_beach": "AREA01_DAY_BEACH", "amb_waves": "AREA01_WAVES"}
 BGM_SOUNDS = {"b_title": "B_TITLE"}
 

@@ -177,20 +177,24 @@ void hud_draw(float px, float pz, float yaw)
 	draw_minimap(px, pz, yaw);
 }
 
-/* Top-screen corner badge for the first-person toggle (3DS control hint): quarter wreath + "ZL > eye".
- * In first person the eye is open and gold; otherwise it is outlined. Call inside a top-screen C2D scene. */
-void hud_badge_draw(bool first_person)
+/* Top-screen corner tab for the first-person toggle (3DS control hint, after the user's sketch): slim panel with a
+ * vine edge (tools/mapart.py corner_tab) and "ZL > eye". The eye's pupil turns gold in first person.
+ * Call inside a top-screen C2D scene. */
+void hud_badge_draw(bool first_person, bool pressed)
 {
-	C2D_DrawImageAt(C2D_SpriteSheetGetImage(badge, 0), 0, 0, 0.9f, NULL, 1.0f, 1.0f);
+	float o = pressed ? 1.0f : 0.0f; /* pressed in: one pixel down/right and darker */
+	C2D_ImageTint dim;
+	C2D_PlainImageTint(&dim, C2D_Color32(0, 0, 0, 255), 0.25f);
+	C2D_DrawImageAt(C2D_SpriteSheetGetImage(badge, 0), o, o, 0.9f, pressed ? &dim : NULL, 1.0f, 1.0f);
 	C2D_Text t;
 	C2D_TextBufClear(badge_buf);
 	C2D_TextParse(&t, badge_buf, "ZL");
 	C2D_TextOptimize(&t);
 	u32 white = C2D_Color32(255, 255, 255, 255), dark = C2D_Color32(0x2a, 0x1e, 0x10, 255);
-	C2D_DrawText(&t, C2D_WithColor, 4, 3, 0.92f, 0.5f, 0.5f, white);
-	C2D_DrawTriangle(22, 6, white, 22, 14, white, 27, 10, white, 0.92f);  /* arrow */
-	float ex = 36, ey = 10;                                              /* eye */
-	C2D_DrawEllipseSolid(ex - 8, ey - 5, 0.92f, 16, 10, dark);
-	C2D_DrawEllipseSolid(ex - 7, ey - 4, 0.93f, 14, 8, white);
-	C2D_DrawCircleSolid(ex, ey, 0.94f, 3.2f, first_person ? C2D_Color32(0xf0, 0xb0, 0x20, 255) : dark);
+	C2D_DrawText(&t, C2D_WithColor, 3 + o, 2 + o, 0.92f, 0.42f, 0.42f, white);
+	C2D_DrawTriangle(17 + o, 5 + o, white, 17 + o, 11 + o, white, 21 + o, 8 + o, white, 0.92f);  /* arrow */
+	float ex = 30 + o, ey = 8 + o;                                               /* eye */
+	C2D_DrawEllipseSolid(ex - 6, ey - 4, 0.92f, 12, 8, dark);
+	C2D_DrawEllipseSolid(ex - 5, ey - 3, 0.93f, 10, 6, white);
+	C2D_DrawCircleSolid(ex, ey, 0.94f, 2.3f, first_person ? C2D_Color32(0xf0, 0xb0, 0x20, 255) : dark);
 }
