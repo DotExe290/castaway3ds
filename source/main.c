@@ -19,6 +19,9 @@
 #define CAM_OFS_Z        (-80.0f)
 #define CAM_PITCH        (-0.13962634f) /* +0x39c.x = r2-0x7884 */
 #define CAM_YAW          3.1415927f  /* +0x39c.y = r2-0x7880 */
+#define CAM_PROBES       16          /* camera boom collision stand-in (3DS) */
+#define CAM_CLEAR        4.0f
+#define CAM_MIN_BOOM     0.25f
 /* 3DS hardware calibration, not gameplay: circle pad / C-Stick noise floor */
 #define PAD_DEADZONE     20
 /* C-Stick camera (the Wii has no second stick): full deflection turns cam_sens x 0.6 degrees per frame
@@ -35,7 +38,10 @@ static C3D_RenderTarget *top, *bottom;
 static Mesh stage;
 static Skel *player;
 static Anim *anim_stand, *anim_run;
-static Sound *snd_step;
+static Sound *snd_step, *amb_beach, *amb_waves;
+/* Area01 (first beach) ambience from the sound archive, looping under gameplay.
+ * shortcut: the stage sound manager that picks area/time-of-day ambience is not traced; day clips are used. */
+enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
 static C2D_TextBuf text_buf;
 
 
@@ -64,6 +70,8 @@ static void game_start(void)
 	pc.anim_t = 0.0f;
 	expr_reset(&pc.expr);
 	survival_start();
+	sound_play(amb_beach, CH_AMB_BEACH, true, 1.0f);
+	sound_play(amb_waves, CH_AMB_WAVES, true, 1.0f);
 }
 
 /* Player step: FUN_8004d3dc moves toward a target point at PC_STEP * scale per frame and blends facing.
@@ -111,7 +119,16 @@ static void game_draw(void)
 {
 	C3D_Mtx proj, view, model, mv;
 	Mtx_PerspTilt(&proj, C3D_AngleFromDegrees(CAM_FOVY_DEG), C3D_AspectRatioTop, CAM_NEAR, CAM_FAR, false);
-	C3D_FVec eye = FVec3_New(pc.x + sinf(cam_yaw) * -CAM_OFS_Z, pc.y + CAM_OFS_Y, pc.z + cosf(cam_yaw) * -CAM_OFS_Z);
+	/* shortcut: the Wii camera collision is not traced; the boom shortens to the last point where the ground under
+	 * the boom (at the eye's height above Aidan) stays below it (cliffs) and exists (map edge). */
+	float boom = 1.0f;
+	for (int i = 1; i <= CAM_PROBES; i++) {
+		float f = (float)i / CAM_PROBES, gx = pc.x + sinf(cam_yaw) * -CAM_OFS_Z * f, gz = pc.z + cosf(cam_yaw) * -CAM_OFS_Z * f, gy;
+		if (!ground_height(gx, gz, pc.y + 1000.0f, &gy) || gy > pc.y + CAM_OFS_Y - CAM_CLEAR) break;
+		boom = f;
+	}
+	if (boom < CAM_MIN_BOOM) boom = CAM_MIN_BOOM;
+	C3D_FVec eye = FVec3_New(pc.x + sinf(cam_yaw) * -CAM_OFS_Z * boom, pc.y + CAM_OFS_Y, pc.z + cosf(cam_yaw) * -CAM_OFS_Z * boom);
 	float hx = pc.x - eye.x, hz = pc.z - eye.z, hl = sqrtf(hx * hx + hz * hz);
 	C3D_FVec at = FVec3_New(eye.x + hx / hl * cosf(CAM_PITCH), eye.y + sinf(CAM_PITCH), eye.z + hz / hl * cosf(CAM_PITCH));
 	Mtx_LookAt(&view, eye, at, FVec3_New(0, 1, 0), false);
@@ -191,6 +208,8 @@ int main(void)
 	       && (anim_run = anim_load("romfs:/anim/01_run.canm"))
 	       && sky_load();
 	snd_step = sound_load("romfs:/snd/PC_ACT_WALK09_k.cdsp");
+	amb_beach = sound_load("romfs:/snd/amb_beach.cdsp");
+	amb_waves = sound_load("romfs:/snd/amb_waves.cdsp");
 	if (!ok) {
 		consoleInit(GFX_BOTTOM, NULL);
 		printf("Missing romfs assets.\nRun: python tools/convert.py\nthen make.\n\nSTART to exit.\n");
@@ -247,7 +266,7 @@ int main(void)
 			}
 		} else {
 			game_update(down, held);
-			if (down & KEY_START) { menu_start(); st = ST_TITLE; }
+			if (down & KEY_START) { sound_stop(CH_AMB_BEACH); sound_stop(CH_AMB_WAVES); menu_start(); st = ST_TITLE; }
 		}
 
 		audio_update();

@@ -274,7 +274,9 @@ def title_scene():
 
 # Title menu sounds. BGM id 0xd -> sound 519 via table 0x802c4a18 (FUN_800a50d0), started by CSelect FUN_8002d158.
 # UI ids from CSelect cursor FUN_8002fc38: 0 confirm, 1 back, 2 cursor move, 3 locked item; same table -> sounds 0-3.
-UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT", "ui_no": "UI_NO"}
+# + the first beach's ambience: each is one held note on a looping sample (bank 23), exported the same way
+UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT", "ui_no": "UI_NO",
+             "amb_beach": "AREA01_DAY_BEACH", "amb_waves": "AREA01_WAVES"}
 BGM_SOUNDS = {"b_title": "B_TITLE"}
 
 def audio():

@@ -91,6 +91,13 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-11-29
+- **Sea fixed:** water materials now blend additively like on the Wii, so the sea is bright turquoise with white surf where the waves meet the beach.
+- **Beach ambience** in gameplay (the game's own day-beach and waves loops).
+- **Title music** plays once; the sea ambience plays quietly underneath and rises when the music ends.
+- **Options screen** restyled with the game's menu bars and dialogue panel; menu sprites no longer show a thin line at their edges.
+- **Camera** no longer pushes through cliffs or past the edge of the map.
+
 ### 2026-11-28 (evening)
 - **Status display** on the touch screen using the game's own art: Aidan and Hobo portraits, the Strength bar and the Hydration / Fullness / Stamina gauges with their numbers.
 - **Survival stats** now drain exactly as on the Wii (per game hour: Hydration −5, Stamina −4, Fullness −3; Strength only drops when Hydration or Fullness is empty).
