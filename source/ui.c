@@ -18,12 +18,30 @@ static const u8 plate_rgb[15][3] = {
 
 static C2D_SpriteSheet sheet;
 
+/* Aidan's short item lines (CysChatMsg-style) in the dialogue banner on the touch screen. */
+#define SAY_SECONDS 2.5f /* shortcut: on-screen time by eye; the Wii message timing is not traced */
+static char msgs[MSG_COUNT][64];
+static int say_id = -1;
+static float say_t;
+void ui_say(int msg) { say_id = msg; say_t = SAY_SECONDS; }
+void ui_say_draw(void)
+{
+	if (say_id < 0 || say_t <= 0.0f) return;
+	say_t -= 1.0f / 30.0f;
+	ui_dialog(msgs[say_id], 124, 0); /* speaker 0 = Aidan */
+}
+
 bool ui_load(void)
 {
 	sheet = C2D_SpriteSheetLoad("romfs:/ui/common.t3x");
 	FILE *f = fopen("romfs:/ui/names.txt", "r");
 	if (!f) return false;
 	for (int i = 0; i < MAX_NAMES && fgets(names[i], sizeof(names[i]), f); i++) names[i][strcspn(names[i], "\r\n")] = 0;
+	fclose(f);
+	if (!(f = fopen("romfs:/ui/msgs.txt", "r"))) return false;
+	for (int i = 0; i < MSG_COUNT && fgets(msgs[i], sizeof(msgs[i]), f); i++) {
+		for (char *c = msgs[i]; *c; c++) { if (*c == '|') *c = 10; else if (*c == 13 || *c == 10) *c = 0; } /* '|' = line break */
+	}
 	fclose(f);
 	if (!sheet) return false;
 	for (size_t i = 0; i < C2D_SpriteSheetCount(sheet); i++)

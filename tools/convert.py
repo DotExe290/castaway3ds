@@ -282,7 +282,11 @@ def title_scene():
 # + the first beach's ambience: each is one held note on a looping sample (bank 23), exported the same way
 UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT", "ui_no": "UI_NO",
              "fp_on": "UI_CAMERA_FPSON", "fp_off": "UI_CAMERA_FPSOFF",
-             "amb_beach": "AREA01_DAY_BEACH", "amb_waves": "AREA01_WAVES"}
+             "amb_beach": "AREA01_DAY_BEACH", "amb_waves": "AREA01_WAVES",
+             "item_get": "SYS_ITEMGET", "tree_shake": "PC_ACT_TREE", "item_fall": "G_ITEM_FALL_GROUND",
+             "item_land": "G_ITEM_HIT_GROUND"}
+# Aidan's item lines, Text/ENG/TextLink.bin section 1 by index: bag full, can't eat raw, empty bottle
+ITEM_MESSAGES = (65, 73, 74)
 BGM_SOUNDS = {"b_title": "B_TITLE"}
 
 def audio():
@@ -594,10 +598,10 @@ def item_kind(d, iid):
             return base + j
     return base
 
-def item_names():
+def item_names(section=5):
     """Text/ENG/TextLink.bin section 5: u32 count at 0x28, then (offset, 0) pairs at 0x60, offsets from 0x20."""
     b = read("Text/ENG/TextLink.bin")
-    _, o, _ = wiiarc.parse(b)[5]
+    _, o, _ = wiiarc.parse(b)[section]
     n = struct.unpack_from(">I", b, o + 0x28)[0]
     out = []
     for k in range(n):
@@ -659,6 +663,9 @@ def stage_items(a, e, lz, world):
         f.write(b"CITM" + struct.pack("<I", len(recs)) + b"".join(recs))
     with open(os.path.join(OUT, "item", "names.txt"), "w", encoding="latin1") as f:
         f.write("\n".join(item_names()) + "\n")
+    lines = item_names(1)
+    with open(os.path.join(OUT, "ui", "msgs.txt"), "w", encoding="latin1") as f:  # one per line, '|' = line break
+        f.write("\n".join(lines[i].replace("\n", "|") for i in ITEM_MESSAGES) + "\n")
     return len(recs), sorted(models)
 
 def stage_objects(a, e, lz, world):

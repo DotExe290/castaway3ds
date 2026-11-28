@@ -48,6 +48,9 @@ static Mesh stage, stage_objs, shadow; /* stage_objs: OBJSET trees, bushes, palm
 static Skel *player;
 static Anim *anim_stand, *anim_run;
 static Sound *snd_step, *amb_beach, *amb_waves, *snd_fp_on, *snd_fp_off;
+static Sound *snd_item[5], *snd_item_fall; /* by ITEM_EV_: -, SYS_ITEMGET, -, PC_ACT_TREE, G_ITEM_HIT_GROUND */
+#define CH_ITEM 18
+#define CH_ITEM_FALL 17
 #define CH_FP 19 /* first-person toggle sounds UI_CAMERA_FPSON / UI_CAMERA_FPSOFF from the sound archive */
 /* Area01 (first beach) ambience from the sound archive, looping under gameplay.
  * shortcut: the stage sound manager that picks area/time-of-day ambience is not traced; day clips are used. */
@@ -126,7 +129,11 @@ static void game_update(u32 down, u32 held)
 		cp.dx = cp.dy = 0; /* no walking while looking */
 	}
 	zl_held = held & KEY_ZL;
-	items_update(pc.x, pc.y, pc.z, (down & KEY_A) && !fp);
+	int ev;
+	items_update(pc.x, pc.y, pc.z, (down & KEY_A) && !fp, &ev);
+	if (ev == ITEM_EV_FULL) ui_say(MSG_BAG_FULL);
+	if (ev == ITEM_EV_SHAKE) sound_play(snd_item_fall, CH_ITEM_FALL, false, 1.0f); /* G_ITEM_FALL_GROUND as it drops */
+	if (snd_item[ev]) sound_play(snd_item[ev], CH_ITEM, false, 1.0f);
 	hobo_update(pc.x, pc.z);
 	fp_blend += (fp ? 1.0f : -1.0f) / (30.0f * FP_ZOOM_SECONDS);
 	fp_blend = fp_blend < 0.0f ? 0.0f : fp_blend > 1.0f ? 1.0f : fp_blend;
@@ -247,6 +254,7 @@ static void game_draw(void)
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
+	ui_say_draw();
 }
 
 /* 3DS-only: skip the remaining opening scenes straight to gameplay (SELECT, or tap the bottom strip). */
@@ -314,6 +322,10 @@ int main(void)
 	amb_waves = sound_load("romfs:/snd/amb_waves.cdsp");
 	snd_fp_on = sound_load("romfs:/snd/fp_on.cdsp");
 	snd_fp_off = sound_load("romfs:/snd/fp_off.cdsp");
+	snd_item[ITEM_EV_PICK] = sound_load("romfs:/snd/item_get.cdsp");
+	snd_item[ITEM_EV_SHAKE] = sound_load("romfs:/snd/tree_shake.cdsp");
+	snd_item[ITEM_EV_LAND] = sound_load("romfs:/snd/item_land.cdsp");
+	snd_item_fall = sound_load("romfs:/snd/item_fall.cdsp");
 	if (!ok) {
 		consoleInit(GFX_BOTTOM, NULL);
 		printf("Missing romfs assets.\nRun: python tools/convert.py\nthen make.\n\nSTART to exit.\n");

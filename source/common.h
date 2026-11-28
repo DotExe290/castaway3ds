@@ -67,7 +67,8 @@ void hobo_draw(const C3D_Mtx *view);
 /* items.c */
 bool items_load(void);
 void items_reset(void);
-int items_update(float px, float py, float pz, bool act);
+enum { ITEM_EV_NONE, ITEM_EV_PICK, ITEM_EV_FULL, ITEM_EV_SHAKE, ITEM_EV_LAND };
+int items_update(float px, float py, float pz, bool act, int *event); /* kind picked up or -1; event = what happened */
 void items_draw(const C3D_Mtx *view);
 const char *item_name(int kind);
 int inv_count(void);
@@ -84,7 +85,7 @@ int recipe_result(int r);
 int recipe_ingredients(int r, int out[5]);
 bool recipe_possible(int r);
 bool recipe_make(int r);
-int item_use(int slot); /* eat / drink the item in a bag slot: 1 done, 0 not edible */
+int item_use(int slot); /* eat / drink the item in a bag slot: 1 done, 0 not edible raw, 2 empty bottle */
 /* pause.c */
 bool pause_load(void);
 bool pause_open(void); /* loads the menu art; false if it could not */
@@ -154,6 +155,9 @@ void ui_sand(float w, float h);
 void ui_bar(float x, float y, float w, float h, bool selected);
 void ui_panel(float x, float y, float w, float h, float depth);
 void ui_dialog(const char *text, float y, int speaker);
+enum { MSG_BAG_FULL, MSG_CANT_EAT, MSG_EMPTY, MSG_COUNT }; /* romfs:/ui/msgs.txt, TextLink section 1 */
+void ui_say(int msg);
+void ui_say_draw(void);
 /* font.c: the game's own text font */
 bool font_load(void);
 float font_width(const char *s, float scale);

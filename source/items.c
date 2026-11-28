@@ -146,7 +146,7 @@ int item_use(int slot)
 {
 	if (slot < 0 || slot >= n_inv) return 0;
 	int k = inv[slot].kind;
-	if (!edible[k]) return 0;
+	if (!edible[k]) return (k == 321 || k == 323) ? 2 : 0; /* empty plastic / glass bottle */
 	survival_add(STAT_HYDRATION, food_drink[k]);
 	survival_add(STAT_FULLNESS, food_full[k]);
 	if (k == KIND_RED_MEDICINE) survival_add(STAT_STRENGTH, EAT_MEDICINE);
@@ -190,8 +190,9 @@ bool recipe_make(int r)
 
 /* One frame. act = A pressed. Returns the kind picked up this frame, or -1. Taking: the nearest resting ground item
  * within reach; otherwise A under a palm/tree shakes loose the nearest item hung on it, which falls to the ground. */
-int items_update(float px, float py, float pz, bool act)
+int items_update(float px, float py, float pz, bool act, int *event)
 {
+	*event = ITEM_EV_NONE;
 	for (int i = 0; i < n_placed; i++) {
 		Placed *p = &placed[i];
 		if (p->state != FALLING) continue;
@@ -201,6 +202,7 @@ int items_update(float px, float py, float pz, bool act)
 		if (ground_height(p->r.x, p->r.z, p->y + 50.0f, &gy) && p->y <= gy + p->r.lift) {
 			p->y = gy + p->r.lift;
 			p->state = RESTING;
+			*event = ITEM_EV_LAND;
 			p->hung = 0; /* lies on the ground now */
 		}
 	}
@@ -215,11 +217,12 @@ int items_update(float px, float py, float pz, bool act)
 		else if (d2 < sd) { sd = d2; shake = i; }
 	}
 	if (best >= 0) {
-		if (!inv_add(placed[best].r.kind)) return -1; /* bag full: leave it */
+		if (!inv_add(placed[best].r.kind)) { *event = ITEM_EV_FULL; return -1; } /* bag full: leave it */
 		placed[best].state = TAKEN;
+		*event = ITEM_EV_PICK;
 		return placed[best].r.kind;
 	}
-	if (shake >= 0) { placed[shake].state = FALLING; placed[shake].vy = 0.0f; }
+	if (shake >= 0) { placed[shake].state = FALLING; placed[shake].vy = 0.0f; *event = ITEM_EV_SHAKE; }
 	return -1;
 }
 

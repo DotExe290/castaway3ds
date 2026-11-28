@@ -97,6 +97,10 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-02 (later)
+- **Item sounds:** the game's own pick-up jingle, tree-shake rustle, and the fall/land sounds when a coconut drops.
+- **Aidan's item lines** from the game text: "My bag is full. I'd better organize it.", "I can't eat this like it is." and "I can't drink this. It's empty." appear in his dialogue box on the touch screen.
+
 ### 2026-12-02
 - **Fixed black intro scenes and flashing white water:** the 3DS ran out of GPU memory once the trees, items, Hobo and menus were loaded. GPU memory is now 64 MB, and the pause menu's art loads only while it is open.
 - **Tree and palm shadows follow the sun** using the game's own shadow animations: long in the morning, short under the trees at noon, long the other way at sunset, fading out at night.
