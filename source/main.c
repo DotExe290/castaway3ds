@@ -182,7 +182,7 @@ static void game_update(u32 down, u32 held)
 		cam_yaw -= settings.invert_x ? -turn : turn;
 	}
 
-	survival_tick();
+	if (!reading) survival_tick(); /* the clock and stats wait while the start messages are read */
 	pc.anim_t += 1.0f / 30.0f;
 	const Anim *a = pc.moving ? anim_run : anim_stand;
 	skel_pose(player, a, pc.anim_t, true);
