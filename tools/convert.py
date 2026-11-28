@@ -447,6 +447,7 @@ PAUSE_SCREENS = {  # sheet name -> groups drawn together
     "p_make": [42, 43, 44, 46, 47, 48, 49],         # MAKE title, category tabs, recipe frames, bag rows, MAKE button
 }
 PAUSE_MAKE_TITLE = 15  # group 6 TPL index of PM_TITLE_MAKE02 ("Make Tools")
+CONTEXT_ICONS = (0, 13, 19, 11)  # A button, grab hand (pick up), palm (shake), monkey (Hobo)
 PAUSE_BG = (0, 2)  # group 0 P_BG, TPL image 2 = the 854x480 widescreen background
 HUD_BUTTON_GROUPS = (9, 10, 12)  # touch buttons: Items, Make Tools, Save
 PAUSE_TITLE_KEEP = {"P_TITLE_DODAI_1", "P_TITLE_DODAI_2", "P_TITLE_MENU", "P_WAKU01_OFF_01", "P_WAKU01_OFF_02"}
@@ -581,6 +582,12 @@ def pause_assets():
                     canvas[yy, xx, :3] = canvas[yy, xx, :3] * (1 - a) + s[:3] * a
                     canvas[yy, xx, 3] = max(canvas[yy, xx, 3], s[3])
     sheet("btn_menu", [(256, 64, canvas.clip(0, 255).astype(np.uint8).tobytes())])
+    # Context icons (Game2D/ENG/Cmn2D.bin group 2 TPLs, the pointer/action icons): A button, grab hand, palm, Hobo.
+    # shortcut: which icon goes with which action is read off the art; the CtuSearchIconMng selection is not traced.
+    c = read("Game2D/ENG/Cmn2D.bin")
+    cg = wiiarc.parse(c, wiiarc.parse(c)[2][1])
+    cims = [im for _, to, _ in wiiarc.parse(c, [o for _, o, _ in cg if c[o:o + 4] == b"WII\0"][0]) if c[to:to + 4] == b"\x00\x20\xaf\x30" for im in tpl.images(c, to)]
+    sheet("ctx", [(w, h, px) for w, h, _, px in (cims[i] for i in CONTEXT_ICONS)])
     dd = dol.Dol(os.path.join(ROOT, "original_assets", "extracted", "DATA", "sys", "main.dol"))
     out = bytearray(b"CRCP" + struct.pack("<I", len(MAKE_TABS)))
     for t in MAKE_TABS:

@@ -291,7 +291,10 @@ static void game_draw(void)
 	C2D_Prepare();
 	C2D_SceneBegin(top);
 	if (paused) pause_draw();
-	else hud_badge_draw(fp, zl_held);
+	else {
+		hud_badge_draw(fp, zl_held);
+		if (!fp && start_msg >= ui_start_count()) hud_context_draw(items_action(pc.x, pc.y, pc.z));
+	}
 	if (!paused && start_msg < ui_start_count()) ui_dialog(ui_start_line(start_msg), 40, 128, -1); /* top screen, lower half */
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));

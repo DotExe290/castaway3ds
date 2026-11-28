@@ -190,6 +190,28 @@ bool recipe_make(int r)
 
 /* One frame. act = A pressed. Returns the kind picked up this frame, or -1. Taking: the nearest resting ground item
  * within reach; otherwise A under a palm/tree shakes loose the nearest item hung on it, which falls to the ground. */
+/* Nearest resting ground item within reach (*best) and nearest item hung on a palm/tree within shaking reach (*shake). */
+static void in_reach(float px, float py, float pz, int *best, int *shake)
+{
+	*best = *shake = -1;
+	float bd = PICK_R * PICK_R, sd = SHAKE_R * SHAKE_R;
+	for (int i = 0; i < n_placed; i++) {
+		Placed *p = &placed[i];
+		if (p->state != RESTING) continue;
+		float dx = p->r.x - px, dz = p->r.z - pz, d2 = dx * dx + dz * dz;
+		if (!p->hung) { if (d2 < bd && fabsf(p->y - py) < PICK_H) { bd = d2; *best = i; } }
+		else if (d2 < sd) { sd = d2; *shake = i; }
+	}
+}
+
+/* What A would do here: ITEM_ACT_PICK, ITEM_ACT_SHAKE or ITEM_ACT_NONE (for the context icon). */
+int items_action(float px, float py, float pz)
+{
+	int best, shake;
+	in_reach(px, py, pz, &best, &shake);
+	return best >= 0 ? ITEM_ACT_PICK : shake >= 0 ? ITEM_ACT_SHAKE : ITEM_ACT_NONE;
+}
+
 int items_update(float px, float py, float pz, bool act, int *event)
 {
 	*event = ITEM_EV_NONE;
@@ -207,15 +229,8 @@ int items_update(float px, float py, float pz, bool act, int *event)
 		}
 	}
 	if (!act) return -1;
-	int best = -1, shake = -1;
-	float bd = PICK_R * PICK_R, sd = SHAKE_R * SHAKE_R;
-	for (int i = 0; i < n_placed; i++) {
-		Placed *p = &placed[i];
-		if (p->state != RESTING) continue;
-		float dx = p->r.x - px, dz = p->r.z - pz, d2 = dx * dx + dz * dz;
-		if (!p->hung) { if (d2 < bd && fabsf(p->y - py) < PICK_H) { bd = d2; best = i; } }
-		else if (d2 < sd) { sd = d2; shake = i; }
-	}
+	int best, shake;
+	in_reach(px, py, pz, &best, &shake);
 	if (best >= 0) {
 		if (!inv_add(placed[best].r.kind)) { *event = ITEM_EV_FULL; return -1; } /* bag full: leave it */
 		placed[best].state = TAKEN;

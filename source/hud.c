@@ -42,7 +42,7 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
 #define MM_MASK 112.0f
 #define MM_SCALE (MM_MASK / (MAP_WINDOW * MAP_PX))
 
-static C2D_SpriteSheet hud, map, icons, mask, frame, badge, items_btn;
+static C2D_SpriteSheet hud, map, icons, mask, frame, badge, items_btn, ctx;
 /* 3DS touch-screen layout (after the user's sketch): status display at 80% top-left with room below for the second
  * character's, the round map top-right with a brown rim and drop shadow, and a Menu button bottom-left: the pause
  * menu's own "Menu" title bar (romfs:/ui/btn_menu.t3x), which opens the pause menu. */
@@ -61,9 +61,10 @@ bool hud_load(void)
 	frame = C2D_SpriteSheetLoad("romfs:/ui/mmframe.t3x");
 	badge = C2D_SpriteSheetLoad("romfs:/ui/badge.t3x");
 	items_btn = C2D_SpriteSheetLoad("romfs:/ui/btn_menu.t3x");
+	ctx = C2D_SpriteSheetLoad("romfs:/ui/ctx.t3x");
 	size_t n;
 	u8 *d = read_file("romfs:/ui/hud.lay", &n);
-	bool ok = hud && map && icons && mask && frame && badge && items_btn && d && n >= 8 && !memcmp(d, "CHUD", 4);
+	bool ok = hud && map && icons && mask && frame && badge && items_btn && ctx && d && n >= 8 && !memcmp(d, "CHUD", 4);
 	if (ok) {
 		u32 cnt;
 		memcpy(&cnt, d + 4, 4);
@@ -197,6 +198,17 @@ void hud_menu_button(bool pressed)
 	C2D_PlainImageTint(&dim, C2D_Color32(0, 0, 0, 255), 0.25f);
 	C2D_DrawImageAt(C2D_SpriteSheetGetImage(items_btn, 0), pressed ? 1 : 0, 240 - MENU_H + (pressed ? 1 : 0), 0.6f,
 	                pressed ? &dim : NULL, MENU_SCALE, MENU_SCALE);
+}
+
+/* Context prompt, top-centre of the top screen: the A button icon and the game's icon for what A does here
+ * (romfs:/ui/ctx.t3x: 0 A, 1 grab hand, 2 palm, 3 Hobo). 3DS placement; call inside the top-screen C2D scene. */
+void hud_context_draw(int action)
+{
+	if (action == ITEM_ACT_NONE) return;
+	C2D_Image a = C2D_SpriteSheetGetImage(ctx, 0), ic = C2D_SpriteSheetGetImage(ctx, action == ITEM_ACT_PICK ? 1 : 2);
+	float h = ic.subtex->height, x = 200.0f - (a.subtex->width + 2 + ic.subtex->width) / 2.0f;
+	C2D_DrawImageAt(a, x, 8 + (h - a.subtex->height) / 2, 0.9f, NULL, 1.0f, 1.0f);
+	C2D_DrawImageAt(ic, x + a.subtex->width + 2, 8, 0.9f, NULL, 1.0f, 1.0f);
 }
 
 /* Top-screen corner tab for the first-person toggle (3DS control hint, after the user's sketch): slim panel with a
