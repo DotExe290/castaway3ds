@@ -448,6 +448,7 @@ PAUSE_SCREENS = {  # sheet name -> groups drawn together
 }
 PAUSE_MAKE_TITLE = 15  # group 6 TPL index of PM_TITLE_MAKE02 ("Make Tools")
 PAUSE_BG = (0, 2)  # group 0 P_BG, TPL image 2 = the 854x480 widescreen background
+HUD_BUTTON_GROUPS = (9, 10, 12)  # touch buttons: Items, Make Tools, Save
 PAUSE_TITLE_KEEP = {"P_TITLE_DODAI_1", "P_TITLE_DODAI_2", "P_TITLE_MENU", "P_WAKU01_OFF_01", "P_WAKU01_OFF_02"}
 DOL_RECIPES = 0x802b5f08  # 0x20-byte records: u32 category, sub + 1, result kind, s32 ingredient kinds[5] (-1 ends)
 RECIPE_COUNT = 74         # records 0..73 are crafting (Make); 74+ are cooking (category 12, no item kind)
@@ -559,10 +560,14 @@ def pause_assets():
     to = wiiarc.parse(d, [o for _, o, _ in g if d[o:o + 4] == b"WII\0"][0])[0][1]
     icons = [_half(w, h, px) for w, h, _, px in tpl.images(d, to)]
     sheet("p_icons", icons, "rgba5551")
-    # Touch-screen Items button: the pause menu's own Items tab art (group 9: TPL 0 icon off, 1 label off, 2 icon on)
-    g = wiiarc.parse(d, gs[9][1])
-    t9 = [list(tpl.images(d, to))[0] for _, to, _ in wiiarc.parse(d, [o for _, o, _ in g if d[o:o + 4] == b"WII\0"][0])]
-    sheet("btn_items", [(w, h, px) for w, h, _, px in t9[:2]] + [_half(*t9[2][:2], t9[2][3])])
+    # Touch-screen buttons: the pause menu's own tab art, 3 sprites each (icon off, label off, icon on at half size):
+    # Items (group 9), Make Tools (10), Save (12)
+    imgs = []
+    for gi in HUD_BUTTON_GROUPS:
+        g = wiiarc.parse(d, gs[gi][1])
+        t = [list(tpl.images(d, to))[0] for _, to, _ in wiiarc.parse(d, [o for _, o, _ in g if d[o:o + 4] == b"WII\0"][0])]
+        imgs += [(w, h, px) for w, h, _, px in t[:2]] + [_half(*t[2][:2], t[2][3])]
+    sheet("btn_items", imgs)
     dd = dol.Dol(os.path.join(ROOT, "original_assets", "extracted", "DATA", "sys", "main.dol"))
     out = bytearray(b"CRCP" + struct.pack("<I", len(MAKE_TABS)))
     for t in MAKE_TABS:

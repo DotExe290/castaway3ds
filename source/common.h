@@ -90,6 +90,8 @@ int item_use(int slot); /* eat / drink the item in a bag slot: 1 done, 0 not edi
 bool pause_load(void);
 bool pause_open(void); /* loads the menu art; false if it could not */
 bool pause_open_items(void); /* same, straight to the Items page */
+bool pause_open_make(void);  /* ... the Make Tools categories */
+bool pause_open_save(void);  /* ... the menu with Save selected */
 enum { PAUSE_OPEN, PAUSE_CLOSED, PAUSE_QUIT };
 int pause_update(u32 down); /* PAUSE_OPEN while up */
 void pause_draw(void);
@@ -98,8 +100,9 @@ void pause_debug_screen(int s);
 bool hud_load(void);
 void hud_draw(float px, float pz, float yaw);
 void hud_badge_draw(bool first_person, bool pressed);
-bool hud_items_hit(int x, int y);
-void hud_items_button(bool pressed);
+enum { HUD_BTN_ITEMS, HUD_BTN_MAKE, HUD_BTN_SAVE, HUD_BTN_COUNT };
+int hud_button_hit(int x, int y);
+void hud_buttons_draw(int pressed);
 void sea_draw(const C3D_Mtx *view);
 bool skel_bone_pos(const Skel *s, const char *name, float out[3]);
 typedef struct Anim Anim;

@@ -43,11 +43,16 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
 #define MM_SCALE (MM_MASK / (MAP_WINDOW * MAP_PX))
 
 static C2D_SpriteSheet hud, map, icons, mask, frame, badge, items_btn;
-/* Touch Items button left of the minimap: the pause menu's Items tab art (romfs:/ui/btn_items.t3x: 0 icon, 1 label,
- * 2 highlighted icon), opening the pause menu on its Items page (3DS stand-in for the Wii pause button). */
-#define BTN_X 160.0f
-#define BTN_Y 190.0f
-#define BTN_R 24.0f
+/* 3DS touch-screen layout (after the user's sketch): status display at 80% top-left with room below for the second
+ * character's, the map at 1.45x top-right without its wreath, and a row of buttons bottom-left built from the pause
+ * menu's own tab art (romfs:/ui/btn_items.t3x, 3 sprites each: icon, label, highlighted icon). */
+#define STATUS_SCALE 0.8f
+#define MAP_SCALE    1.45f
+#define MAP_CX       263.0f
+#define MAP_CY       58.0f
+#define BTN_Y        188.0f
+#define BTN_W        52.0f
+#define BTN_R        24.0f
 static HudElem el[E_COUNT];
 
 bool hud_load(void)
@@ -171,28 +176,42 @@ static void draw_minimap(float px, float pz, float yaw)
 	C2D_Image mk = C2D_SpriteSheetGetImage(icons, 0);
 	C2D_DrawImageAtRotated(mk, MM_CX + ox * MM_SCALE, MM_CY + oy * MM_SCALE, 0.45f, (float)M_PI - yaw, NULL, 1.0f, 1.0f);
 	/* frame over the map: vine wreath base, bevelled rim and inner shadow (tools/mapart.py frame) */
-	C2D_Image ring = C2D_SpriteSheetGetImage(frame, 0);
-	C2D_DrawImageAt(ring, MM_CX - ring.subtex->width / 2.0f, MM_CY - ring.subtex->height / 2.0f, 0.46f, NULL, 1.0f, 1.0f);
 }
 
 void hud_draw(float px, float pz, float yaw)
 {
 	ui_sand(320, 240);
+	C2D_ViewReset();
+	C2D_ViewScale(STATUS_SCALE, STATUS_SCALE);
 	draw_status();
+	C2D_ViewReset(); /* map: scale about its own centre, then move it to the top-right */
+	C2D_ViewTranslate(MAP_CX, MAP_CY);
+	C2D_ViewScale(MAP_SCALE, MAP_SCALE);
+	C2D_ViewTranslate(-MM_CX, -MM_CY);
 	draw_minimap(px, pz, yaw);
+	C2D_ViewReset();
 }
 
-bool hud_items_hit(int x, int y)
+/* Touch button under (x, y): HUD_BTN_ITEMS / MAKE / SAVE, or -1 */
+int hud_button_hit(int x, int y)
 {
-	float dx = x - BTN_X, dy = y - BTN_Y;
-	return dx * dx + dy * dy <= BTN_R * BTN_R;
+	for (int b = 0; b < HUD_BTN_COUNT; b++) {
+		float dx = x - (BTN_W / 2 + b * BTN_W), dy = y - BTN_Y;
+		if (dx * dx + dy * dy <= BTN_R * BTN_R) return b;
+	}
+	return -1;
 }
 
-void hud_items_button(bool pressed)
+void hud_buttons_draw(int pressed)
 {
-	C2D_Image ic = C2D_SpriteSheetGetImage(items_btn, pressed ? 2 : 0), lb = C2D_SpriteSheetGetImage(items_btn, 1);
-	C2D_DrawImageAt(ic, BTN_X - ic.subtex->width / 2.0f, BTN_Y - ic.subtex->height / 2.0f, 0.6f, NULL, 1.0f, 1.0f);
-	C2D_DrawImageAt(lb, BTN_X - lb.subtex->width * 0.3f, BTN_Y + 22.0f, 0.6f, NULL, 0.6f, 0.6f);
+	for (int b = 0; b < HUD_BTN_COUNT; b++) {
+		float cx = BTN_W / 2 + b * BTN_W;
+		C2D_Image ic = C2D_SpriteSheetGetImage(items_btn, b * 3 + (b == pressed ? 2 : 0));
+		C2D_Image lb = C2D_SpriteSheetGetImage(items_btn, b * 3 + 1);
+		float ls = (BTN_W - 2) / lb.subtex->width < 0.6f ? (BTN_W - 2) / lb.subtex->width : 0.6f; /* label fits the cell */
+		C2D_DrawImageAt(ic, cx - ic.subtex->width / 2.0f, BTN_Y - ic.subtex->height / 2.0f, 0.6f, NULL, 1.0f, 1.0f);
+		C2D_DrawImageAt(lb, cx - lb.subtex->width * ls / 2, BTN_Y + 24.0f, 0.6f, NULL, ls, ls);
+	}
 }
 
 /* Top-screen corner tab for the first-person toggle (3DS control hint, after the user's sketch): slim panel with a

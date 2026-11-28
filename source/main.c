@@ -78,7 +78,7 @@ static float cam_yaw = CAM_YAW;
 static bool fp, zl_held;
 static float fp_yaw, fp_pitch, fp_blend;
 static bool paused; /* pause menu (pause.c) open on the top screen */
-static bool items_pressed; /* touch Items button held */
+static int btn_pressed = -1; /* touch button held (HUD_BTN_*) */
 /* Gameplay start (as in the original after the beach scene): fade in from black over the first tutorials, then
  * "You got a bag!" / "You got Key Item: Lighter!", each closed with A; the island waits until they are read.
  * shortcut: fade length by eye; the Wii fade and message window timing are not traced. */
@@ -297,7 +297,7 @@ static void game_draw(void)
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
-	hud_items_button(items_pressed || paused);
+	hud_buttons_draw(btn_pressed);
 	ui_say_draw();
 }
 
@@ -464,12 +464,14 @@ int main(void)
 			} else {
 				game_update(down, held);
 				if (down & KEY_START) paused = pause_open(); /* 3DS: START = the Wii pause button */
-				items_pressed = false;
+				btn_pressed = -1;
 				if (held & KEY_TOUCH) {
 					touchPosition tp;
 					hidTouchRead(&tp);
-					items_pressed = hud_items_hit(tp.px, tp.py);
-					if ((down & KEY_TOUCH) && items_pressed && start_msg >= ui_start_count()) paused = pause_open_items();
+					btn_pressed = hud_button_hit(tp.px, tp.py);
+					if ((down & KEY_TOUCH) && btn_pressed >= 0 && start_msg >= ui_start_count())
+						paused = btn_pressed == HUD_BTN_ITEMS ? pause_open_items()
+						       : btn_pressed == HUD_BTN_MAKE ? pause_open_make() : pause_open_save();
 				}
 			}
 		}
