@@ -35,10 +35,10 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
 #define MARKER_DIV  5.0f
 /* 3DS circle in the bottom-right corner (tools/convert.py MM_*): the Wii's 128-map-px window is shown scaled
  * into the MM_MASK square, so markers scale by MM_MASK / 128 too */
-#define MM_CX 256.0f
-#define MM_CY 176.0f
-#define MM_R  32.0f
-#define MM_MASK 68.0f
+#define MM_CX 246.0f
+#define MM_CY 166.0f
+#define MM_R  37.0f
+#define MM_MASK 78.0f
 #define MM_SCALE (MM_MASK / (MAP_WINDOW * MAP_PX))
 
 static C2D_SpriteSheet hud, map, icons, mask, frame;

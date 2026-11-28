@@ -177,9 +177,8 @@ HUD_TEX_IMAGE = {**{t: t for t in range(11)}, 11: 11, 12: 21, 13: 22, 14: 32, 15
                  19: 55, 20: 59, 21: 61}
 HUD_ELEMENTS = 29  # first character's set (the second, for two players, follows)
 # Bottom-screen minimap circle (3DS layout choice); the sand mask is cut to match the tiled sand background.
-# Small round minimap in the bottom-right corner: the status display's vine wreath (COM_P_FRAME01) at 1.5x (keeps the
-# 96-px art sharp) as the base, a clean bevelled rim covering its inner vines, the map inside (tools/mapart.py).
-MM_CX, MM_CY, MM_R, MM_MASK, MM_FSCALE, MM_RIM = 256, 176, 32, 68, 1.5, 4
+# Round minimap filling the bottom-right corner under the status display: the vine wreath (COM_P_FRAME01) at 1.75x as the base, a clean bevelled rim covering its inner vines, the map inside (tools/mapart.py).
+MM_CX, MM_CY, MM_R, MM_MASK, MM_FSCALE, MM_RIM = 246, 166, 37, 78, 1.75, 5
 
 def hud_assets():
     """ui/hud.t3x (every status image, sprite = TPL image index) + ui/hud.lay ('CHUD': u32 n, n x {u32 image,
