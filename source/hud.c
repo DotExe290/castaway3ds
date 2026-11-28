@@ -206,9 +206,16 @@ void hud_context_draw(int action)
 {
 	if (action == ITEM_ACT_NONE) return;
 	C2D_Image a = C2D_SpriteSheetGetImage(ctx, 0), ic = C2D_SpriteSheetGetImage(ctx, action == ITEM_ACT_PICK ? 1 : 2);
-	float h = ic.subtex->height, x = 200.0f - (a.subtex->width + 2 + ic.subtex->width) / 2.0f;
-	C2D_DrawImageAt(a, x, 8 + (h - a.subtex->height) / 2, 0.9f, NULL, 1.0f, 1.0f);
-	C2D_DrawImageAt(ic, x + a.subtex->width + 2, 8, 0.9f, NULL, 1.0f, 1.0f);
+	/* 24 px each (0.75 of the 32 px art keeps the A's lettering crisp), on a dark rounded backdrop for contrast */
+	const float sc = 0.75f, pad = 3.0f, gap = 3.0f;
+	float aw = a.subtex->width * sc, iw = ic.subtex->width * sc, h = ic.subtex->height * sc;
+	float w = aw + gap + iw, x = 200.0f - w / 2.0f, y = 8.0f;
+	u32 back = C2D_Color32(0x1c, 0x14, 0x0c, 170);
+	C2D_DrawRectSolid(x - pad + h / 2, y - pad, 0.89f, w + 2 * pad - h, h + 2 * pad, back);
+	C2D_DrawEllipseSolid(x - pad, y - pad, 0.89f, h + 2 * pad, h + 2 * pad, back);
+	C2D_DrawEllipseSolid(x + w + pad - h - 2 * pad, y - pad, 0.89f, h + 2 * pad, h + 2 * pad, back);
+	C2D_DrawImageAt(a, x, y + (h - a.subtex->height * sc) / 2, 0.9f, NULL, sc, sc);
+	C2D_DrawImageAt(ic, x + aw + gap, y, 0.9f, NULL, sc, sc);
 }
 
 /* Top-screen corner tab for the first-person toggle (3DS control hint, after the user's sketch): slim panel with a

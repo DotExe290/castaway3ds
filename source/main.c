@@ -46,7 +46,10 @@ static const char *const opening[] = { "7100", "7101", "7102", "7103", "7104", "
 static C3D_RenderTarget *top, *bottom;
 static Mesh stage, stage_objs, shadow; /* stage_objs: OBJSET trees, bushes, palms and their ground shadows (convert.py stage_objects) */
 static Skel *player;
-static Anim *anim_stand, *anim_run;
+static Anim *anim_stand, *anim_run, *anim_squat_down, *anim_squat_up;
+/* Picking something up: Aidan crouches and stands (his e01_squdown / e01_squatup motions from scene 0000).
+ * shortcut: the Wii pick-up motion id in chr_mot_12.bin is not traced; these are his own crouch motions. */
+static float pick_t = -1.0f; /* time into the pick-up, < 0 when not picking up */
 static Sound *snd_walk[11], *amb_beach, *amb_waves, *snd_fp_on, *snd_fp_off;
 static Sound *snd_item[5], *snd_item_fall, *snd_txt; /* by ITEM_EV_: -, SYS_ITEMGET, -, PC_ACT_TREE, G_ITEM_HIT_GROUND */
 #define CH_ITEM 18
@@ -155,9 +158,14 @@ static void game_update(u32 down, u32 held)
 	if (ev == ITEM_EV_FULL) ui_say(MSG_BAG_FULL);
 	if (ev == ITEM_EV_SHAKE) sound_play(snd_item_fall, CH_ITEM_FALL, false, 1.0f); /* G_ITEM_FALL_GROUND as it drops */
 	if (snd_item[ev]) sound_play(snd_item[ev], CH_ITEM, false, 1.0f);
+	if (ev == ITEM_EV_PICK) pick_t = 0.0f;
 	hobo_update(pc.x, pc.z);
 	fp_blend += (fp ? 1.0f : -1.0f) / (30.0f * FP_ZOOM_SECONDS);
 	fp_blend = fp_blend < 0.0f ? 0.0f : fp_blend > 1.0f ? 1.0f : fp_blend;
+#ifdef AUTOSTART_PICK /* debug: repeat the pick-up motion */
+	if (pick_t < 0.0f) pick_t = 0.0f;
+#endif
+	if (pick_t >= 0.0f) cp.dx = cp.dy = 0; /* stays put while crouching */
 	pc.moving = (cp.dx * cp.dx + cp.dy * cp.dy) > PAD_DEADZONE * PAD_DEADZONE;
 	if (pc.moving) {
 		float len = sqrtf((float)(cp.dx * cp.dx + cp.dy * cp.dy));
@@ -185,7 +193,16 @@ static void game_update(u32 down, u32 held)
 	if (!reading) survival_tick(); /* the clock and stats wait while the start messages are read */
 	pc.anim_t += 1.0f / 30.0f;
 	const Anim *a = pc.moving ? anim_run : anim_stand;
-	skel_pose(player, a, pc.anim_t, true);
+	float at = pc.anim_t;
+	bool loop = true;
+	if (pick_t >= 0.0f) { /* crouch down, then up, then back to standing */
+		float d = anim_length(anim_squat_down), u = anim_length(anim_squat_up);
+		pick_t += 1.0f / 30.0f;
+		if (pick_t < d) { a = anim_squat_down; at = pick_t; loop = false; }
+		else if (pick_t < d + u) { a = anim_squat_up; at = pick_t - d; loop = false; }
+		else pick_t = -1.0f;
+	}
+	skel_pose(player, a, at, loop);
 	/* Footsteps: PC_ACT_WALK09 each time a foot bone reaches the bottom of its stride in the run motion.
 	 * shortcut: contact read from the posed feet and the volume set by ear; the Wii's own PC_ACT_WALK* trigger
 	 * code is not traced yet. */
@@ -294,6 +311,10 @@ static void game_draw(void)
 	else {
 		hud_badge_draw(fp, zl_held);
 		if (!fp && start_msg >= ui_start_count()) hud_context_draw(items_action(pc.x, pc.y, pc.z));
+#ifdef DEBUG_ITEMS
+		{ extern void items_debug(float, float, char *, int); char m[96]; items_debug(pc.x, pc.z, m, sizeof(m));
+		  char m2[160]; snprintf(m2, sizeof(m2), "%s pc=%.0f,%.1f,%.0f", m, pc.x, pc.y, pc.z); font_draw(m2, 4, 220, 0.95f, 0.5f, C2D_Color32(0, 255, 0, 255)); }
+#endif
 	}
 	if (!paused && start_msg < ui_start_count()) ui_dialog(ui_start_line(start_msg), 40, 128, -1); /* top screen, lower half */
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
@@ -378,6 +399,8 @@ int main(void)
 	       && objcol_load("romfs:/stage/area00_objcol.bin")
 	       && (player = skel_load("romfs:/chr/chr01.cskn", "romfs:/chr/chr01"))
 	       && (anim_stand = anim_load("romfs:/anim/e01_stand.canm"))
+	       && (anim_squat_down = anim_load("romfs:/anim/e01_squdown.canm"))
+	       && (anim_squat_up = anim_load("romfs:/anim/e01_squatup.canm"))
 	       && (anim_run = anim_load("romfs:/anim/01_run.canm"))
 	       && sky_load();
 	for (int i = 1; i <= 10; i++) { char p[40]; snprintf(p, sizeof(p), "romfs:/snd/walk%02d.cdsp", i); snd_walk[i] = sound_load(p); }
@@ -419,6 +442,11 @@ int main(void)
 	item_use(5);
 	item_use(inv_count() - 1);
 #endif
+#endif
+#ifdef AUTOSTART_NEAR_ITEM /* debug: skip the start messages and stand next to the beach water bottle (26, -2) */
+	start_msg = ui_start_count();
+	pc.x = 32.0f; pc.z = -2.0f;
+	ground_height(pc.x, pc.z, pc.y + 50.0f, &pc.y);
 #endif
 #ifdef AUTOSTART_TURN /* debug: turn Aidan and the camera by this many degrees */
 	pc.yaw += AUTOSTART_TURN * (TWO_PI / 360.0f);

@@ -205,6 +205,14 @@ static void in_reach(float px, float py, float pz, int *best, int *shake)
 }
 
 /* What A would do here: ITEM_ACT_PICK, ITEM_ACT_SHAKE or ITEM_ACT_NONE (for the context icon). */
+#ifdef DEBUG_ITEMS
+void items_debug(float px, float pz, char *out, int n)
+{
+	float bd = 1e9f; int bi = -1;
+	for (int i = 0; i < n_placed; i++) { float dx = placed[i].r.x - px, dz = placed[i].r.z - pz, d = dx * dx + dz * dz; if (d < bd) { bd = d; bi = i; } }
+	snprintf(out, n, "n=%d near=%d d=%.1f st=%d hung=%d y=%.1f", n_placed, bi, sqrtf(bd), bi >= 0 ? placed[bi].state : -1, bi >= 0 ? placed[bi].hung : -1, bi >= 0 ? placed[bi].y : 0.0f);
+}
+#endif
 int items_action(float px, float py, float pz)
 {
 	int best, shake;
