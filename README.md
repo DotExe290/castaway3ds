@@ -43,7 +43,9 @@ Castaway3DS is a compatibility engine that runs the original game's data on a Ne
 - [x] Survival stats draining at the Wii rates, game clock (24 real minutes per day) and day/night sky blending
 - [x] Round minimap with Aidan's direction marker
 - [x] Trees, bushes, palms and their ground shadows placed from the stage layout; soft shadow under Aidan
-- [ ] Interaction, items and tutorials on the first beach
+- [x] Items on the beach from the original spawn tables; pick up with A, shake coconuts off palms, bag on the touch screen
+- [x] Hobo the dog follows Aidan (stand-in follow AI)
+- [ ] Tutorials, Aidan's backpack, tree sway, Hobo's original AI
 
 ## 🎮 Controls
 
@@ -53,8 +55,9 @@ Castaway3DS is a compatibility engine that runs the original game's data on a Ne
 | C-Stick | Camera |
 | L | Re-centre camera |
 | ZL | Toggle first-person view (look around with the sticks) |
-| A / touch | Confirm |
-| B | Back |
+| A / touch | Confirm; in game: pick up an item, or shake a palm/tree to drop what hangs on it |
+| Y / bag button (touch screen) | Open or close the bag |
+| B | Back; closes the bag |
 | START | Next cutscene / back to title |
 | SELECT or tap the bottom strip | Skip the whole intro |
 
@@ -91,6 +94,12 @@ romfs/         Converted data (generated, git-ignored)
 ```
 
 ## 📜 Update log
+
+### 2026-11-30 (later)
+- **Items on the beach:** the 70 pick-ups of the first area come straight from the game's own spawn tables, with their real models and names: water bottle, twigs, driftwood, sticks, vines, seaweed, red fruit and coconuts.
+- **Pick up with A.** Coconuts, sticks and vines hang in the palms and trees; press A underneath to shake one loose, then pick it up.
+- **Bag:** a round vine-ringed bag button left of the minimap (or Y) opens your inventory; a short "Got ..." note shows each pick-up.
+- **Hobo** the dog follows Aidan around the island with his own idle, walk and run animations and a shadow.
 
 ### 2026-11-30
 - **Trees and shadows:** all 180+ palms, bushes, small trees, jungle tree walls and vines are placed from the island's own layout markers, with their painted ground shadows, in gameplay and in the beach scene.

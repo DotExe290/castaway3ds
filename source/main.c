@@ -48,6 +48,7 @@ static Sound *snd_step, *amb_beach, *amb_waves, *snd_fp_on, *snd_fp_off;
 enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
 #define SHADOW_R    8.0f
 #define SHADOW_LIFT 0.3f
+#define HOBO_SHADOW 0.7f /* shortcut: dog shadow relative to Aidan's, by eye */
 #define AMB_GAME_VOL 0.25f /* user request: beach ambience at a quarter of full volume */
 static C2D_TextBuf text_buf;
 
@@ -61,7 +62,10 @@ static float cam_yaw = CAM_YAW;
 #define FP_LOOK_DEG   2.0f
 #define FP_PITCH_MAX  1.0f   /* radians */
 static bool fp, zl_held;
-static float fp_yaw, fp_pitch, fp_blend; /* fp_blend 0 = third person, 1 = first person */
+static float fp_yaw, fp_pitch, fp_blend;
+static bool bag_open, bag_pressed; /* touch-screen bag (items.c) */
+static int got_kind = -1; static float got_time; /* last pick-up note */
+#define GOT_SECONDS 2.0f /* fp_blend 0 = third person, 1 = first person */
 #define FP_ZOOM_SECONDS 0.5f /* camera glide into/out of Aidan's head (3DS presentation) */
 
 static float wrap_angle(float a)
@@ -87,6 +91,9 @@ static void game_start(void)
 	expr_reset(&pc.expr);
 	fp = false;
 	fp_blend = 0.0f;
+	bag_open = false; got_kind = -1;
+	items_reset();
+	hobo_start(pc.x, pc.y, pc.z, pc.yaw);
 	survival_start();
 	sound_play(amb_beach, CH_AMB_BEACH, true, AMB_GAME_VOL);
 	sound_play(amb_waves, CH_AMB_WAVES, true, AMB_GAME_VOL);
@@ -115,6 +122,20 @@ static void game_update(u32 down, u32 held)
 		cp.dx = cp.dy = 0; /* no walking while looking */
 	}
 	zl_held = held & KEY_ZL;
+	/* bag: tap the button (or Y) to open/close; B closes */
+	bag_pressed = false;
+	if (held & KEY_TOUCH) {
+		touchPosition tp;
+		hidTouchRead(&tp);
+		bag_pressed = hud_bag_hit(tp.px, tp.py);
+		if ((down & KEY_TOUCH) && bag_pressed) bag_open = !bag_open;
+	}
+	if (down & KEY_Y) bag_open = !bag_open;
+	if (down & KEY_B) bag_open = false;
+	int got = items_update(pc.x, pc.y, pc.z, (down & KEY_A) && !fp);
+	if (got >= 0) { got_kind = got; got_time = GOT_SECONDS; }
+	if (got_time > 0.0f) got_time -= 1.0f / 30.0f;
+	hobo_update(pc.x, pc.z);
 	fp_blend += (fp ? 1.0f : -1.0f) / (30.0f * FP_ZOOM_SECONDS);
 	fp_blend = fp_blend < 0.0f ? 0.0f : fp_blend > 1.0f ? 1.0f : fp_blend;
 	pc.moving = (cp.dx * cp.dx + cp.dy * cp.dy) > PAD_DEADZONE * PAD_DEADZONE;
@@ -195,6 +216,7 @@ static void game_draw(void)
 	sky_draw(&view, eye.x, eye.y, eye.z, sky_w);
 	render_mesh(&stage, &view);
 	render_mesh(&stage_objs, &view);
+	items_draw(&view);
 	sea_draw(&view);
 	/* Blob shadow (Character/shadow.tpl) flat on the ground under Aidan's feet.
 	 * shortcut: radius and lift chosen to fit Aidan (~28 units tall, CAM_OFS_Y 25); the Wii character shadow draw is
@@ -204,6 +226,14 @@ static void game_draw(void)
 	Mtx_Scale(&model, SHADOW_R, 1.0f, SHADOW_R);
 	Mtx_Multiply(&mv, &view, &model);
 	render_mesh(&shadow, &mv);
+	float hp[3];
+	hobo_pos(hp);
+	Mtx_Identity(&model);
+	Mtx_Translate(&model, hp[0], hp[1] + SHADOW_LIFT, hp[2], true);
+	Mtx_Scale(&model, SHADOW_R * HOBO_SHADOW, 1.0f, SHADOW_R * HOBO_SHADOW);
+	Mtx_Multiply(&mv, &view, &model);
+	render_mesh(&shadow, &mv);
+	hobo_draw(&view);
 	Mtx_Identity(&model);
 	Mtx_Translate(&model, pc.x, pc.y, pc.z, true);
 	Mtx_RotateY(&model, pc.yaw, true);
@@ -220,6 +250,7 @@ static void game_draw(void)
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
+	hud_buttons_draw(bag_open, bag_pressed, got_kind, got_time > 0.5f ? 1.0f : got_time / 0.5f);
 }
 
 /* 3DS-only: skip the remaining opening scenes straight to gameplay (SELECT, or tap the bottom strip). */
@@ -269,7 +300,7 @@ int main(void)
 	settings_load();
 	settings_apply();
 	text_buf = C2D_TextBufNew(256);
-	bool ok = menu_load() && ui_load() && hud_load()
+	bool ok = menu_load() && ui_load() && hud_load() && items_load() && hobo_load()
 	       && mesh_load_static(&stage, "romfs:/stage/area00.cmsh", "romfs:/stage/area00")
 	       && mesh_load_static(&shadow, "romfs:/chr/shadow.cmsh", "romfs:/chr/shadow")
 	       && mesh_load_static(&stage_objs, "romfs:/stage/area00_obj.cmsh", "romfs:/stage/area00_obj")

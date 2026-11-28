@@ -52,9 +52,26 @@ float survival_stat(int i);
 u32 survival_time_ms(void);
 int survival_day(void);
 void survival_sky_weights(float w[4]);
+/* hobo.c */
+bool hobo_load(void);
+void hobo_start(float px, float py, float pz, float pyaw);
+void hobo_update(float px, float pz);
+void hobo_pos(float out[3]);
+void hobo_draw(const C3D_Mtx *view);
+/* items.c */
+bool items_load(void);
+void items_reset(void);
+int items_update(float px, float py, float pz, bool act);
+void items_draw(const C3D_Mtx *view);
+const char *item_name(int kind);
+int inv_count(void);
+int inv_kind(int i);
+int inv_amount(int i);
 /* hud.c */
 bool hud_load(void);
 void hud_draw(float px, float pz, float yaw);
+void hud_buttons_draw(bool bag_open, bool bag_pressed, int got_kind, float got_alpha);
+bool hud_bag_hit(int x, int y);
 void hud_badge_draw(bool first_person, bool pressed);
 void sea_draw(const C3D_Mtx *view);
 bool skel_bone_pos(const Skel *s, const char *name, float out[3]);

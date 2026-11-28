@@ -1,0 +1,78 @@
+/* Hobo, Aidan's dog (Dog01, romfs:/chr/kind3.cskn; pet motions from Character/chr_mot_pet.bin set 001).
+ * Follows Aidan: runs when far behind, walks when close, sits idle facing him once beside him.
+ * shortcut: the Wii pet AI is not traced yet; the follow distances, walk speed and start offset below are 3DS
+ * stand-ins sized to the dog. Movement reuses the player step (FUN_8004d3dc: PC_STEP per frame, facing blend
+ * 0.15). Upgrade from the pet controller once found (callers of the chr_mot_pet archive loaded by FUN_800682d0). */
+#include "common.h"
+#include <math.h>
+
+#define DOG_STEP_RUN   2.5f   /* = PC_STEP (r2-0x7ac4) */
+#define DOG_STEP_WALK  1.0f
+#define DOG_TURN_BLEND 0.15f  /* = PC_TURN_BLEND (r2-0x7aa4) */
+#define DOG_RUN_FROM   60.0f
+#define DOG_WALK_FROM  28.0f
+#define DOG_STOP_AT    20.0f
+#define DOG_START_BACK 24.0f  /* starts this far behind Aidan */
+
+static Skel *dog;
+static Anim *a_idle, *a_walk, *a_run;
+static struct { float x, y, z, yaw, t; const Anim *cur; } h;
+
+bool hobo_load(void)
+{
+	return (dog = skel_load("romfs:/chr/kind3.cskn", "romfs:/chr/kind3"))
+	    && (a_idle = anim_load("romfs:/anim/dog_idle.canm"))
+	    && (a_walk = anim_load("romfs:/anim/dog_walk.canm"))
+	    && (a_run = anim_load("romfs:/anim/dog_run.canm"));
+}
+
+static float wrap(float a)
+{
+	while (a > (float)M_PI) a -= 2.0f * (float)M_PI;
+	while (a < -(float)M_PI) a += 2.0f * (float)M_PI;
+	return a;
+}
+
+void hobo_start(float px, float py, float pz, float pyaw)
+{
+	h.x = px - sinf(pyaw) * DOG_START_BACK;
+	h.z = pz - cosf(pyaw) * DOG_START_BACK;
+	h.y = py;
+	ground_height(h.x, h.z, py + 50.0f, &h.y);
+	h.yaw = pyaw;
+	h.t = 0.0f;
+	h.cur = a_idle;
+}
+
+void hobo_update(float px, float pz)
+{
+	float dx = px - h.x, dz = pz - h.z, d = sqrtf(dx * dx + dz * dz);
+	const Anim *want = h.cur;
+	float step = 0.0f;
+	if (d > DOG_RUN_FROM) want = a_run;
+	else if (d > DOG_WALK_FROM && h.cur == a_idle) want = a_walk;
+	else if (d < DOG_STOP_AT) want = a_idle;
+	if (want == a_run) step = DOG_STEP_RUN;
+	else if (want == a_walk) step = DOG_STEP_WALK;
+	if (want == a_run && d < DOG_WALK_FROM) want = a_walk, step = DOG_STEP_WALK; /* ease back down when caught up */
+	if (d > 0.01f) h.yaw += wrap(atan2f(dx, dz) - h.yaw) * DOG_TURN_BLEND;
+	if (step > 0.0f) {
+		float nx = h.x + sinf(h.yaw) * step, nz = h.z + cosf(h.yaw) * step, ny;
+		if (ground_height(nx, nz, h.y + 50.0f, &ny)) { h.x = nx; h.z = nz; h.y = ny; }
+	}
+	if (want != h.cur) { h.cur = want; h.t = 0.0f; }
+	h.t += 1.0f / 30.0f;
+}
+
+void hobo_pos(float out[3]) { out[0] = h.x; out[1] = h.y; out[2] = h.z; }
+
+void hobo_draw(const C3D_Mtx *view)
+{
+	C3D_Mtx model, mv;
+	skel_pose(dog, h.cur, h.t, true);
+	Mtx_Identity(&model);
+	Mtx_Translate(&model, h.x, h.y, h.z, true);
+	Mtx_RotateY(&model, h.yaw, true);
+	Mtx_Multiply(&mv, view, &model);
+	render_mesh(skel_mesh(dog), &mv);
+}

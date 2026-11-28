@@ -180,6 +180,7 @@ HUD_ELEMENTS = 29  # first character's set (the second, for two players, follows
 # Round minimap filling the bottom-right corner under the status display: the vine wreath (COM_P_FRAME01) at 1.75x as the base, a clean bevelled rim covering its inner vines, the map inside (tools/mapart.py).
 BADGE_W, BADGE_H = 48, 20  # first-person hint tab, top-left of the top screen (3DS layout)
 MM_CX, MM_CY, MM_R, MM_MASK, MM_FSCALE, MM_RIM = 246, 166, 37, 78, 1.75, 5
+BUTTON_SIZE = 36
 
 def hud_assets():
     """ui/hud.t3x (every status image, sprite = TPL image index) + ui/hud.lay ('CHUD': u32 n, n x {u32 image,
@@ -242,6 +243,8 @@ def hud_assets():
     # vine colours sampled from the wreath art
     vine = (0x9a, 0x8c, 0x5c)
     sheet("badge", [(BADGE_W, BADGE_H, 0, mapart.corner_tab(BADGE_W, BADGE_H, (0x4a, 0x3c, 0x26, 170), vine, (0x5a, 0xa0, 0x30)))])
+    # touch buttons left of the minimap (3DS layout): bag = inventory
+    sheet("buttons", [(BUTTON_SIZE, BUTTON_SIZE, 0, mapart.round_button(BUTTON_SIZE, (0x4a, 0x3c, 0x26, 190), vine, (0x5a, 0xa0, 0x30), "bag"))])
     return len(ims), len(els)
 
 def sky():
@@ -365,6 +368,7 @@ def main():
         f.write(b"CSPN" + struct.pack("<4f", chr0[0][3], chr0[1][3], chr0[2][3], math.atan2(chr0[0][2], chr0[2][2])))
     print("area00 collision: %d tris; CHR_00 spawn %s" % (cv // 3, [round(chr0[r][3], 1) for r in range(3)]))
     print("area00 trees/shadows: %d tris, %d batches" % stage_objects(a, e, lz, world))
+    print("area00 items placed/kinds:", stage_items(a, e, lz, world))
     c = read("Character/chr.bin"); e = wiiarc.parse(c)
     print("chr01 verts/tris/bones:", zmb.convert_skinned(c[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "chr", "chr01.cskn")),
           "textures:", tpl_to_t3x(c, e[1][1], os.path.join(OUT, "chr", "chr01"), character=True))
@@ -387,6 +391,15 @@ def main():
     for kind, entry in ((0, 0), (1, 3), (4, 6), (5, 9), (2, 12), (3, 15)):
         zmb.convert_skinned(c[e[entry][1]:e[entry][1] + e[entry][2]], os.path.join(OUT, "chr", "kind%d.cskn" % kind))
         tpl_to_t3x(c, e[entry + 1][1], os.path.join(OUT, "chr", "kind%d" % kind), character=True)
+
+    # Hobo (the dog, chr.bin entry 15 = kind 3 above): story 1 loads Character/chr_mot_pet.bin as its pet motions
+    # (FUN_800682d0); set 001 is the dog's (its bones match Dog01, set 000 matches Saru01).
+    # shortcut: clip roles picked by shape, not from the pet AI's motion ids (not traced): 000 = 240-frame still
+    # pose (idle), 002 = 48-frame leg cycle (walk), 001 = 30-frame leg cycle (run).
+    p = read("Character/chr_mot_pet.bin")
+    dog = wiiarc.parse(p, wiiarc.parse(p)[1][1])
+    for name, i in (("dog_idle", 0), ("dog_run", 1), ("dog_walk", 2)):
+        zab.convert(p[dog[i][1]:dog[i][1] + dog[i][2]], os.path.join(OUT, "anim", name + ".canm"))
 
     import scene
     for sid in OPENING_SCENES:
@@ -413,6 +426,94 @@ def blob_shadow():
 STAGE_OBJECTS = {"bush01": 11, "bush02": 12, "lowyashi01": 13, "lowyashi02": 14, "minitree01": 15, "minitree02": 16,
                  "minitree03": 17, "minitree04": 18, "treewall01": 19, "tuta01": 25, "rolltree01": 26, "shadow01": 27,
                  "tree01": 29, "treeshdw01": 30, "yashi01": 31, "yashi02": 32, "yashisdw01": 33, "yashisdw02": 34}
+
+# Item tables in main.dol (CkyEventManager / item manager):
+#   0x802c3018  u32[26] item count per category; item id = category * 1000 + sub
+#   0x802b0af0  0x34-byte item rows, row[1] = sub + 1; kind = index of the row (FUN_8007b524)
+#   0x802d4d18  per-area (count << 24, list) pairs, two per area; first = event list of 0x18-byte records
+#               (FUN_800782a4): s8 RANDOMOBJSET_ index (-1 = hung on a placed object), char *object node name,
+#               u32 flags, u32 item id, u8 +0x13 type
+# Item models (item/item.bin, model + TPL pairs) are named by their first texture: category letter A.. + "_%03d" % (sub+1)
+# (6040 Coconut -> G_041). Names: Text/ENG/TextLink.bin section 5, one string per kind.
+DOL_ITEM_COUNTS, DOL_ITEM_ROWS, DOL_AREA_EVENTS = 0x802c3018, 0x802b0af0, 0x802d4d18
+ITEM_EVENT_SPECIAL = 24999  # FUN_800782a4: ids above this are event triggers, not pick-ups
+
+def item_kind(d, iid):
+    """FUN_8007b524: item id -> kind (row index in the 0x802b0af0 table)."""
+    cnt = d.u32(DOL_ITEM_COUNTS, 26)
+    c, sub = divmod(iid, 1000)
+    base = sum(cnt[:c])
+    for j in range(cnt[c]):
+        if d.u32(DOL_ITEM_ROWS + (base + j) * 0x34 + 4)[0] == sub + 1:
+            return base + j
+    return base
+
+def item_names():
+    """Text/ENG/TextLink.bin section 5: u32 count at 0x28, then (offset, 0) pairs at 0x60, offsets from 0x20."""
+    b = read("Text/ENG/TextLink.bin")
+    _, o, _ = wiiarc.parse(b)[5]
+    n = struct.unpack_from(">I", b, o + 0x28)[0]
+    out = []
+    for k in range(n):
+        so = o + 0x20 + struct.unpack_from(">I", b, o + 0x60 + k * 8)[0]
+        out.append(b[so:b.index(b"\0", so)].decode("latin1"))
+    return out
+
+def stage_items(a, e, lz, world):
+    """Area 0 pick-ups -> romfs:/item/k<kind>.cmsh (+ textures), romfs:/item/area00.bin, romfs:/item/names.txt.
+    'CITM', u32 n; n x { u16 kind, u8 on_object, u8 pad, f32 x, y, z, lift } (LE); lift = rest height above ground.
+    Ground items sit on their RANDOMOBJSET_ marker lifted by 0.9 x the model's half height (FUN_80070338, type 3:
+    y += [r2-0x7458] * |bound|). shortcut: |bound| is node 1 +0x74 on the Wii; the model's max |y| stands in for it.
+    Items hung on objects (coconuts on palms) take the world position of the object's OBJ_<n> node."""
+    import dol, re
+    d = dol.Dol(os.path.join(ROOT, "original_assets", "extracted", "DATA", "sys", "main.dol"))
+    count, lst = d.u32(DOL_AREA_EVENTS, 2)
+    count >>= 24
+    ib = read("item/item.bin"); ie = wiiarc.parse(ib)
+    by_tex = {}
+    for i in range(0, len(ie), 2):
+        zm = zmb.Zmb(ib[ie[i][1]:ie[i][1] + ie[i][2]])
+        if zm.textures:
+            by_tex.setdefault(zm.textures[0].lower()[:5], i)  # "G_041.tga" / "C_001_01.tga" -> "g_041"
+    os.makedirs(os.path.join(OUT, "item"), exist_ok=True)
+    rand = {int(m.group(1)): world[lz.node_index[n]] for n in lz.node_index for m in [re.match(r"RANDOMOBJSET_(\d+)$", n)] if m}
+    models, recs = {}, []
+    for r in range(count):
+        rec = d.read(lst + r * 0x18, 0x18)
+        idx = rec[0] if rec[0] != 0xff else -1
+        name_p, _, iid = struct.unpack_from(">III", rec, 4)
+        if iid > ITEM_EVENT_SPECIAL:
+            continue
+        kind = item_kind(d, iid)
+        c, sub = divmod(iid, 1000)
+        key = "%s_%03d" % (chr(ord("a") + c), sub + 1)
+        if key not in by_tex:
+            print("item %d (%s): no model" % (iid, key)); continue
+        if kind not in models:
+            mi = by_tex[key]
+            zb = ib[ie[mi][1]:ie[mi][1] + ie[mi][2]]
+            zmb.convert(zb, os.path.join(OUT, "item", "k%d.cmsh" % kind))
+            tpl_to_t3x(ib, ie[mi + 1][1], os.path.join(OUT, "item", "k%d" % kind))
+            zm = zmb.Zmb(zb); w = zm.world_matrices()
+            models[kind] = max(abs(zmb.xform(w[ni], v[2])[1]) for ni, _, tri in zm.corners() for v in tri)
+        if idx >= 0:
+            m = rand[idx]
+            pos = (m[0][3], m[1][3] + 0.9 * models[kind], m[2][3])
+        else:
+            nm = d.cstr(name_p)                       # "<object>_<instance>_<OBJ n>", e.g. yashi01_01_02
+            obj, node = nm.rsplit("_", 1)
+            inst = world[lz.node_index["OBJSET_" + obj]]
+            k = STAGE_OBJECTS[obj.rsplit("_", 1)[0]]
+            zm = zmb.Zmb(a[e[k][1]:e[k][1] + e[k][2]])
+            mw = zm.world_matrices()[zm.node_index["OBJ_" + node]]
+            wm = zmb.mat_mul(inst, mw)
+            pos = (wm[0][3], wm[1][3], wm[2][3])
+        recs.append(struct.pack("<HBx4f", kind, idx < 0, *pos, 0.9 * models[kind]))
+    with open(os.path.join(OUT, "item", "area00.bin"), "wb") as f:
+        f.write(b"CITM" + struct.pack("<I", len(recs)) + b"".join(recs))
+    with open(os.path.join(OUT, "item", "names.txt"), "w", encoding="latin1") as f:
+        f.write("\n".join(item_names()) + "\n")
+    return len(recs), sorted(models)
 
 def stage_objects(a, e, lz, world):
     """Bake every placed OBJSET instance into romfs:/stage/area00_obj.cmsh (+ area00_obj_NN.t3x), same CMSH layout as
