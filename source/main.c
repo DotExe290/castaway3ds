@@ -330,6 +330,11 @@ int main(void)
 	  for (unsigned i = 0; i < sizeof(give) / sizeof(give[0]); i++) inv_add(give[i]); }
 	pause_open(); paused = true;
 	pause_debug_screen(AUTOSTART_PAUSE);
+#ifdef AUTOSTART_EAT /* debug: all stats -50, then eat the first coconut (slot 5) and drink the bottle (last slot) */
+	for (int i = 0; i < STAT_COUNT; i++) survival_add(i, -50.0f);
+	item_use(5);
+	item_use(inv_count() - 1);
+#endif
 #endif
 #ifdef AUTOSTART_TURN /* debug: turn Aidan and the camera by this many degrees */
 	pc.yaw += AUTOSTART_TURN * (TWO_PI / 360.0f);

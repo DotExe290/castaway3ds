@@ -458,7 +458,8 @@ def pause_assets():
                              f32 x, y, pivot x, pivot y, scale x, scale y, alpha, rotation degrees (key 16)} in canvas/2 units,
                              drawn in order.
     recipes.bin 'CRCP': u32 n tabs; per tab u32 count, u32 recipe[count]; u32 n recipes; n x {s32 result kind,
-                        s32 ingredient[5]}; then u8 stack[414] (item row field 4 >> 24)."""
+                        s32 ingredient[5]}; then u8 stack[414] (item row field 4 >> 24),
+                        u8 fullness[414], u8 hydration[414], u8 edible[414] (row fields 8, 9, 11)."""
     import cae, dol
     d = read("Game2D/ENG/Game2D.bin")
     gs = wiiarc.parse(d, wiiarc.parse(d)[0][1])
@@ -520,6 +521,10 @@ def pause_assets():
         out += struct.pack("<6i", rec[2], *rec[3:8])
     stack = [dd.u32(DOL_ITEM_ROWS + k * 0x34 + 16)[0] >> 24 for k in range(414)]
     out += bytes(stack)
+    # eating (FUN_8006f6e8 -> FUN_8006e6bc): row field 8 -> fullness, field 9 -> hydration; field 11 = 1 on exactly the
+    # items eaten/drunk raw (coconut, fruit, water bottles, medicines; 0 on raw fish, seaweed, empty bottles)
+    for f in (8, 9, 11):
+        out += bytes(min(max(dd.u32(DOL_ITEM_ROWS + k * 0x34 + f * 4)[0], 0), 255) for k in range(414))
     open(os.path.join(OUT, "item", "recipes.bin"), "wb").write(out)
     return {n: len(g) for n, g in PAUSE_SCREENS.items()}, RECIPE_COUNT, len(icons)
 

@@ -45,6 +45,13 @@ u32 survival_time_ms(void) { return frames_to_ms(clk.frames); }
 int survival_day(void) { return clk.day; }
 float survival_stat(int i) { return stat[i]; }
 
+/* FUN_800c18cc: add to one stat, clamped to 0..100 */
+void survival_add(int i, float v)
+{
+	float x = stat[i] + v;
+	stat[i] = x > STAT_MAX ? STAT_MAX : x < STAT_MIN ? STAT_MIN : x;
+}
+
 /* One drain step = one game second, FUN_8006ae24 */
 static void drain_second(void)
 {
@@ -52,7 +59,7 @@ static void drain_second(void)
 		float rate = base_rate[i];
 		if (i == STAT_STRENGTH) {
 			if (stat[STAT_HYDRATION] == STAT_MIN) rate += EMPTY_DRAIN;
-			if (stat[STAT_FULLNESS] == STAT_MIN) rate += EMPTY_DRAIN;
+			if (stat[STAT_STAMINA] == STAT_MIN) rate += EMPTY_DRAIN; /* index 2, as in FUN_8006ae24 */
 		}
 		rate *= motion_factor[i];
 		float v = stat[i] + rate * weather_factor[i] / SECONDS_PER_HOUR;

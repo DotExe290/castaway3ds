@@ -64,14 +64,24 @@ void hobo_update(float px, float pz)
 	}
 	if (want != h.cur) { h.cur = want; h.t = 0.0f; }
 	h.t += 1.0f / 30.0f;
+	skel_pose(pet, h.cur, h.t, true);
 }
 
-void hobo_pos(float out[3]) { out[0] = h.x; out[1] = h.y; out[2] = h.z; }
+/* Ground point under his body: the posed root bone (Bip01) turned by his facing, as the player's head bone is.
+ * The monkey's motions keep Bip01 a couple of units off the model origin, so the origin alone misses him. */
+void hobo_pos(float out[3])
+{
+	float b[3] = { 0.0f, 0.0f, 0.0f };
+	skel_bone_pos(pet, "Bip01", b);
+	float c = cosf(h.yaw), s = sinf(h.yaw);
+	out[0] = h.x + c * b[0] + s * b[2];
+	out[1] = h.y;
+	out[2] = h.z - s * b[0] + c * b[2];
+}
 
 void hobo_draw(const C3D_Mtx *view)
 {
 	C3D_Mtx model, mv;
-	skel_pose(pet, h.cur, h.t, true);
 	Mtx_Identity(&model);
 	Mtx_Translate(&model, h.x, h.y, h.z, true);
 	Mtx_RotateY(&model, h.yaw, true);

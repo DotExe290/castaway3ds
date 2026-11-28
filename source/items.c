@@ -31,7 +31,7 @@ static Mesh meshes[MAX_KINDS];
 static char names[NAME_COUNT][28];
 static struct { u16 kind; u8 count; } inv[INV_SLOTS];
 static int n_inv;
-static u8 stack_max[NAME_COUNT];
+static u8 stack_max[NAME_COUNT], food_full[NAME_COUNT], food_drink[NAME_COUNT], edible[NAME_COUNT];
 /* Make recipes (item/recipes.bin from 0x802b5f08): result kind + up to 5 ingredient kinds; tabs list recipe ids */
 #define MAX_RECIPES 80
 #define MAX_TABS 10
@@ -80,9 +80,13 @@ bool items_load(void)
 		if (tab_n[t] > 24) tab_n[t] = 24;
 	}
 	RD(n_recipes);
-	if (n_recipes > MAX_RECIPES || o + n_recipes * 24 + NAME_COUNT > size) { free(d); return false; }
+	if (n_recipes > MAX_RECIPES || o + n_recipes * 24 + 4 * NAME_COUNT > size) { free(d); return false; }
 	memcpy(recipe, d + o, n_recipes * 24);
-	memcpy(stack_max, d + o + n_recipes * 24, NAME_COUNT);
+	o += n_recipes * 24;
+	memcpy(stack_max, d + o, NAME_COUNT);
+	memcpy(food_full, d + o + NAME_COUNT, NAME_COUNT);
+	memcpy(food_drink, d + o + 2 * NAME_COUNT, NAME_COUNT);
+	memcpy(edible, d + o + 3 * NAME_COUNT, NAME_COUNT);
 #undef RD
 	free(d);
 	return true;
@@ -129,6 +133,27 @@ bool inv_take(int kind)
 			return true;
 		}
 	return false;
+}
+
+/* Eat / drink from the bag, FUN_8006f6e8 -> FUN_8006e6bc -> FUN_8006e904: hydration += row field 9, fullness +=
+ * field 8; Red Medicine (330) adds 50 strength and Yellow Medicine (331) 50 stamina (r2-0x7488 = 50.0).
+ * shortcut: a drunk Water Bottle becomes the empty bottle listed before it (322 -> 321 plastic, 324 -> 323 glass),
+ * read off the item list; the Wii bottle swap is not traced. Cooked dishes (kinds 181-261) are not handled yet. */
+#define KIND_RED_MEDICINE    330
+#define KIND_YELLOW_MEDICINE 331
+#define EAT_MEDICINE         50.0f
+int item_use(int slot)
+{
+	if (slot < 0 || slot >= n_inv) return 0;
+	int k = inv[slot].kind;
+	if (!edible[k]) return 0;
+	survival_add(STAT_HYDRATION, food_drink[k]);
+	survival_add(STAT_FULLNESS, food_full[k]);
+	if (k == KIND_RED_MEDICINE) survival_add(STAT_STRENGTH, EAT_MEDICINE);
+	if (k == KIND_YELLOW_MEDICINE) survival_add(STAT_STAMINA, EAT_MEDICINE);
+	inv_take(k);
+	if (k == 322 || k == 324) inv_add(k - 1);
+	return 1;
 }
 
 int make_tabs(void) { return n_tabs; }

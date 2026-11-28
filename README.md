@@ -97,6 +97,11 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-01
+- **Eat and drink:** press A on an item in the pause menu's Items page. Values come from the game's item table (a coconut gives +4 hydration and +4 fullness, a water bottle +50 hydration and leaves an empty bottle, Red and Yellow Medicine +50 strength or stamina). Only things the game lets you eat raw can be eaten.
+- **Status display fix:** the fullness and stamina gauges were swapped; they now show the right stats.
+- **Hobo's shadow** now sits under his body.
+
 ### 2026-11-30 (evening)
 - **Pause menu (START)** on the top screen, built from the game's own layouts: the book background, Menu title and the Items / Make Tools / Rest / Save / Key Items / Back tabs.
 - **Items:** the original 3 x 7 bag with every item's real icon; items stack only as far as the game allows (arrows by 10, most things one per slot).

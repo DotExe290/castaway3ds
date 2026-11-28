@@ -45,10 +45,13 @@ void skel_tex_anim(Skel *s, float t);
 bool sky_load(void);
 void sky_draw(const C3D_Mtx *view, float ex, float ey, float ez, const float weight[4]);
 /* survival.c */
-enum { STAT_HYDRATION, STAT_STAMINA, STAT_FULLNESS, STAT_STRENGTH, STAT_COUNT };
+/* stat order at gamedata+0x9c08: 0 hydration (water +50 via FUN_8006e6bc), 1 fullness (food row field 8),
+ * 2 stamina (largest activity factors, 0x802c1c70 column 2; Yellow Medicine +50), 3 strength (Red Medicine +50) */
+enum { STAT_HYDRATION, STAT_FULLNESS, STAT_STAMINA, STAT_STRENGTH, STAT_COUNT };
 void survival_start(void);
 void survival_tick(void);
 float survival_stat(int i);
+void survival_add(int i, float v);
 u32 survival_time_ms(void);
 int survival_day(void);
 void survival_sky_weights(float w[4]);
@@ -78,6 +81,7 @@ int recipe_result(int r);
 int recipe_ingredients(int r, int out[5]);
 bool recipe_possible(int r);
 bool recipe_make(int r);
+int item_use(int slot); /* eat / drink the item in a bag slot: 1 done, 0 not edible */
 /* pause.c */
 bool pause_load(void);
 void pause_open(void);

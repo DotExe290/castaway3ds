@@ -147,6 +147,7 @@ int pause_update(u32 down)
 		int s = slot + dx + dy * 7;
 		if ((dx || dy) && s >= 0 && s < n_slots) { slot = s; ui_sound(2); }
 		if (down & KEY_B) { scr = SCR_MAIN; ui_sound(1); }
+		if (down & KEY_A) ui_sound(item_use(slot) ? 0 : 3); /* eat / drink */
 	} else if (scr == SCR_MAKE_CAT) {
 		int c = cat + dx + dy * 4;
 		if ((dx || dy) && c >= 0 && c <= MAKE_CATS) { cat = c; ui_sound(2); }
