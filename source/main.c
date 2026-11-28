@@ -46,9 +46,13 @@ static const char *const opening[] = { "7100", "7101", "7102", "7103", "7104", "
 static C3D_RenderTarget *top, *bottom;
 static Mesh stage, stage_objs, shadow; /* stage_objs: OBJSET trees, bushes, palms and their ground shadows (convert.py stage_objects) */
 static Skel *player;
-static Anim *anim_stand, *anim_run, *anim_squat_down, *anim_squat_up;
-/* Picking something up: Aidan crouches and stands (his e01_squdown / e01_squatup motions from scene 0000).
- * shortcut: the Wii pick-up motion id in chr_mot_12.bin is not traced; these are his own crouch motions. */
+static Anim *anim_stand, *anim_run, *anim_pick;
+/* Picking something up: Aidan's own bend-and-grab motion from Character/chr_mot_12.bin set 0, played faster.
+ * shortcut: clip chosen by shape (a short pelvis dip that returns), not from the Wii player state's motion id. */
+#ifndef PICK_CLIP
+#define PICK_CLIP "m12_06"
+#endif
+#define PICK_SPEED 1.5f /* user: much faster than the motion's own pace */
 static float pick_t = -1.0f; /* time into the pick-up, < 0 when not picking up */
 static Sound *snd_walk[11], *amb_beach, *amb_waves, *snd_fp_on, *snd_fp_off;
 static Sound *snd_item[5], *snd_item_fall, *snd_txt; /* by ITEM_EV_: -, SYS_ITEMGET, -, PC_ACT_TREE, G_ITEM_HIT_GROUND */
@@ -195,11 +199,9 @@ static void game_update(u32 down, u32 held)
 	const Anim *a = pc.moving ? anim_run : anim_stand;
 	float at = pc.anim_t;
 	bool loop = true;
-	if (pick_t >= 0.0f) { /* crouch down, then up, then back to standing */
-		float d = anim_length(anim_squat_down), u = anim_length(anim_squat_up);
-		pick_t += 1.0f / 30.0f;
-		if (pick_t < d) { a = anim_squat_down; at = pick_t; loop = false; }
-		else if (pick_t < d + u) { a = anim_squat_up; at = pick_t - d; loop = false; }
+	if (pick_t >= 0.0f) { /* bend, grab, stand, then back to the stand / run cycle */
+		pick_t += PICK_SPEED / 30.0f;
+		if (pick_t < anim_length(anim_pick)) { a = anim_pick; at = pick_t; loop = false; }
 		else pick_t = -1.0f;
 	}
 	skel_pose(player, a, at, loop);
@@ -399,8 +401,7 @@ int main(void)
 	       && objcol_load("romfs:/stage/area00_objcol.bin")
 	       && (player = skel_load("romfs:/chr/chr01.cskn", "romfs:/chr/chr01"))
 	       && (anim_stand = anim_load("romfs:/anim/e01_stand.canm"))
-	       && (anim_squat_down = anim_load("romfs:/anim/e01_squdown.canm"))
-	       && (anim_squat_up = anim_load("romfs:/anim/e01_squatup.canm"))
+	       && (anim_pick = anim_load("romfs:/anim/" PICK_CLIP ".canm"))
 	       && (anim_run = anim_load("romfs:/anim/01_run.canm"))
 	       && sky_load();
 	for (int i = 1; i <= 10; i++) { char p[40]; snprintf(p, sizeof(p), "romfs:/snd/walk%02d.cdsp", i); snd_walk[i] = sound_load(p); }
