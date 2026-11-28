@@ -196,7 +196,7 @@ static void draw_item(void)
 				draw_img(litem.sheet, num->image + v % 10, s->x + 12 - k * 6, s->y + 10, 6, 6, 1, 1, 0, 1);
 	}
 	if (slot < n_slots && cur) draw_img(litem.sheet, cur->image, slot_el[slot]->x + 10, slot_el[slot]->y + 10, cur->px, cur->py, 1, 1, 0, 1);
-	if (slot < inv_count()) text(item_name(inv_kind(slot)), 30, 202, 0.5f, INK);
+	if (slot < inv_count()) text(item_name(inv_kind(slot)), 30, 210, 0.5f, INK); /* below the bag frame (bottom edge ~y 204) */
 }
 
 static void draw_make_cat(void)
