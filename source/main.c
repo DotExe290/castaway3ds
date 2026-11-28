@@ -38,7 +38,7 @@ static const char *const opening[] = { "7100", "7101", "7102", "7103", "7104", "
 #define OPENING_COUNT (int)(sizeof(opening) / sizeof(opening[0]))
 
 static C3D_RenderTarget *top, *bottom;
-static Mesh stage;
+static Mesh stage, stage_objs, shadow; /* stage_objs: OBJSET trees, bushes, palms and their ground shadows (convert.py stage_objects) */
 static Skel *player;
 static Anim *anim_stand, *anim_run;
 static Sound *snd_step, *amb_beach, *amb_waves, *snd_fp_on, *snd_fp_off;
@@ -46,6 +46,9 @@ static Sound *snd_step, *amb_beach, *amb_waves, *snd_fp_on, *snd_fp_off;
 /* Area01 (first beach) ambience from the sound archive, looping under gameplay.
  * shortcut: the stage sound manager that picks area/time-of-day ambience is not traced; day clips are used. */
 enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
+#define SHADOW_R    8.0f
+#define SHADOW_LIFT 0.3f
+#define AMB_GAME_VOL 0.25f /* user request: beach ambience at a quarter of full volume */
 static C2D_TextBuf text_buf;
 
 
@@ -85,8 +88,8 @@ static void game_start(void)
 	fp = false;
 	fp_blend = 0.0f;
 	survival_start();
-	sound_play(amb_beach, CH_AMB_BEACH, true, 1.0f);
-	sound_play(amb_waves, CH_AMB_WAVES, true, 1.0f);
+	sound_play(amb_beach, CH_AMB_BEACH, true, AMB_GAME_VOL);
+	sound_play(amb_waves, CH_AMB_WAVES, true, AMB_GAME_VOL);
 }
 
 /* Player step: FUN_8004d3dc moves toward a target point at PC_STEP * scale per frame and blends facing.
@@ -179,7 +182,8 @@ static void game_draw(void)
 		float k = fp_blend * fp_blend * (3.0f - 2.0f * fp_blend); /* smoothstep */
 		eye = FVec3_New(eye3.x + (feye.x - eye3.x) * k, eye3.y + (feye.y - eye3.y) * k, eye3.z + (feye.z - eye3.z) * k);
 		at = FVec3_New(at3.x + (fat.x - at3.x) * k, at3.y + (fat.y - at3.y) * k, at3.z + (fat.z - at3.z) * k);
-		pc_alpha *= 1.0f - k;
+		float hide = 1.0f - 4.0f * k; /* gone in the first quarter of the glide, so his face never fills the view */
+		pc_alpha *= hide > 0.0f ? hide : 0.0f;
 	}
 	Mtx_LookAt(&view, eye, at, FVec3_New(0, 1, 0), false);
 
@@ -190,7 +194,16 @@ static void game_draw(void)
 	survival_sky_weights(sky_w);
 	sky_draw(&view, eye.x, eye.y, eye.z, sky_w);
 	render_mesh(&stage, &view);
+	render_mesh(&stage_objs, &view);
 	sea_draw(&view);
+	/* Blob shadow (Character/shadow.tpl) flat on the ground under Aidan's feet.
+	 * shortcut: radius and lift chosen to fit Aidan (~28 units tall, CAM_OFS_Y 25); the Wii character shadow draw is
+	 * not traced (makeShadow at 0x800d438c is a projected minigame shadow). Upgrade once its caller is found. */
+	Mtx_Identity(&model);
+	Mtx_Translate(&model, pc.x, pc.y + SHADOW_LIFT, pc.z, true);
+	Mtx_Scale(&model, SHADOW_R, 1.0f, SHADOW_R);
+	Mtx_Multiply(&mv, &view, &model);
+	render_mesh(&shadow, &mv);
 	Mtx_Identity(&model);
 	Mtx_Translate(&model, pc.x, pc.y, pc.z, true);
 	Mtx_RotateY(&model, pc.yaw, true);
@@ -223,7 +236,7 @@ static bool skip_pressed(u32 down)
 /* Cutscene frame: 3D on top, subtitle on the touch screen. The beach scene 0000 plays over the Area00 stage. */
 static void scene_frame(bool on_stage)
 {
-	scene_draw(top, on_stage ? &stage : NULL);
+	scene_draw(top, on_stage ? &stage : NULL, &stage_objs);
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	const char *line = scene_subtitle();
@@ -258,6 +271,8 @@ int main(void)
 	text_buf = C2D_TextBufNew(256);
 	bool ok = menu_load() && ui_load() && hud_load()
 	       && mesh_load_static(&stage, "romfs:/stage/area00.cmsh", "romfs:/stage/area00")
+	       && mesh_load_static(&shadow, "romfs:/chr/shadow.cmsh", "romfs:/chr/shadow")
+	       && mesh_load_static(&stage_objs, "romfs:/stage/area00_obj.cmsh", "romfs:/stage/area00_obj")
 	       && ground_load("romfs:/stage/area00_col.cmsh")
 	       && (player = skel_load("romfs:/chr/chr01.cskn", "romfs:/chr/chr01"))
 	       && (anim_stand = anim_load("romfs:/anim/e01_stand.canm"))

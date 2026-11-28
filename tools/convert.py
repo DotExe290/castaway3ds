@@ -39,7 +39,7 @@ def find(buf, base, want):
 def tex3ds(args, out):
     subprocess.run([TEX3DS] + args + ["-o", out], check=True)
 
-def tpl_to_t3x(buf, base, prefix, character=False):
+def tpl_to_t3x(buf, base, prefix, character=False, start=0):
     """Every image of a TPL -> <prefix>_NN.t3x (ETC1A4, downscaled to TEX_LIMIT, sizes stay powers of two).
     character=True keeps CMPR (DXT1) skins lossless as RGB565 / RGBA5551 (DXT1 is 565 colour + 1-bit alpha): the
     eye/mouth decals carry painted skin that must match the face texture under them exactly, and ETC1 block
@@ -65,7 +65,7 @@ def tpl_to_t3x(buf, base, prefix, character=False):
             f = "etc1a4"
         png = os.path.join(TMP, os.path.basename(prefix) + "_%02d.png" % i)
         tpl.write_png(png, w, h, px)
-        tex3ds(["-f", f, "-z", "auto", png], prefix + "_%02d.t3x" % i)
+        tex3ds(["-f", f, "-z", "auto", png], prefix + "_%02d.t3x" % (start + i))
         n += 1
     return n
 
@@ -364,9 +364,12 @@ def main():
     with open(os.path.join(OUT, "stage", "area00_spawn.bin"), "wb") as f:
         f.write(b"CSPN" + struct.pack("<4f", chr0[0][3], chr0[1][3], chr0[2][3], math.atan2(chr0[0][2], chr0[2][2])))
     print("area00 collision: %d tris; CHR_00 spawn %s" % (cv // 3, [round(chr0[r][3], 1) for r in range(3)]))
+    print("area00 trees/shadows: %d tris, %d batches" % stage_objects(a, e, lz, world))
     c = read("Character/chr.bin"); e = wiiarc.parse(c)
     print("chr01 verts/tris/bones:", zmb.convert_skinned(c[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "chr", "chr01.cskn")),
           "textures:", tpl_to_t3x(c, e[1][1], os.path.join(OUT, "chr", "chr01"), character=True))
+
+    blob_shadow()
 
     s = read("Scene/ENG/0000.bin")
     m00 = find(s, 0, "0000Model00.bin")
@@ -389,6 +392,64 @@ def main():
     for sid in OPENING_SCENES:
         print("scene", sid, "cuts/models/sounds:",
               scene.convert(sid, os.path.join(SRC, "Scene", "ENG"), os.path.join(OUT, "scene", sid), tpl_to_t3x))
+
+def blob_shadow():
+    """Character/shadow.tpl (black, soft alpha disc) on a unit quad in the XZ plane -> romfs:/chr/shadow.cmsh, same
+    CMSH layout as zmb.convert, one batch blended without alpha test threshold (amb[3] = 0)."""
+    tpl_to_t3x(read("Character/shadow.tpl"), 0, os.path.join(OUT, "chr", "shadow"))
+    q = [(-1, -1, 0, 0), (1, -1, 1, 0), (1, 1, 1, 1), (-1, -1, 0, 0), (1, 1, 1, 1), (-1, 1, 0, 1)]
+    with open(os.path.join(OUT, "chr", "shadow.cmsh"), "wb") as f:
+        f.write(zmb.OUT_MAGIC + struct.pack("<III", 1, 1, 1) + b"shadow.tpl".ljust(32, bytes(1)))
+        f.write(struct.pack("<III4s4s", 0, 0, 6, bytes([255] * 4), bytes([255, 255, 255, 0])))
+        for x, z, u, v in q:
+            f.write(zmb.VERT.pack(x, 0, z, u, v, 0, 1, 0, 255, 255, 255, 255))
+
+# Stage OBJSET_<name>_NN markers (layout entry 2) -> stage model entry holding that object. Entries 11-38 are the
+# object models in this order and each model's TPL sits 28 entries later (39-66; sizes pair up with the models).
+# shortcut: the name->entry link is read off each model's drawn node name (OBJ_M_/OBJ_N_<name>), not from the stage
+# object table at PTR_DAT_802edf70 used by FUN_80036014.
+# Only trees, bushes, palms, vines and their ground shadows: camp, fire and suitcase objects are story/state props.
+# shortcut: placed rigidly in their bind pose; the sway ZABs (entries 67-71) are not played yet.
+STAGE_OBJECTS = {"bush01": 11, "bush02": 12, "lowyashi01": 13, "lowyashi02": 14, "minitree01": 15, "minitree02": 16,
+                 "minitree03": 17, "minitree04": 18, "treewall01": 19, "tuta01": 25, "rolltree01": 26, "shadow01": 27,
+                 "tree01": 29, "treeshdw01": 30, "yashi01": 31, "yashi02": 32, "yashisdw01": 33, "yashisdw02": 34}
+
+def stage_objects(a, e, lz, world):
+    """Bake every placed OBJSET instance into romfs:/stage/area00_obj.cmsh (+ area00_obj_NN.t3x), same CMSH layout as
+    zmb.convert: each object model's geometry posed by its marker's world matrix, batched per (model, material)."""
+    import re
+    models, inst = {}, {}
+    for nb in lz.nodes:
+        m = re.match(r"OBJSET_(.+)_\d+$", lz.node_name(nb))
+        if m and m.group(1) in STAGE_OBJECTS:
+            inst.setdefault(m.group(1), []).append(world[lz.node_index[lz.node_name(nb)]])
+    names, batches, verts, ntex = [], [], bytearray(), 0
+    for name in sorted(inst):
+        k = STAGE_OBJECTS[name]
+        zm = zmb.Zmb(a[e[k][1]:e[k][1] + e[k][2]])
+        mw = zm.world_matrices()
+        by_mat = {}
+        for ni, mat, tri in zm.corners():
+            if not zm.node_name(zm.nodes[ni]).startswith(("OBJ_M_", "OBJ_N_")):
+                continue  # OBJCOL_ hulls, OBJLINE_ / POINTINGBOX interaction helpers: not drawn
+            by_mat.setdefault(mat, []).extend((mw[ni], v) for v in tri)
+        for mat in sorted(by_mat):
+            tex, dif, amb = zm.material(mat)
+            first = len(verts) // zmb.VERT.size
+            for place in inst[name]:
+                for m, v in by_mat[mat]:
+                    w = zmb.mat_mul(place, m)
+                    verts += zmb.VERT.pack(*zmb.xform(w, v[2]), *v[3], *zmb.rotate(w, v[4]), *v[5])
+            batches.append(struct.pack("<III4s4s", ntex + tex if tex < len(zm.textures) else tex, first, len(verts) // zmb.VERT.size - first, dif, amb))
+        names += zm.textures
+        assert tpl_to_t3x(a, e[k + 28][1], os.path.join(OUT, "stage", "area00_obj"), start=ntex) == len(zm.textures), name
+        ntex += len(zm.textures)
+    with open(os.path.join(OUT, "stage", "area00_obj.cmsh"), "wb") as f:
+        f.write(zmb.OUT_MAGIC + struct.pack("<III", 1, ntex, len(batches)))
+        for n in names:
+            f.write(n.encode("ascii", "replace")[:31].ljust(32, b"\0"))
+        f.write(b"".join(batches) + verts)
+    return len(verts) // zmb.VERT.size // 3, len(batches)
 
 # Story chapter 0 step 0, mode 0 (FUN_801922b0): 7100-7105 on the ship, then Area00 whose event 0 plays 0000.
 OPENING_SCENES = ["7100", "7101", "7102", "7103", "7104", "7105", "0000"]

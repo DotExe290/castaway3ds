@@ -287,7 +287,7 @@ bool scene_update(float dt)
 	return true;
 }
 
-void scene_draw(C3D_RenderTarget *top, const Mesh *stage)
+void scene_draw(C3D_RenderTarget *top, const Mesh *stage, const Mesh *objs)
 {
 	Cut *ct = &cuts[cut];
 	const Track *cam = NULL;
@@ -310,6 +310,7 @@ void scene_draw(C3D_RenderTarget *top, const Mesh *stage)
 		static const float day[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
 		if (cam) sky_draw(&view, cam->world.m[0][3], cam->world.m[1][3], cam->world.m[2][3], day);
 		render_mesh(stage, &view);
+		if (objs) render_mesh(objs, &view);
 		sea_draw(&view);
 	}
 	for (u32 i = 0; i < ct->n; i++) {

@@ -77,6 +77,7 @@ Sound *sound_load(const char *path);
 void sound_play(const Sound *s, int channel, bool loop, float volume);
 void sound_stop(int channel);
 bool sound_active(int channel);
+float sound_seconds(const Sound *s); /* length of one pass */
 void sound_volume(int channel, float volume);
 void sound_free(Sound *s);
 
@@ -93,7 +94,7 @@ void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom);
 /* scene.c */
 bool scene_load(const char *id);
 bool scene_update(float dt);
-void scene_draw(C3D_RenderTarget *top, const Mesh *stage);
+void scene_draw(C3D_RenderTarget *top, const Mesh *stage, const Mesh *objs); /* objs: placed trees and shadows, may be NULL */
 const char *scene_subtitle(void);
 int scene_subtitle_speaker(void);
 

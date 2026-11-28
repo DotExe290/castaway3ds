@@ -42,6 +42,7 @@ Castaway3DS is a compatibility engine that runs the original game's data on a Ne
 - [x] Status display on the touch screen (Strength, Hydration, Fullness, Stamina) with the original art
 - [x] Survival stats draining at the Wii rates, game clock (24 real minutes per day) and day/night sky blending
 - [x] Round minimap with Aidan's direction marker
+- [x] Trees, bushes, palms and their ground shadows placed from the stage layout; soft shadow under Aidan
 - [ ] Interaction, items and tutorials on the first beach
 
 ## 🎮 Controls
@@ -90,6 +91,12 @@ romfs/         Converted data (generated, git-ignored)
 ```
 
 ## 📜 Update log
+
+### 2026-11-30
+- **Trees and shadows:** all 180+ palms, bushes, small trees, jungle tree walls and vines are placed from the island's own layout markers, with their painted ground shadows, in gameplay and in the beach scene.
+- **Aidan's shadow:** the game's soft shadow disc under his feet.
+- **Audio mix:** beach ambience at a quarter of its old level (menu and gameplay); title music a little quieter and now fades out over its last 3 seconds while the sea rises in.
+- **First-person zoom** hides Aidan in the first moments of the glide, so his face never fills the screen.
 
 ### 2026-11-29
 - **Sea fixed:** water materials now blend additively like on the Wii, so the sea is bright turquoise with white surf where the waves meet the beach.

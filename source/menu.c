@@ -42,9 +42,13 @@ static Skel *tmodel[TM_COUNT];
 enum { CH_UI = 0, CH_AMB = 22, CH_BGM = 23 };
 /* 3DS presentation: the game's sea loop (EV_ALL_SEA) plays quietly under the title theme, then rises once the
  * theme (one pass, no loop in its RSEQ) has finished, so the menu never falls silent or cuts in abruptly. */
-#define AMB_QUIET 0.25f
-#define AMB_FULL  0.70f
-#define AMB_RISE  0.01f /* volume per frame after the theme ends (~1.5 s) */
+#define AMB_QUIET 0.0625f /* user request: a quarter of the earlier 0.25 / 0.70 */
+#define AMB_FULL  0.175f
+#define AMB_RISE  0.0025f /* volume per frame once the theme starts fading out (~1.5 s) */
+/* shortcut: 3DS mix levels chosen by ear (user: title theme too loud, its end too abrupt); not from main.dol */
+#define BGM_VOL  0.6f
+#define BGM_FADE 3.0f /* seconds faded out before the theme ends */
+static float t_bgm;
 static Sound *amb;
 static float amb_vol;
 enum { UI_OK, UI_CANCEL, UI_SELECT, UI_NO, UI_COUNT };
@@ -149,7 +153,8 @@ void menu_start(void)
 	state = 0;
 	in_options = false;
 	if (!opt_buf) opt_buf = C2D_TextBufNew(512);
-	sound_play(bgm, CH_BGM, false, 1.0f); /* B_TITLE plays once (its RSEQ has no loop) */
+	t_bgm = 0.0f;
+	sound_play(bgm, CH_BGM, false, BGM_VOL); /* B_TITLE plays once (its RSEQ has no loop) */
 	amb_vol = AMB_QUIET;
 	sound_play(amb, CH_AMB, true, amb_vol);
 #ifdef AUTOSTART_OPTIONS /* debug only: open on the Options screen */
@@ -243,6 +248,13 @@ static void options_draw(void)
 
 /* Returns the chosen item once the fade-out finishes, -1 otherwise. Only Survivor Mode (0) is selectable
  * for now; Treasure Hunt / Mini-Games highlight but have no mode behind them yet. Options opens 3DS settings. */
+/* Title theme level: BGM_VOL, easing to 0 over its last BGM_FADE seconds. */
+static float bgm_level(void)
+{
+	float left = sound_seconds(bgm) - t_bgm;
+	return left >= BGM_FADE ? BGM_VOL : left <= 0.0f ? 0.0f : BGM_VOL * left / BGM_FADE;
+}
+
 int menu_update(u32 down, float dt)
 {
 	t_title += dt;
@@ -251,12 +263,14 @@ int menu_update(u32 down, float dt)
 		fade += FADE_STEP;
 		if (fade >= 255) { fade = 255; state = 2; sound_stop(CH_BGM); sound_stop(CH_AMB); }
 		else { /* music and ambience fade with the screen */
-			sound_volume(CH_BGM, (255 - fade) / 255.0f);
+			sound_volume(CH_BGM, bgm_level() * (255 - fade) / 255.0f);
 			sound_volume(CH_AMB, amb_vol * (255 - fade) / 255.0f);
 		}
 		return state == 2 ? sel : -1;
 	}
-	if (!sound_active(CH_BGM) && amb_vol < AMB_FULL) { /* theme finished: bring the sea up */
+	t_bgm += dt;
+	if (sound_active(CH_BGM)) sound_volume(CH_BGM, bgm_level());
+	if ((!sound_active(CH_BGM) || bgm_level() < BGM_VOL) && amb_vol < AMB_FULL) { /* theme ending: bring the sea up */
 		amb_vol = amb_vol + AMB_RISE > AMB_FULL ? AMB_FULL : amb_vol + AMB_RISE;
 		sound_volume(CH_AMB, amb_vol);
 	}
