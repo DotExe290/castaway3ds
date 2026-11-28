@@ -37,8 +37,8 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
  * into the MM_MASK square, so markers scale by MM_MASK / 128 too */
 #define MM_CX 256.0f
 #define MM_CY 176.0f
-#define MM_R  31.0f
-#define MM_MASK 66.0f
+#define MM_R  40.0f
+#define MM_MASK 84.0f
 #define MM_SCALE (MM_MASK / (MAP_WINDOW * MAP_PX))
 
 static C2D_SpriteSheet hud, map, icons, mask, frame;
@@ -162,7 +162,7 @@ static void draw_minimap(float px, float pz, float yaw)
 	/* player marker: arrow at the centre (plus the edge offset), pointing where Aidan faces */
 	C2D_Image mk = C2D_SpriteSheetGetImage(icons, 0);
 	C2D_DrawImageAtRotated(mk, MM_CX + ox * MM_SCALE, MM_CY + oy * MM_SCALE, 0.45f, (float)M_PI - yaw, NULL, 1.0f, 1.0f);
-	/* vine circle from the status art with a hole cut to the map radius (tools/convert.py mmframe) */
+	/* vine wreath from the status art drawn over the map, hiding its edge (tools/convert.py mmframe) */
 	C2D_Image ring = C2D_SpriteSheetGetImage(frame, 0);
 	C2D_DrawImageAt(ring, MM_CX - ring.subtex->width / 2.0f, MM_CY - ring.subtex->height / 2.0f, 0.46f, NULL, 1.0f, 1.0f);
 }
