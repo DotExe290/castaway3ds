@@ -42,7 +42,12 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
 #define MM_MASK 78.0f
 #define MM_SCALE (MM_MASK / (MAP_WINDOW * MAP_PX))
 
-static C2D_SpriteSheet hud, map, icons, mask, frame, badge;
+static C2D_SpriteSheet hud, map, icons, mask, frame, badge, items_btn;
+/* Touch Items button left of the minimap: the pause menu's Items tab art (romfs:/ui/btn_items.t3x: 0 icon, 1 label,
+ * 2 highlighted icon), opening the pause menu on its Items page (3DS stand-in for the Wii pause button). */
+#define BTN_X 160.0f
+#define BTN_Y 190.0f
+#define BTN_R 24.0f
 static HudElem el[E_COUNT];
 
 bool hud_load(void)
@@ -53,9 +58,10 @@ bool hud_load(void)
 	mask = C2D_SpriteSheetLoad("romfs:/ui/mmmask.t3x");
 	frame = C2D_SpriteSheetLoad("romfs:/ui/mmframe.t3x");
 	badge = C2D_SpriteSheetLoad("romfs:/ui/badge.t3x");
+	items_btn = C2D_SpriteSheetLoad("romfs:/ui/btn_items.t3x");
 	size_t n;
 	u8 *d = read_file("romfs:/ui/hud.lay", &n);
-	bool ok = hud && map && icons && mask && frame && badge && d && n >= 8 && !memcmp(d, "CHUD", 4);
+	bool ok = hud && map && icons && mask && frame && badge && items_btn && d && n >= 8 && !memcmp(d, "CHUD", 4);
 	if (ok) {
 		u32 cnt;
 		memcpy(&cnt, d + 4, 4);
@@ -174,6 +180,19 @@ void hud_draw(float px, float pz, float yaw)
 	ui_sand(320, 240);
 	draw_status();
 	draw_minimap(px, pz, yaw);
+}
+
+bool hud_items_hit(int x, int y)
+{
+	float dx = x - BTN_X, dy = y - BTN_Y;
+	return dx * dx + dy * dy <= BTN_R * BTN_R;
+}
+
+void hud_items_button(bool pressed)
+{
+	C2D_Image ic = C2D_SpriteSheetGetImage(items_btn, pressed ? 2 : 0), lb = C2D_SpriteSheetGetImage(items_btn, 1);
+	C2D_DrawImageAt(ic, BTN_X - ic.subtex->width / 2.0f, BTN_Y - ic.subtex->height / 2.0f, 0.6f, NULL, 1.0f, 1.0f);
+	C2D_DrawImageAt(lb, BTN_X - lb.subtex->width * 0.3f, BTN_Y + 22.0f, 0.6f, NULL, 0.6f, 0.6f);
 }
 
 /* Top-screen corner tab for the first-person toggle (3DS control hint, after the user's sketch): slim panel with a

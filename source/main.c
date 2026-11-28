@@ -63,7 +63,8 @@ enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
 
 
 static struct { float x, y, z, yaw, anim_t; bool moving; Expr expr; } pc;
-#define STEP_VOLUME 0.35f
+#define STEP_VOLUME 0.25f
+#define STEP_DELAY  0.15f /* s of running before the first step sound */
 #define TYPE_SPEED  1.0f
 #define TXT_VOLUME  0.25f
 #define CH_TXT      0
@@ -77,6 +78,7 @@ static float cam_yaw = CAM_YAW;
 static bool fp, zl_held;
 static float fp_yaw, fp_pitch, fp_blend;
 static bool paused; /* pause menu (pause.c) open on the top screen */
+static bool items_pressed; /* touch Items button held */
 /* Gameplay start (as in the original after the beach scene): fade in from black over the first tutorials, then
  * "You got a bag!" / "You got Key Item: Lighter!", each closed with A; the island waits until they are read.
  * shortcut: fade length by eye; the Wii fade and message window timing are not traced. */
@@ -188,12 +190,20 @@ static void game_update(u32 down, u32 held)
 	 * shortcut: contact read from the posed feet and the volume set by ear; the Wii's own PC_ACT_WALK* trigger
 	 * code is not traced yet. */
 	static const char *foot[2] = { "Bip01 L Foot", "Bip01 R Foot" };
-	static float prev_y[2];
+	static float prev_y[2], since_step, moving_t;
 	static bool down_[2];
+	since_step += 1.0f / 30.0f;
+	moving_t = pc.moving ? moving_t + 1.0f / 30.0f : 0.0f;
+	/* at most one step per half run cycle (both feet / small dips used to double up), none in the first frames of a
+	 * press (tapping the pad used to fire a step each tap) */
+	float gap = anim_length(anim_run) * 0.4f;
 	for (int f = 0; f < 2; f++) {
 		float p[3];
 		if (!skel_bone_pos(player, foot[f], p)) continue;
-		if (pc.moving && down_[f] && p[1] > prev_y[f]) sound_play(snd_step, 0, false, STEP_VOLUME); /* lowest point */
+		if (pc.moving && moving_t > STEP_DELAY && since_step > gap && down_[f] && p[1] > prev_y[f]) { /* lowest point */
+			sound_play(snd_step, 0, false, STEP_VOLUME);
+			since_step = 0.0f;
+		}
 		down_[f] = p[1] < prev_y[f];
 		prev_y[f] = p[1];
 	}
@@ -284,6 +294,7 @@ static void game_draw(void)
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
+	hud_items_button(items_pressed || paused);
 	ui_say_draw();
 }
 
@@ -317,7 +328,7 @@ static void scene_frame(bool on_stage)
 		int now = (int)typed < len ? (int)typed : len;
 		bool visible = false;
 		for (int i = before; i < now; i++) if ((u8)line[i] > ' ') visible = true; /* not space / line break */
-		if (visible) sound_play(snd_txt, CH_TXT, false, TXT_VOLUME);
+		if (visible && !sound_active(CH_TXT)) sound_play(snd_txt, CH_TXT, false, TXT_VOLUME); /* let each tick finish: restarting it every frame sounded choppy */
 		char shown[256];
 		snprintf(shown, sizeof(shown), "%.*s", now, line);
 		ui_dialog(shown, 0, 68, scene_subtitle_speaker());
@@ -450,6 +461,13 @@ int main(void)
 			} else {
 				game_update(down, held);
 				if (down & KEY_START) paused = pause_open(); /* 3DS: START = the Wii pause button */
+				items_pressed = false;
+				if (held & KEY_TOUCH) {
+					touchPosition tp;
+					hidTouchRead(&tp);
+					items_pressed = hud_items_hit(tp.px, tp.py);
+					if ((down & KEY_TOUCH) && items_pressed && start_msg >= ui_start_count()) paused = pause_open_items();
+				}
 			}
 		}
 

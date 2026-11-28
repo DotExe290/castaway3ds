@@ -140,6 +140,7 @@ bool pause_open(void)
 	scr = SCR_MAIN; tab = TAB_ITEM; ui_sound(0);
 	return true;
 }
+bool pause_open_items(void) { if (!pause_open()) return false; scr = SCR_ITEM; slot = 0; return true; }
 void pause_debug_screen(int s) { scr = s; tab = s ? TAB_MAKE : TAB_ITEM; cat = 3; row = top_row = 0; slot = 0; } /* AUTOSTART_PAUSE */
 
 static int dir(u32 down, u32 neg, u32 pos) { return (down & pos) ? 1 : (down & neg) ? -1 : 0; }

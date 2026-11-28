@@ -552,6 +552,10 @@ def pause_assets():
     to = wiiarc.parse(d, [o for _, o, _ in g if d[o:o + 4] == b"WII\0"][0])[0][1]
     icons = [_half(w, h, px) for w, h, _, px in tpl.images(d, to)]
     sheet("p_icons", icons, "rgba5551")
+    # Touch-screen Items button: the pause menu's own Items tab art (group 9: TPL 0 icon off, 1 label off, 2 icon on)
+    g = wiiarc.parse(d, gs[9][1])
+    t9 = [list(tpl.images(d, to))[0] for _, to, _ in wiiarc.parse(d, [o for _, o, _ in g if d[o:o + 4] == b"WII\0"][0])]
+    sheet("btn_items", [(w, h, px) for w, h, _, px in t9[:2]] + [_half(*t9[2][:2], t9[2][3])])
     dd = dol.Dol(os.path.join(ROOT, "original_assets", "extracted", "DATA", "sys", "main.dol"))
     out = bytearray(b"CRCP" + struct.pack("<I", len(MAKE_TABS)))
     for t in MAKE_TABS:
@@ -675,6 +679,7 @@ def stage_items(a, e, lz, world):
     # with the Lighter's name; tutorials are (section 0 #4 moving / A actions, #6 first-person view), Wii button codes -> 3DS names
     got, tut, names = item_names(2), item_names(0), item_names()
     def clean(t):
+        t = t.replace("use #bj to look", "use the C-Stick to look")  # 3DS: first-person look is on the C-Stick
         for code, btn in TUTORIAL_BUTTONS.items():
             t = t.replace(code, btn)
         t = t.replace("#cf", chr(1)).replace("#cz", chr(2))  # highlight on / off (source/font.c draws it green)
