@@ -132,6 +132,9 @@ static void game_start(void)
  * On 3DS the circle pad supplies the direction relative to the camera instead of the Wii pointer target. */
 static void game_update(u32 down, u32 held)
 {
+#ifdef AUTOSTART_CLIMB_AUTO /* debug: press A every 1.5 s */
+	{ static int f; if (++f % 45 == 0) down |= KEY_A; }
+#endif
 	if (start_fade > 0.0f) start_fade -= 1.0f / (30.0f * START_FADE_SECONDS);
 	bool reading = start_msg < ui_start_count();
 	if (reading) { /* got-item / tutorial lines: A goes to the next one; Aidan stands still meanwhile */
@@ -328,6 +331,10 @@ static void game_draw(void)
 			int ia = items_action(pc.x, pc.y, pc.z), ca = climb_action(pc.x, pc.y, pc.z);
 			hud_context_draw(ia == ITEM_ACT_PICK ? CTX_HAND : ia == ITEM_ACT_SHAKE ? CTX_PALM : ca != CLIMB_NONE ? CTX_CLIMB : CTX_NONE);
 		}
+#ifdef DEBUG_CLIMB
+		{ extern void climb_debug(char *, int); char m[160], m2[200]; climb_debug(m, sizeof(m));
+		  snprintf(m2, sizeof(m2), "%s pc=%.0f,%.1f,%.0f", m, pc.x, pc.y, pc.z); font_draw(m2, 2, 222, 0.95f, 0.4f, C2D_Color32(0, 255, 0, 255)); }
+#endif
 #ifdef DEBUG_ITEMS
 		{ extern void items_debug(float, float, char *, int); char m[96]; items_debug(pc.x, pc.z, m, sizeof(m));
 		  char m2[160]; snprintf(m2, sizeof(m2), "%s pc=%.0f,%.1f,%.0f", m, pc.x, pc.y, pc.z); font_draw(m2, 4, 220, 0.95f, 0.5f, C2D_Color32(0, 255, 0, 255)); }

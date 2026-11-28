@@ -99,6 +99,15 @@ int climb_action(float px, float py, float pz)
 	return CLIMB_NONE;
 }
 
+#ifdef DEBUG_CLIMB
+#include <stdio.h>
+void climb_debug(char *out, int n)
+{
+	snprintf(out, n, "nbox=%d axis=%d wall=%.1f low=%.0f top=%.1f bot=%.1f step=%.1f over=%.1f st=%d", nbox,
+	         nbox ? box[0].axis : -1, nbox ? box[0].wall : 0, nbox ? box[0].low_dir : 0, nbox ? box[0].top : 0,
+	         nbox ? box[0].bottom : 0, step_dy, over_dy, c.st);
+}
+#endif
 bool climb_active(void) { return c.st != ST_NONE; }
 
 static void place(const Box *b, float along, float y, float other)
