@@ -33,13 +33,15 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
 #define MAP_HALF    64.0f
 #define MAP_WORLD   2600.0f
 #define MARKER_DIV  5.0f
-/* 3DS circle (tools/convert.py MM_*): 1 screen px per map px, so the 128-px window fills the mask square */
-#define MM_CX 160.0f
-#define MM_CY 162.0f
-#define MM_R  56.0f
-#define MM_MASK 128.0f
+/* 3DS circle in the bottom-right corner (tools/convert.py MM_*): the Wii's 128-map-px window is shown scaled
+ * into the MM_MASK square, so markers scale by MM_MASK / 128 too */
+#define MM_CX 256.0f
+#define MM_CY 176.0f
+#define MM_R  31.0f
+#define MM_MASK 66.0f
+#define MM_SCALE (MM_MASK / (MAP_WINDOW * MAP_PX))
 
-static C2D_SpriteSheet hud, map, icons, mask;
+static C2D_SpriteSheet hud, map, icons, mask, frame;
 static HudElem el[E_COUNT];
 
 bool hud_load(void)
@@ -48,9 +50,10 @@ bool hud_load(void)
 	map = C2D_SpriteSheetLoad("romfs:/ui/minimap.t3x");
 	icons = C2D_SpriteSheetLoad("romfs:/ui/mmicons.t3x");
 	mask = C2D_SpriteSheetLoad("romfs:/ui/mmmask.t3x");
+	frame = C2D_SpriteSheetLoad("romfs:/ui/mmframe.t3x");
 	size_t n;
 	u8 *d = read_file("romfs:/ui/hud.lay", &n);
-	bool ok = hud && map && icons && mask && d && n >= 8 && !memcmp(d, "CHUD", 4);
+	bool ok = hud && map && icons && mask && frame && d && n >= 8 && !memcmp(d, "CHUD", 4);
 	if (ok) {
 		u32 cnt;
 		memcpy(&cnt, d + 4, 4);
@@ -158,11 +161,10 @@ static void draw_minimap(float px, float pz, float yaw)
 	C2D_DrawImageAt(C2D_SpriteSheetGetImage(mask, 0), MM_CX - MM_MASK / 2, MM_CY - MM_MASK / 2, 0.42f, NULL, 1.0f, 1.0f);
 	/* player marker: arrow at the centre (plus the edge offset), pointing where Aidan faces */
 	C2D_Image mk = C2D_SpriteSheetGetImage(icons, 0);
-	C2D_DrawImageAtRotated(mk, MM_CX + ox, MM_CY + oy, 0.45f, (float)M_PI - yaw, NULL, 1.25f, 1.25f);
-	/* thin vine circle from the status art (COM_P_FRAME03) as the circle's frame (3DS layout choice) */
-	C2D_Image ring = C2D_SpriteSheetGetImage(hud, el[E_RING_SMALL].image);
-	float s = (MM_R * 2.0f + 14.0f) / ring.subtex->width;
-	C2D_DrawImageAt(ring, MM_CX - ring.subtex->width * s / 2, MM_CY - ring.subtex->height * s / 2, 0.46f, NULL, s, s);
+	C2D_DrawImageAtRotated(mk, MM_CX + ox * MM_SCALE, MM_CY + oy * MM_SCALE, 0.45f, (float)M_PI - yaw, NULL, 1.0f, 1.0f);
+	/* vine circle from the status art with a hole cut to the map radius (tools/convert.py mmframe) */
+	C2D_Image ring = C2D_SpriteSheetGetImage(frame, 0);
+	C2D_DrawImageAt(ring, MM_CX - ring.subtex->width / 2.0f, MM_CY - ring.subtex->height / 2.0f, 0.46f, NULL, 1.0f, 1.0f);
 }
 
 void hud_draw(float px, float pz, float yaw)
