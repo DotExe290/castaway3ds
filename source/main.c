@@ -12,9 +12,6 @@
 #define PC_TURN_BLEND    0.15f       /* r2-0x7aa4: facing blend per frame */
 #define TWO_PI           6.2831855f  /* r2-0x795c */
 /* CmaGameCamera init, FUN_8005202c */
-/* Sky table entry (0x802c31e0): 1 = clear noon. shortcut: the game's time-of-day/weather selector that writes
- * the active entry (sky +0x9948) is not traced yet; upgrade when the clock system is ported. */
-#define SKY_ENTRY        1
 #define CAM_FOVY_DEG     30.0f       /* r2-0x78a4 */
 #define CAM_NEAR         2.0f        /* r2-0x78a0 */
 #define CAM_FAR          11000.0f    /* r2-0x789c */
@@ -35,7 +32,6 @@ static const char *const opening[] = { "7100", "7101", "7102", "7103", "7104", "
 #define OPENING_COUNT (int)(sizeof(opening) / sizeof(opening[0]))
 
 static C3D_RenderTarget *top, *bottom;
-static C2D_SpriteSheet minimap_sheet;
 static Mesh stage;
 static Skel *player;
 static Anim *anim_stand, *anim_run;
@@ -53,11 +49,6 @@ static float wrap_angle(float a)
 	return a;
 }
 
-static void draw_image(C2D_SpriteSheet s, int i, float x, float y)
-{
-	C2D_DrawImageAt(C2D_SpriteSheetGetImage(s, i), x, y, 0.5f, NULL, 1.0f, 1.0f);
-}
-
 static void game_start(void)
 {
 	/* Start at the stage layout's CHR_00 marker (Stage/Area00.bin entry 2, read by FUN_80066b94).
@@ -72,6 +63,7 @@ static void game_start(void)
 	cam_yaw = pc.yaw + TWO_PI / 2; /* camera behind the player */
 	pc.anim_t = 0.0f;
 	expr_reset(&pc.expr);
+	survival_start();
 }
 
 /* Player step: FUN_8004d3dc moves toward a target point at PC_STEP * scale per frame and blends facing.
@@ -103,6 +95,7 @@ static void game_update(u32 down, u32 held)
 		cam_yaw -= settings.invert_x ? -turn : turn;
 	}
 
+	survival_tick();
 	pc.anim_t += 1.0f / 30.0f;
 	const Anim *a = pc.moving ? anim_run : anim_stand;
 	int loop = (int)(pc.anim_t / anim_length(a));
@@ -126,7 +119,9 @@ static void game_draw(void)
 	C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
 	C3D_FrameDrawOn(top);
 	render_begin3d(&proj);
-	sky_draw(&view, eye.x, eye.y, eye.z);
+	float sky_w[4];
+	survival_sky_weights(sky_w);
+	sky_draw(&view, eye.x, eye.y, eye.z, sky_w);
 	render_mesh(&stage, &view);
 	sea_draw(&view);
 	Mtx_Identity(&model);
@@ -138,12 +133,7 @@ static void game_draw(void)
 	C2D_Prepare();
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
-	draw_image(minimap_sheet, 0, 40, 0);
-	C2D_TextBufClear(text_buf);
-	C2D_Text t;
-	C2D_TextParse(&t, text_buf, "Circle Pad: move   C-Stick: camera   L: reset camera");
-	C2D_TextOptimize(&t);
-	C2D_DrawText(&t, C2D_WithColor | C2D_AlignCenter, 160, 222, 0.5f, 0.38f, 0.38f, C2D_Color32(255, 255, 255, 255));
+	hud_draw(pc.x, pc.z, pc.yaw);
 }
 
 /* 3DS-only: skip the remaining opening scenes straight to gameplay (SELECT, or tap the bottom strip). */
@@ -193,14 +183,13 @@ int main(void)
 	settings_load();
 	settings_apply();
 	text_buf = C2D_TextBufNew(256);
-	minimap_sheet = C2D_SpriteSheetLoad("romfs:/ui/minimap.t3x");
-	bool ok = menu_load() && ui_load() && minimap_sheet
+	bool ok = menu_load() && ui_load() && hud_load()
 	       && mesh_load_static(&stage, "romfs:/stage/area00.cmsh", "romfs:/stage/area00")
 	       && ground_load("romfs:/stage/area00_col.cmsh")
 	       && (player = skel_load("romfs:/chr/chr01.cskn", "romfs:/chr/chr01"))
 	       && (anim_stand = anim_load("romfs:/anim/e01_stand.canm"))
 	       && (anim_run = anim_load("romfs:/anim/01_run.canm"))
-	       && sky_load(SKY_ENTRY);
+	       && sky_load();
 	snd_step = sound_load("romfs:/snd/PC_ACT_WALK09_k.cdsp");
 	if (!ok) {
 		consoleInit(GFX_BOTTOM, NULL);

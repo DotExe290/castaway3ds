@@ -4,19 +4,22 @@
 #include "common.h"
 #include <stdio.h>
 
-static Skel *dome, *cloud[2], *sea;
-static Anim *cloud_anim[2];
+#define SKY_ENTRIES 4 /* clear dawn / day / evening / night (sky table 0x802c31e0 entries 0-3) */
+static Skel *dome[SKY_ENTRIES], *cloud[SKY_ENTRIES][2], *sea;
+static Anim *cloud_anim[SKY_ENTRIES][2];
 
-bool sky_load(int entry)
+bool sky_load(void)
 {
 	char m[48], a[48], t[48];
-	snprintf(m, sizeof(m), "romfs:/sky/k%d_dome.cskn", entry);
-	snprintf(t, sizeof(t), "romfs:/sky/k%d_dome", entry);
-	if (!(dome = skel_load(m, t))) return false;
-	for (int c = 0; c < 2; c++) {
-		snprintf(m, sizeof(m), "romfs:/sky/k%d_cloud%d.cskn", entry, c);
-		snprintf(a, sizeof(a), "romfs:/sky/k%d_cloud%d.canm", entry, c);
-		if (!(cloud[c] = skel_load(m, "romfs:/sky/cloud")) || !(cloud_anim[c] = anim_load(a))) return false;
+	for (int k = 0; k < SKY_ENTRIES; k++) {
+		snprintf(m, sizeof(m), "romfs:/sky/k%d_dome.cskn", k);
+		snprintf(t, sizeof(t), "romfs:/sky/k%d_dome", k);
+		if (!(dome[k] = skel_load(m, t))) return false;
+		for (int c = 0; c < 2; c++) {
+			snprintf(m, sizeof(m), "romfs:/sky/k%d_cloud%d.cskn", k, c);
+			snprintf(a, sizeof(a), "romfs:/sky/k%d_cloud%d.canm", k, c);
+			if (!(cloud[k][c] = skel_load(m, "romfs:/sky/cloud")) || !(cloud_anim[k][c] = anim_load(a))) return false;
+		}
 	}
 	/* Area00 sea surface (stage entry 3, ZDRAW_zat* layers with animated wave/sun-glint textures) */
 	return (sea = skel_load("romfs:/stage/area00_sea.cskn", "romfs:/stage/area00_sea")) != NULL;
@@ -36,8 +39,10 @@ void sea_draw(const C3D_Mtx *view)
 }
 
 /* The dome (radius ~10964) follows the eye (FUN_80089f48 builds the sky matrix from the camera); drawn without
- * depth writes so the stage always covers it. Call after render_begin3d. */
-void sky_draw(const C3D_Mtx *view, float ex, float ey, float ez)
+ * depth writes so the stage always covers it. Each entry with a non-zero weight is drawn with tint alpha = weight
+ * (FUN_80081ca8 dome, FUN_80081d7c clouds), the weights coming from the clock (FUN_800c8170). Call after
+ * render_begin3d. */
+void sky_draw(const C3D_Mtx *view, float ex, float ey, float ez, const float weight[4])
 {
 	static float t; /* cloud animation clock, one 30 fps step per drawn frame */
 	t += 1.0f / 30.0f;
@@ -46,10 +51,15 @@ void sky_draw(const C3D_Mtx *view, float ex, float ey, float ez)
 	Mtx_Translate(&model, ex, ey, ez, true);
 	Mtx_Multiply(&mv, view, &model);
 	C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
-	render_mesh(skel_mesh(dome), &mv);
-	for (int c = 0; c < 2; c++) {
-		skel_pose(cloud[c], cloud_anim[c], t, true);
-		render_mesh(skel_mesh(cloud[c]), &mv);
+	for (int k = 0; k < SKY_ENTRIES; k++) {
+		if (weight[k] <= 0.0f) continue;
+		render_set_alpha(weight[k]);
+		render_mesh(skel_mesh(dome[k]), &mv);
+		for (int c = 0; c < 2; c++) {
+			skel_pose(cloud[k][c], cloud_anim[k][c], t, true);
+			render_mesh(skel_mesh(cloud[k][c]), &mv);
+		}
 	}
+	render_set_alpha(1.0f);
 	C3D_DepthTest(true, GPU_GEQUAL, GPU_WRITE_ALL); /* render_begin3d's state */
 }

@@ -1,0 +1,173 @@
+/* Touch-screen gameplay UI: the Wii status display (Game2D group 69, FUN_80055d5c) and the CysMiniMap
+ * (Cond2D group 4, FUN_80057ef0 / FUN_80058a48) re-laid out for the 3DS bottom screen over the beach sand. */
+#include "common.h"
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* hud.lay element order (CAE element order of the first character's set) */
+enum {
+	E_HP_EMPTY, E_HP_FILL, E_DRINK_OFF, E_DRINK_ON, E_EAT_OFF, E_EAT_ON, E_VIT_OFF, E_VIT_ON,
+	E_RING, E_RING_SMALL, E_VINE, E_DRINK_N, E_DRINK_P = E_DRINK_N + 3, E_EAT_N, E_EAT_P = E_EAT_N + 3,
+	E_VIT_N, E_VIT_P = E_VIT_N + 3, E_HP_N, E_HP_P = E_HP_N + 3, E_FACE_M, E_FACE_S, E_COUNT
+};
+typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
+
+/* Gauge maths from FUN_80055d5c (constants r2-0x77ac .. r2-0x779c) */
+#define BAR_SCALE   0.94f   /* HP fill width = v * 0.94 + 22 (of the 128-px bar image) */
+#define BAR_BASE    22.0f
+#define ICON_SCALE  0.32f   /* icon fill height = v * 0.32 + 8 (of 48 px), filled from the bottom */
+#define ICON_BASE   8.0f
+#define ICON_SIZE   48.0f
+/* 3DS placement: the 640x480-canvas layout at 1:1 with its top-left corner at (8, 6) */
+#define HUD_OX      (8.0f - 42.0f)
+#define HUD_OY      (6.0f - 189.0f)
+
+/* Minimap, FUN_80057ef0: window = 0.25 of the 512-px area map (r2-0x7778), origin from the per-area table
+ * 0x802eea40 (Area00 = 82, 284) minus 64 px (r2-0x7770), world / 2600 per UV (r2-0x776c); markers sit at
+ * (world - centre) / 5 map pixels (r2-0x7764), rotated by 180 - yaw degrees (r2-0x7758, r2-0x7754). */
+#define MAP_PX      512.0f
+#define MAP_WINDOW  0.25f
+#define MAP_ORIGIN_X 82.0f
+#define MAP_ORIGIN_Z 284.0f
+#define MAP_HALF    64.0f
+#define MAP_WORLD   2600.0f
+#define MARKER_DIV  5.0f
+/* 3DS circle (tools/convert.py MM_*): 1 screen px per map px, so the 128-px window fills the mask square */
+#define MM_CX 160.0f
+#define MM_CY 162.0f
+#define MM_R  56.0f
+#define MM_MASK 128.0f
+
+static C2D_SpriteSheet hud, map, icons, mask;
+static HudElem el[E_COUNT];
+
+bool hud_load(void)
+{
+	hud = C2D_SpriteSheetLoad("romfs:/ui/hud.t3x");
+	map = C2D_SpriteSheetLoad("romfs:/ui/minimap.t3x");
+	icons = C2D_SpriteSheetLoad("romfs:/ui/mmicons.t3x");
+	mask = C2D_SpriteSheetLoad("romfs:/ui/mmmask.t3x");
+	size_t n;
+	u8 *d = read_file("romfs:/ui/hud.lay", &n);
+	bool ok = hud && map && icons && mask && d && n >= 8 && !memcmp(d, "CHUD", 4);
+	if (ok) {
+		u32 cnt;
+		memcpy(&cnt, d + 4, 4);
+		ok = cnt >= E_COUNT && n >= 8 + cnt * sizeof(HudElem);
+		if (ok) memcpy(el, d + 8, E_COUNT * sizeof(HudElem));
+	}
+	free(d);
+	if (ok) {
+		C2D_SpriteSheet sheets[] = { hud, map, icons };
+		for (int s = 0; s < 3; s++)
+			for (size_t i = 0; i < C2D_SpriteSheetCount(sheets[s]); i++)
+				C3D_TexSetFilter(C2D_SpriteSheetGetImage(sheets[s], i).tex, GPU_LINEAR, GPU_LINEAR);
+	}
+	return ok;
+}
+
+/* Draw a sub-rectangle (u0..u1, v0..v1 in image space, v down) of an image at screen x, y, size w x h. */
+static void draw_sub(C2D_Image img, float u0, float v0, float u1, float v1, float x, float y, float w, float h, float z)
+{
+	const Tex3DS_SubTexture *b = img.subtex;
+	Tex3DS_SubTexture st = *b;
+	st.left = b->left + (b->right - b->left) * u0;
+	st.right = b->left + (b->right - b->left) * u1;
+	st.top = b->top + (b->bottom - b->top) * v0;
+	st.bottom = b->top + (b->bottom - b->top) * v1;
+	st.width = (u16)(b->width * (u1 - u0) + 0.5f);
+	st.height = (u16)(b->height * (v1 - v0) + 0.5f);
+	C2D_Image sub = { img.tex, &st };
+	if (st.width && st.height) C2D_DrawImageAt(sub, x, y, z, NULL, w / st.width, h / st.height);
+}
+
+static void draw_el(int i, float z)
+{
+	const HudElem *e = &el[i];
+	C2D_Image img = C2D_SpriteSheetGetImage(hud, e->image);
+	C2D_DrawImageAt(img, e->cx - e->hw + HUD_OX, e->cy - e->hh + HUD_OY, z, NULL,
+	                2.0f * e->hw / img.subtex->width, 2.0f * e->hh / img.subtex->height);
+}
+
+/* Three digit elements + percent sign: hundreds only when non-zero, tens only above 9 (FUN_80055d5c). */
+static void draw_number(int first, int value, float z)
+{
+	int digit[3] = { value / 100 % 10, value / 10 % 10, value % 10 };
+	bool show[3] = { digit[0] != 0, value > 9, true };
+	for (int k = 0; k < 3; k++) {
+		if (!show[k]) continue;
+		const HudElem *e = &el[first + k];
+		C2D_Image img = C2D_SpriteSheetGetImage(hud, e->image + digit[k]);
+		C2D_DrawImageAt(img, e->cx - e->hw + HUD_OX, e->cy - e->hh + HUD_OY, z, NULL,
+		                2.0f * e->hw / img.subtex->width, 2.0f * e->hh / img.subtex->height);
+	}
+	draw_el(first + 3, z);
+}
+
+/* Gauge icon: empty art, then the full art cropped to its bottom (v * 0.32 + 8) pixels. */
+static void draw_icon(int off, int on, float v, float z)
+{
+	draw_el(off, z);
+	const HudElem *e = &el[on];
+	float h = v * ICON_SCALE + ICON_BASE;
+	if (h > ICON_SIZE) h = ICON_SIZE;
+	float sy = 2.0f * e->hh / ICON_SIZE;
+	draw_sub(C2D_SpriteSheetGetImage(hud, e->image), 0.0f, 1.0f - h / ICON_SIZE, 1.0f, 1.0f,
+	         e->cx - e->hw + HUD_OX, e->cy + e->hh - h * sy + HUD_OY, 2.0f * e->hw, h * sy, z + 0.001f);
+}
+
+/* Displayed value: fractions round up (FUN_80055d5c) */
+static int shown(float v) { int i = (int)v; return (float)i != v && v > 0.0f ? i + 1 : i; }
+
+static void draw_status(void)
+{
+	/* back to front by CAE priority (larger = further back): frames, faces, bar, icons, digits */
+	draw_el(E_RING, 0.50f);
+	draw_el(E_VINE, 0.50f);
+	draw_el(E_RING_SMALL, 0.50f);
+	draw_el(E_FACE_S, 0.51f);
+	draw_el(E_FACE_M, 0.51f);
+	int hp = shown(survival_stat(STAT_STRENGTH));
+	draw_el(E_HP_EMPTY, 0.52f);
+	const HudElem *f = &el[E_HP_FILL];
+	float w = hp * BAR_SCALE + BAR_BASE, sx = 2.0f * f->hw / 128.0f;
+	draw_sub(C2D_SpriteSheetGetImage(hud, f->image), 0.0f, 0.0f, w / 128.0f, 1.0f,
+	         f->cx - f->hw + HUD_OX, f->cy - f->hh + HUD_OY, w * sx, 2.0f * f->hh, 0.53f);
+	draw_icon(E_VIT_OFF, E_VIT_ON, shown(survival_stat(STAT_STAMINA)), 0.54f);
+	draw_icon(E_EAT_OFF, E_EAT_ON, shown(survival_stat(STAT_FULLNESS)), 0.54f);
+	draw_icon(E_DRINK_OFF, E_DRINK_ON, shown(survival_stat(STAT_HYDRATION)), 0.54f);
+	draw_number(E_DRINK_N, shown(survival_stat(STAT_HYDRATION)), 0.56f);
+	draw_number(E_EAT_N, shown(survival_stat(STAT_FULLNESS)), 0.56f);
+	draw_number(E_VIT_N, shown(survival_stat(STAT_STAMINA)), 0.56f);
+	draw_number(E_HP_N, hp, 0.56f);
+}
+
+static void draw_minimap(float px, float pz, float yaw)
+{
+	/* window origin and clamping with the player-marker offset, FUN_80057ef0 */
+	float u0 = (MAP_ORIGIN_X - MAP_HALF) / MAP_PX + px / MAP_WORLD;
+	float v0 = (MAP_ORIGIN_Z - MAP_HALF) / MAP_PX + pz / MAP_WORLD;
+	float ox = 0.0f, oy = 0.0f;
+	if (u0 < 0.0f) { ox = MAP_PX * u0; u0 = 0.0f; }
+	if (v0 < 0.0f) { oy = MAP_PX * v0; v0 = 0.0f; }
+	if (u0 + MAP_WINDOW > 1.0f) { ox = MAP_PX * (u0 + MAP_WINDOW - 1.0f); u0 = 1.0f - MAP_WINDOW; }
+	if (v0 + MAP_WINDOW > 1.0f) { oy = MAP_PX * (v0 + MAP_WINDOW - 1.0f); v0 = 1.0f - MAP_WINDOW; }
+	draw_sub(C2D_SpriteSheetGetImage(map, 0), u0, v0, u0 + MAP_WINDOW, v0 + MAP_WINDOW,
+	         MM_CX - MM_MASK / 2, MM_CY - MM_MASK / 2, MM_MASK, MM_MASK, 0.40f);
+	C2D_DrawImageAt(C2D_SpriteSheetGetImage(mask, 0), MM_CX - MM_MASK / 2, MM_CY - MM_MASK / 2, 0.42f, NULL, 1.0f, 1.0f);
+	/* player marker: arrow at the centre (plus the edge offset), pointing where Aidan faces */
+	C2D_Image mk = C2D_SpriteSheetGetImage(icons, 0);
+	C2D_DrawImageAtRotated(mk, MM_CX + ox, MM_CY + oy, 0.45f, (float)M_PI - yaw, NULL, 1.25f, 1.25f);
+	/* thin vine circle from the status art (COM_P_FRAME03) as the circle's frame (3DS layout choice) */
+	C2D_Image ring = C2D_SpriteSheetGetImage(hud, el[E_RING_SMALL].image);
+	float s = (MM_R * 2.0f + 14.0f) / ring.subtex->width;
+	C2D_DrawImageAt(ring, MM_CX - ring.subtex->width * s / 2, MM_CY - ring.subtex->height * s / 2, 0.46f, NULL, s, s);
+}
+
+void hud_draw(float px, float pz, float yaw)
+{
+	ui_sand(320, 240);
+	draw_status();
+	draw_minimap(px, pz, yaw);
+}

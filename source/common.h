@@ -24,6 +24,7 @@ typedef struct {
 void render_init(void);
 void render_begin3d(const C3D_Mtx *proj);
 void render_mesh(const Mesh *m, const C3D_Mtx *modelview);
+void render_set_alpha(float a);
 bool mesh_load_static(Mesh *m, const char *path, const char *tex_prefix);
 bool mesh_load_textures(Mesh *m, const char *tex_prefix, int ntex);
 void mesh_free(Mesh *m);
@@ -41,8 +42,19 @@ void expr_reset(Expr *e);
 void expr_update(Expr *e, const u8 *entries, int n, float t, float dt);
 void skel_set_expression(Skel *s, int eye, int mouth);
 void skel_tex_anim(Skel *s, float t);
-bool sky_load(int entry);
-void sky_draw(const C3D_Mtx *view, float ex, float ey, float ez);
+bool sky_load(void);
+void sky_draw(const C3D_Mtx *view, float ex, float ey, float ez, const float weight[4]);
+/* survival.c */
+enum { STAT_HYDRATION, STAT_STAMINA, STAT_FULLNESS, STAT_STRENGTH, STAT_COUNT };
+void survival_start(void);
+void survival_tick(void);
+float survival_stat(int i);
+u32 survival_time_ms(void);
+int survival_day(void);
+void survival_sky_weights(float w[4]);
+/* hud.c */
+bool hud_load(void);
+void hud_draw(float px, float pz, float yaw);
 void sea_draw(const C3D_Mtx *view);
 bool skel_bone_pos(const Skel *s, const char *name, float out[3]);
 typedef struct Anim Anim;

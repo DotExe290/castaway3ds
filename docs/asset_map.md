@@ -87,3 +87,14 @@ The game's real story opening is the in-engine cutscene system (`CttScene*`): `S
 - UI ids 0-3 = sounds 0-3 (UI_OK/CANCEL/SELECT/NO); CSelect cursor handler FUN_8002fc38 plays 2 on move, 0 on confirm,
   1 on back, 3 on a locked item. Each UI sound is one note (key 60) on BANK_SYS_COMMON (bank 0).
 - Sky: Stage/bg.bin, table 0x802c31e0 (16 entries), loader FUN_80081870, draw FUN_80081ca8 / FUN_80081d7c.
+
+## Survival stats, clock, status display, minimap
+- Stats object gamedata+0x9c08: per character 0x8c B, floats [0] Hydration [1] Stamina [2] Fullness [3] Strength,
+  init 100 (FUN_800c147c). Update FUN_8006ab9c runs FUN_8006ae24 once per elapsed game second: rate (table 0x802c1b60,
+  Aidan -5/-4/-3/0 per game hour) + Strength -6 per empty Hydration/Fullness + condition table 0x802c1b80, x motion
+  factor 0x802c1c70 (player+0x374) or action table 0x802c1df0, x weather 0x802c1e20 (clock+0x7c >> 28), / 3600.
+- Clock gamedata+0x9c00: N = 24 real minutes per day (FUN_800c7b20), tick FUN_800c7d98, ms FUN_800c8e88, sky weights
+  dawn/day/evening/night FUN_800c8170; hour 6 / 18 play BGM ids 0x5a / 0x5b. Start time of Area00 not traced yet.
+- Status display Game2D/ENG/Game2D.bin group 69, update FUN_80055d5c (bar width v*0.94+22, icon fill v*0.32+8 of 48).
+- Minimap CysMiniMap (vtable 0x802eeb68), layout Cond2D.bin group 4, update FUN_80057ef0: area origin table 0x802eea40,
+  window 0.25 of 512 px, world/2600 per UV, markers (world-centre)/5, rotation 180 - yaw degrees.

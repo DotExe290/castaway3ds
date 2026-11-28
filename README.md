@@ -39,8 +39,9 @@ Castaway3DS is a compatibility engine that runs the original game's data on a Ne
 - [x] Beach scene (title card, waking up) on the real island stage
 - [x] Island sky dome and clouds, animated sea layer
 - [x] Player movement, ground collision and camera from the Wii code
-- [ ] Status HUD (health, water, food, stamina) — *in progress*
-- [ ] Survival stats and day/night clock
+- [x] Status display on the touch screen (Strength, Hydration, Fullness, Stamina) with the original art
+- [x] Survival stats draining at the Wii rates, game clock (24 real minutes per day) and day/night sky blending
+- [x] Round minimap with Aidan's direction marker
 - [ ] Interaction, items and tutorials on the first beach
 
 ## 🎮 Controls
@@ -50,6 +51,7 @@ Castaway3DS is a compatibility engine that runs the original game's data on a Ne
 | Circle Pad | Move |
 | C-Stick | Camera |
 | L | Re-centre camera |
+| ZL | First-person view *(planned)* |
 | A / touch | Confirm |
 | B | Back |
 | START | Next cutscene / back to title |
@@ -88,6 +90,12 @@ romfs/         Converted data (generated, git-ignored)
 ```
 
 ## 📜 Update log
+
+### 2026-11-28 (evening)
+- **Status display** on the touch screen using the game's own art: Aidan and Hobo portraits, the Strength bar and the Hydration / Fullness / Stamina gauges with their numbers.
+- **Survival stats** now drain exactly as on the Wii (per game hour: Hydration −5, Stamina −4, Fullness −3; Strength only drops when Hydration or Fullness is empty).
+- **Game clock**: one day lasts 24 real minutes; the sky blends between dawn, day, evening and night.
+- **Round minimap** with the original island map and Aidan's direction marker, framed with the game's vine art, over the sand background.
 
 ### 2026-11-28
 - **Audio fixed:** title music now streams in small slices (one big buffer slowed the emulator to ~40% and distorted it); fixed a crash when the intro started.

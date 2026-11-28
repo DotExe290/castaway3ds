@@ -52,6 +52,11 @@ void render_begin3d(const C3D_Mtx *proj)
 	C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uLoc_projection, proj);
 }
 
+static float draw_alpha = 1.0f;
+
+/* Whole-draw alpha tint (sky crossfade weights). */
+void render_set_alpha(float a) { draw_alpha = a; }
+
 void render_mesh(const Mesh *m, const C3D_Mtx *modelview)
 {
 	C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uLoc_modelView, modelview);
@@ -71,7 +76,7 @@ void render_mesh(const Mesh *m, const C3D_Mtx *modelview)
 		/* Alpha test per material (Wii main.dol: 0x801f462c): converter stores the "alpha > ref" threshold in amb[3]. */
 		C3D_AlphaTest(true, GPU_GREATER, b->amb[3] ? b->amb[3] : 1); /* alpha 1 = transparent decal texel (convert.py) */
 		/* Material diffuse, already rescaled 255/149 by the converter (CzanModel::Bind 0x801c4b7c). */
-		C3D_FVUnifSet(GPU_VERTEX_SHADER, uLoc_material, b->dif[0] / 255.0f, b->dif[1] / 255.0f, b->dif[2] / 255.0f, b->dif[3] / 255.0f);
+		C3D_FVUnifSet(GPU_VERTEX_SHADER, uLoc_material, b->dif[0] / 255.0f, b->dif[1] / 255.0f, b->dif[2] / 255.0f, b->dif[3] / 255.0f * draw_alpha);
 		if (m->idx) C3D_DrawElements(GPU_TRIANGLES, b->count, C3D_UNSIGNED_SHORT, m->idx + b->first);
 		else C3D_DrawArrays(GPU_TRIANGLES, b->first, b->count);
 	}

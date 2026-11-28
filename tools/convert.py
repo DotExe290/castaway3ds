@@ -171,6 +171,66 @@ def common_sheet():
         f.write("\n".join(names) + "\n")
     return len(water), len(dialog)
 
+# Status display: Game2D/ENG/Game2D.bin group 69, drawn by FUN_80055d5c. CAE texture id -> first TPL image
+# (digit sets are 10 frames each, faces start at 55 / 59).
+HUD_TEX_IMAGE = {**{t: t for t in range(11)}, 11: 11, 12: 21, 13: 22, 14: 32, 15: 33, 16: 43, 17: 44, 18: 54,
+                 19: 55, 20: 59, 21: 61}
+HUD_ELEMENTS = 29  # first character's set (the second, for two players, follows)
+# Bottom-screen minimap circle (3DS layout choice); the sand mask is cut to match the tiled sand background.
+MM_CX, MM_CY, MM_R, MM_MASK = 160, 162, 56, 128
+
+def hud_assets():
+    """ui/hud.t3x (every status image, sprite = TPL image index) + ui/hud.lay ('CHUD': u32 n, n x {u32 image,
+    f32 cx, cy, hw, hh} from each element's resting key on the 640x480 canvas); ui/minimap.t3x (sprite 0 = area00
+    map 512x512, Game2D/area00.tpl loaded by FUN_8003a9a8) and ui/mmicons.t3x (Game2D/Cond2D.bin group 4, the
+    CysMiniMap layout: sprite 0 = player marker COM_MAP_ICON_M) and ui/mmmask.t3x (sand with a round hole)."""
+    import cae
+    d = read("Game2D/ENG/Game2D.bin")
+    g = wiiarc.parse(d, wiiarc.parse(d, wiiarc.parse(d)[0][1])[69][1])
+    tpls = [e for e in g if d[e[1]:e[1] + 4] == b"WII\0"][0]
+    ims = [im for _, to, _ in wiiarc.parse(d, tpls[1]) if d[to:to + 4] == b"\x00\x20\xaf\x30" for im in tpl.images(d, to)]
+    def sheet(name, images, fmt="rgba8888"):
+        t3s = os.path.join(TMP, name + ".t3s")
+        with open(t3s, "w") as f:
+            f.write("--atlas -f %s -z auto\n" % fmt)
+            for i, (w, h, _, px) in enumerate(images):
+                png = os.path.join(TMP, "%s_%02d.png" % (name, i))
+                tpl.write_png(png, w, h, px)
+                f.write(os.path.basename(png) + "\n")
+        tex3ds(["-i", t3s], os.path.join(OUT, "ui", name + ".t3x"))
+    sheet("hud", ims)
+    c = [e for e in g if d[e[1]:e[1] + 4] == b"CAE_"][0]
+    els = cae.parse(d, c[1])[:HUD_ELEMENTS]
+    lay = bytearray(b"CHUD" + struct.pack("<I", len(els)))
+    for e in els:
+        k = e["keys"][-1]
+        lay += struct.pack("<I4f", HUD_TEX_IMAGE[e["tex"]], k[8], k[9], k[6], k[7])
+    open(os.path.join(OUT, "ui", "hud.lay"), "wb").write(lay)
+    # minimap
+    m = next(tpl.images(read("Game2D/area00.tpl")))
+    sheet("minimap", [m], "rgba5551" if any(a < 128 for a in m[3][3::4]) else "rgb565")
+    cd = read("Game2D/Cond2D.bin")
+    top = wiiarc.parse(cd)
+    cg = wiiarc.parse(cd, top[0][1]) if (cd[top[0][1]:top[0][1] + 4] == b"WII\0" and len(top) <= 2) else top
+    sub = wiiarc.parse(cd, cg[4][1])
+    ctp = [e for e in sub if cd[e[1]:e[1] + 4] == b"WII\0"][0]
+    icons = [im for _, to, _ in wiiarc.parse(cd, ctp[1]) if cd[to:to + 4] == b"\x00\x20\xaf\x30" for im in tpl.images(cd, to)]
+    sheet("mmicons", [im for im in icons if im[0] <= 64])
+    # sand mask: same sand tile as the menu background, sampled at the screen positions it covers
+    s = read("select/select_ENG.bin")
+    scene = wiiarc.parse(s, wiiarc.parse(s)[1][1])
+    sw, sh, _, spx = list(tpl.images(s, wiiarc.parse(s, scene[0][1])[0][1]))[6]
+    x0, y0, mask = MM_CX - MM_MASK // 2, MM_CY - MM_MASK // 2, bytearray()
+    for j in range(MM_MASK):
+        for i in range(MM_MASK):
+            sx, sy = (x0 + i) % sw, (y0 + j) % sh
+            r, gg, b, _ = spx[(sy * sw + sx) * 4:(sy * sw + sx) * 4 + 4]
+            dist = ((i + 0.5 - MM_MASK / 2) ** 2 + (j + 0.5 - MM_MASK / 2) ** 2) ** 0.5
+            a = max(0, min(255, int((dist - MM_R) * 255)))  # 1-pixel soft edge
+            mask += bytes((r, gg, b, a))
+    sheet("mmmask", [(MM_MASK, MM_MASK, 0, bytes(mask))])
+    return len(ims), len(els)
+
 def sky():
     """Stage/bg.bin (resident file 8 of the name table at 0x802ede10). Sky table 0x802c31e0, 16 x 48 B entries
     {dome ZMB, dome TPL, cloud count, cloud ZMB[3], cloud TPL[3], cloud ZAB[3]} loaded by FUN_80081870 and drawn
@@ -259,6 +319,7 @@ def main():
     print("common sheet water/dialog:", common_sheet())
     title_scene()
     sky()
+    print("hud images/elements:", hud_assets())
     audio()
 
     a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
@@ -280,13 +341,6 @@ def main():
     with open(os.path.join(OUT, "stage", "area00_spawn.bin"), "wb") as f:
         f.write(b"CSPN" + struct.pack("<4f", chr0[0][3], chr0[1][3], chr0[2][3], math.atan2(chr0[0][2], chr0[2][2])))
     print("area00 collision: %d tris; CHR_00 spawn %s" % (cv // 3, [round(chr0[r][3], 1) for r in range(3)]))
-    w, h, _, px = next(tpl.images(read("Game2D/area00.tpl")))
-    w, h, px = tpl.resize(w, h, px, 240, 240)  # bottom screen is 240 tall
-    tpl.write_png(os.path.join(TMP, "minimap.png"), w, h, px)
-    with open(os.path.join(TMP, "minimap.t3s"), "w") as f:
-        f.write("--atlas -f rgba8888 -z auto\nminimap.png\n")
-    tex3ds(["-i", os.path.join(TMP, "minimap.t3s")], os.path.join(OUT, "ui", "minimap.t3x"))
-
     c = read("Character/chr.bin"); e = wiiarc.parse(c)
     print("chr01 verts/tris/bones:", zmb.convert_skinned(c[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "chr", "chr01.cskn")),
           "textures:", tpl_to_t3x(c, e[1][1], os.path.join(OUT, "chr", "chr01"), character=True))
