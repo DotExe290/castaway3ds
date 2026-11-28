@@ -12,14 +12,16 @@
 
 static C2D_SpriteSheet sheet;
 static u8 wid[COUNT][2]; /* left ink column, ink width */
+static u8 drop[COUNT];   /* px to lower descender letters (g j p q y Q), which the glyph cells hold lifted */
 
 bool font_load(void)
 {
 	size_t n;
 	u8 *d = read_file("romfs:/ui/font.wid", &n);
 	sheet = C2D_SpriteSheetLoad("romfs:/ui/font.t3x");
-	if (!d || n != sizeof(wid) || !sheet) { free(d); return false; }
+	if (!d || n != sizeof(wid) + sizeof(drop) || !sheet) { free(d); return false; }
 	memcpy(wid, d, sizeof(wid));
+	memcpy(drop, d + sizeof(wid), sizeof(drop));
 	free(d);
 	for (size_t i = 0; i < C2D_SpriteSheetCount(sheet); i++)
 		C3D_TexSetFilter(C2D_SpriteSheetGetImage(sheet, i).tex, GPU_LINEAR, GPU_LINEAR);
@@ -51,7 +53,7 @@ void font_draw(const char *s, float x, float y, float depth, float scale, u32 co
 		u8 c = (u8)*s;
 		if (c == '\n') { cx = x; y += GLYPH_H * LINE_GAP * scale; continue; }
 		if (c < FIRST) continue;
-		if (c != ' ') C2D_DrawImageAt(C2D_SpriteSheetGetImage(sheet, c - FIRST), cx - wid[c - FIRST][0] * scale, y, depth, &t, scale, scale);
+		if (c != ' ') C2D_DrawImageAt(C2D_SpriteSheetGetImage(sheet, c - FIRST), cx - wid[c - FIRST][0] * scale, y + drop[c - FIRST] * scale, depth, &t, scale, scale);
 		cx += advance(c, scale);
 	}
 	C2D_SetTintMode(C2D_TintSolid);

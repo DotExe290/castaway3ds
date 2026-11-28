@@ -445,7 +445,7 @@ FONT_SPACE = 6  # shortcut: advance of the blank space glyph (no ink to measure)
 
 def font_assets():
     """The game's text font: Game2D/ENG/Cmn2D.bin group 0 TPL 0, 224 IA4 glyphs of 20x20 for chars 0x20..0xFF (white,
-    tinted when drawn). ui/font.t3x (sprite = char - 0x20) + ui/font.wid (u8 left, u8 width per glyph, from the ink).
+    tinted when drawn). ui/font.t3x (sprite = char - 0x20) + ui/font.wid (u8 left, u8 width per glyph, from the ink; then u8 drop[224]).
     shortcut: widths are measured from each glyph's alpha, not read from CysFont (FUN_80072eac); upgrade if they differ."""
     d = read("Game2D/ENG/Cmn2D.bin")
     g = wiiarc.parse(d, wiiarc.parse(d)[0][1])
@@ -460,9 +460,16 @@ def font_assets():
             f.write(os.path.basename(png) + "\n")
             cols = [x for x in range(w) if any(px[(y * w + x) * 4 + 3] > 64 for y in range(h))]
             wid += bytes((cols[0], cols[-1] - cols[0] + 1)) if cols else bytes((0, FONT_SPACE))
+    # descender letters are drawn lifted to fit the 20 px cell; drop each back by its top's distance from a letter of
+    # the same top shape (shortcut: measured from the ink, CysFont's own offset table not traced)
+    top = lambda c: next(y for y in range(20) for x in range(20) if ims[ord(c) - 0x20][3][(y * 20 + x) * 4 + 3] > 64)
+    drop = bytearray(224)
+    for c, ref in (("g", "n"), ("p", "n"), ("q", "n"), ("y", "n"), ("j", "i"), ("Q", "O")):
+        drop[ord(c) - 0x20] = max(top(ref) - top(c), 0)
+    wid += drop
     tex3ds(["-i", t3s], os.path.join(OUT, "ui", "font.t3x"))
     open(os.path.join(OUT, "ui", "font.wid"), "wb").write(wid)
-    assert len(wid) == 2 * 224
+    assert len(wid) == 3 * 224
     return len(ims)
 
 def _half(w, h, px):
