@@ -48,7 +48,7 @@ static Mesh stage, stage_objs, shadow; /* stage_objs: OBJSET trees, bushes, palm
 static Skel *player;
 static Anim *anim_stand, *anim_run;
 static Sound *snd_step, *amb_beach, *amb_waves, *snd_fp_on, *snd_fp_off;
-static Sound *snd_item[5], *snd_item_fall; /* by ITEM_EV_: -, SYS_ITEMGET, -, PC_ACT_TREE, G_ITEM_HIT_GROUND */
+static Sound *snd_item[5], *snd_item_fall, *snd_txt; /* by ITEM_EV_: -, SYS_ITEMGET, -, PC_ACT_TREE, G_ITEM_HIT_GROUND */
 #define CH_ITEM 18
 #define CH_ITEM_FALL 17
 #define CH_FP 19 /* first-person toggle sounds UI_CAMERA_FPSON / UI_CAMERA_FPSOFF from the sound archive */
@@ -62,7 +62,11 @@ enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
 #define AMB_GAME_VOL 0.25f /* user request: beach ambience at a quarter of full volume */
 
 
-static struct { float x, y, z, yaw, anim_t; bool moving; int last_loop; Expr expr; } pc;
+static struct { float x, y, z, yaw, anim_t; bool moving; Expr expr; } pc;
+#define STEP_VOLUME 0.35f
+#define TYPE_SPEED  1.0f
+#define TXT_VOLUME  0.25f
+#define CH_TXT      0
 static float cam_yaw = CAM_YAW;
 /* First-person view on ZL (3DS toggle; the Wii holds a button, tutorial text "Press and hold ... to switch to
  * Aidan's point of view. You can then use ... to look around"): Aidan stands still, the sticks look around, the eye
@@ -179,11 +183,20 @@ static void game_update(u32 down, u32 held)
 	survival_tick();
 	pc.anim_t += 1.0f / 30.0f;
 	const Anim *a = pc.moving ? anim_run : anim_stand;
-	int loop = (int)(pc.anim_t / anim_length(a));
-	/* shortcut: one footstep clip per run cycle; the Wii triggers PC_ACT_WALK* from code not yet ported */
-	if (pc.moving && loop != pc.last_loop) sound_play(snd_step, 0, false, 1.0f);
-	pc.last_loop = loop;
 	skel_pose(player, a, pc.anim_t, true);
+	/* Footsteps: PC_ACT_WALK09 each time a foot bone reaches the bottom of its stride in the run motion.
+	 * shortcut: contact read from the posed feet and the volume set by ear; the Wii's own PC_ACT_WALK* trigger
+	 * code is not traced yet. */
+	static const char *foot[2] = { "Bip01 L Foot", "Bip01 R Foot" };
+	static float prev_y[2];
+	static bool down_[2];
+	for (int f = 0; f < 2; f++) {
+		float p[3];
+		if (!skel_bone_pos(player, foot[f], p)) continue;
+		if (pc.moving && down_[f] && p[1] > prev_y[f]) sound_play(snd_step, 0, false, STEP_VOLUME); /* lowest point */
+		down_[f] = p[1] < prev_y[f];
+		prev_y[f] = p[1];
+	}
 	expr_update(&pc.expr, NULL, 0, pc.anim_t, 1.0f / 30.0f); /* default blink only during play */
 	skel_set_expression(player, pc.expr.frame[0], pc.expr.frame[1]);
 }
@@ -292,7 +305,23 @@ static void scene_frame(bool on_stage)
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	const char *line = scene_subtitle();
-	if (line && settings.subtitles) ui_dialog(line, 0, 68, scene_subtitle_speaker());
+	if (line && settings.subtitles) {
+		/* Typewriter, CysFont FUN_80071218: progress += speed * (frame step + 1) * 0.5 (r2-0x7444) per frame, one
+		 * character costs 1.0 (r2-0x7448); UI_TXTONE (sound 7) plays on frames that reveal a visible character.
+		 * shortcut: the per-message speed (+0x64) is not traced, 1.0 is used; tick volume set by ear so voices stay on top. */
+		static const char *typed_line;
+		static float typed;
+		if (line != typed_line) { typed_line = line; typed = 0.0f; }
+		int before = (int)typed, len = strlen(line);
+		typed += TYPE_SPEED * 2.0f * 0.5f;
+		int now = (int)typed < len ? (int)typed : len;
+		bool visible = false;
+		for (int i = before; i < now; i++) if ((u8)line[i] > ' ') visible = true; /* not space / line break */
+		if (visible) sound_play(snd_txt, CH_TXT, false, TXT_VOLUME);
+		char shown[256];
+		snprintf(shown, sizeof(shown), "%.*s", now, line);
+		ui_dialog(shown, 0, 68, scene_subtitle_speaker());
+	}
 	static const char *hint = "START: next scene   SELECT / tap here: skip intro";
 #ifdef DEBUG_MEM
 	{ extern u32 __ctru_heap_size, __ctru_linear_heap_size; char m[96];
@@ -343,6 +372,7 @@ int main(void)
 	snd_item[ITEM_EV_SHAKE] = sound_load("romfs:/snd/tree_shake.cdsp");
 	snd_item[ITEM_EV_LAND] = sound_load("romfs:/snd/item_land.cdsp");
 	snd_item_fall = sound_load("romfs:/snd/item_fall.cdsp");
+	snd_txt = sound_load("romfs:/snd/txt_one.cdsp");
 	if (!ok) {
 		consoleInit(GFX_BOTTOM, NULL);
 		printf("Missing romfs assets.\nRun: python tools/convert.py\nthen make.\n\nSTART to exit.\n");

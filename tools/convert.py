@@ -284,7 +284,7 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              "fp_on": "UI_CAMERA_FPSON", "fp_off": "UI_CAMERA_FPSOFF",
              "amb_beach": "AREA01_DAY_BEACH", "amb_waves": "AREA01_WAVES",
              "item_get": "SYS_ITEMGET", "tree_shake": "PC_ACT_TREE", "item_fall": "G_ITEM_FALL_GROUND",
-             "item_land": "G_ITEM_HIT_GROUND"}
+             "item_land": "G_ITEM_HIT_GROUND", "txt_one": "UI_TXTONE"}
 # Aidan's item lines, Text/ENG/TextLink.bin section 1 by index: bag full, can't eat raw, empty bottle
 ITEM_MESSAGES = (65, 73, 74)
 KIND_LIGHTER = 341

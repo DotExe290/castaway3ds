@@ -97,6 +97,10 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-03
+- **Footsteps** land on each foot as Aidan runs (instead of once per stride), and are quieter.
+- **Subtitles type out** like the original's message window, with the game's soft text-tick sound kept below the voices.
+
 ### 2026-12-02 (evening)
 - **Start of gameplay** (after the intro or a skip): the island fades in from black with the game's first tutorials (moving and the A button, first-person view) written for the 3DS buttons, then "You got a bag!" and "You got Key Item: Lighter!". A steps through them.
 
