@@ -15,6 +15,7 @@
 #define BACK_OFF   5.0f   /* hanging distance from the wall line */
 #define TOP_IN     10.0f  /* how far onto the top Aidan stands after pulling over */
 #define WALL_DROP  10.0f  /* ground drop that marks the wall inside a box */
+#define CLIMB_SPEED 1.8f  /* user: quicker steps; a press during a step queues the next */
 
 typedef struct { float min[3], max[3]; int axis; float wall, low_dir, top, bottom; } Box; /* low_dir: +1/-1 along axis */
 static Box box[MAX_BOX];
@@ -22,7 +23,7 @@ static int nbox;
 static Anim *a_step, *a_over, *a_drop;
 static float step_dy, over_dy, over_fwd; /* root travel of the clips (model space, includes the model's scale) */
 enum { ST_NONE, ST_WALL, ST_STEP, ST_OVER, ST_DROP };
-static struct { int st, b; float t, x, y, z, yaw, y0; } c;
+static struct { int st, b; float t, x, y, z, yaw, y0; bool queued; } c;
 
 static float gy(float x, float z, float from) { float y = -1e9f; ground_height(x, z, from, &y); return y; }
 
@@ -123,10 +124,12 @@ static void place(const Box *b, float along, float y, float other)
 /* A pressed. Returns the climb sound to play: 1 grab / step, 2 pull over, 3 drop, 0 none. */
 int climb_press(float px, float py, float pz)
 {
+	if (c.st == ST_STEP) { c.queued = true; return 0; } /* next step starts as soon as this one ends */
 	if (c.st == ST_WALL) {
 		const Box *b = &box[c.b];
 		c.t = 0;
 		c.st = c.y + step_dy + over_dy >= b->top ? ST_OVER : ST_STEP;
+		if (c.st == ST_OVER) c.y = b->top - over_dy; /* the pull-over ends level with the top edge */
 		return c.st == ST_OVER ? 2 : 1;
 	}
 	if (c.st != ST_NONE) return 0;
@@ -155,11 +158,14 @@ bool climb_update(float *x, float *y, float *z, float *yaw, const Anim **anim, f
 	float dt = 1.0f / 30.0f;
 	if (c.st == ST_WALL) { *anim = a_step; *t = 0.0f; }
 	else if (c.st == ST_STEP) {
-		c.t += dt;
+		c.t += dt * CLIMB_SPEED;
 		*anim = a_step; *t = c.t;
-		if (c.t >= anim_length(a_step)) { c.y += step_dy; c.st = ST_WALL; *t = 0.0f; }
+		if (c.t >= anim_length(a_step)) {
+			c.y += step_dy; c.st = ST_WALL; *t = 0.0f;
+			if (c.queued) { c.queued = false; climb_press(c.x, c.y, c.z); }
+		}
 	} else if (c.st == ST_OVER) {
-		c.t += dt;
+		c.t += dt * CLIMB_SPEED;
 		*anim = a_over; *t = c.t;
 		if (c.t >= anim_length(a_over)) { /* stand on the top */
 			c.st = ST_NONE;

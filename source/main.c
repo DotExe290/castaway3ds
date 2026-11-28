@@ -46,12 +46,10 @@ static const char *const opening[] = { "7100", "7101", "7102", "7103", "7104", "
 static C3D_RenderTarget *top, *bottom;
 static Mesh stage, stage_objs, shadow; /* stage_objs: OBJSET trees, bushes, palms and their ground shadows (convert.py stage_objects) */
 static Skel *player;
-static Anim *anim_stand, *anim_run, *anim_pick;
-/* Picking something up: Aidan's own bend-and-grab motion from Character/chr_mot_12.bin set 0, played faster.
- * shortcut: clip chosen by shape (a short pelvis dip that returns), not from the Wii player state's motion id. */
-#ifndef PICK_CLIP
-#define PICK_CLIP "m12_08" /* clip 06 is the drop-down-from-a-ledge motion (keep for ledges) */
-#endif
+static Anim *anim_stand, *anim_run, *anim_pick[3];
+/* Picking something up: Aidan's crouch set from Character/chr_mot_12.bin, motions 9 / 10 / 11 (down, hold, up),
+ * which the movement dispatcher FUN_8004e66c plays for player states 38-40 (calls to FUN_8003df58), played faster.
+ * Clip 6 is the ledge drop-down, clip 8 is sitting down. */
 #define PICK_SPEED 1.5f /* user: much faster than the motion's own pace */
 static float pick_t = -1.0f; /* time into the pick-up, < 0 when not picking up */
 static Sound *snd_walk[11], *amb_beach, *amb_waves, *snd_fp_on, *snd_fp_off;
@@ -216,7 +214,10 @@ static void game_update(u32 down, u32 held)
 	if (climb_update(&pc.x, &pc.y, &pc.z, &pc.yaw, &ca, &ct)) { a = ca; at = ct; loop = false; }
 	if (pick_t >= 0.0f) { /* bend, grab, stand, then back to the stand / run cycle */
 		pick_t += PICK_SPEED / 30.0f;
-		if (pick_t < anim_length(anim_pick)) { a = anim_pick; at = pick_t; loop = false; }
+		float t = pick_t;
+		int k = 0;
+		while (k < 3 && t >= anim_length(anim_pick[k])) t -= anim_length(anim_pick[k++]);
+		if (k < 3) { a = anim_pick[k]; at = t; loop = false; }
 		else pick_t = -1.0f;
 	}
 	skel_pose(player, a, at, loop);
@@ -424,7 +425,9 @@ int main(void)
 	       && (player = skel_load("romfs:/chr/chr01.cskn", "romfs:/chr/chr01"))
 	       && climb_load(player)
 	       && (anim_stand = anim_load("romfs:/anim/e01_stand.canm"))
-	       && (anim_pick = anim_load("romfs:/anim/" PICK_CLIP ".canm"))
+	       && (anim_pick[0] = anim_load("romfs:/anim/pick_down.canm"))
+	       && (anim_pick[1] = anim_load("romfs:/anim/pick_hold.canm"))
+	       && (anim_pick[2] = anim_load("romfs:/anim/pick_up.canm"))
 	       && (anim_run = anim_load("romfs:/anim/01_run.canm"))
 	       && sky_load();
 	for (int i = 1; i <= 10; i++) { char p[40]; snprintf(p, sizeof(p), "romfs:/snd/walk%02d.cdsp", i); snd_walk[i] = sound_load(p); }

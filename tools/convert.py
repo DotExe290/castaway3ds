@@ -289,7 +289,9 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              "climb01": "PC_ACT_CLIMB01", "climb02": "PC_ACT_CLIMB02", "jumpdown": "PC_ACT_JUMPDOWN"}
 # Aidan's item lines, Text/ENG/TextLink.bin section 1 by index: bag full, can't eat raw, empty bottle
 ITEM_MESSAGES = (65, 73, 74)
-CLIMB_CLIPS = {"climb_step": 37, "climb_over": 3, "climb_drop": 6}
+CLIMB_CLIPS = {"climb_step": 37, "climb_over": 3, "climb_drop": 6,
+               # crouch set played for player states 38-40 by the movement dispatcher FUN_8004e66c: down, hold, up
+               "pick_down": 9, "pick_hold": 10, "pick_up": 11}
 KIND_LIGHTER = 341
 START_TUTORIALS = (4, 6)
 # Wii button icons in the game text -> the 3DS controls this port maps them to
