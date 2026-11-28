@@ -50,7 +50,7 @@ static Anim *anim_stand, *anim_run, *anim_pick;
 /* Picking something up: Aidan's own bend-and-grab motion from Character/chr_mot_12.bin set 0, played faster.
  * shortcut: clip chosen by shape (a short pelvis dip that returns), not from the Wii player state's motion id. */
 #ifndef PICK_CLIP
-#define PICK_CLIP "m12_06"
+#define PICK_CLIP "m12_08" /* clip 06 is the drop-down-from-a-ledge motion (keep for ledges) */
 #endif
 #define PICK_SPEED 1.5f /* user: much faster than the motion's own pace */
 static float pick_t = -1.0f; /* time into the pick-up, < 0 when not picking up */
