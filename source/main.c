@@ -106,6 +106,7 @@ static struct { bool on, taught; int shakes, dir, anchor, kind; float sway; } sh
 #define KIND_TWIGS 63 /* item name "Twigs" (TextLink section 5): hung on broadleaf trees, not palms */
 static bool menu_pressed; /* touch Menu button held */
 static int dbg_hobo_clip; /* DEBUG_HOBO_CLIPS */
+static bool pc_alpha_dbg_hide;
 static bool bigmap; static float bigmap_k; /* 3DS big map: open, open animation 0..1 */
 #define BIGMAP_SECONDS 0.25f /* open / close time (3DS presentation, by eye) */
 /* Gameplay start (as in the original after the beach scene): fade in from black over the first tutorials, then
@@ -229,6 +230,8 @@ static void game_update(u32 down, u32 held)
 	if (ev == ITEM_EV_PICK && scene1_done && !scene2_done) { scene2_done = true; want_scene = 2; } /* first coconut: scene 0002 */
 #ifdef DEBUG_HOBO_CLIPS
 	ui_start_reset(ui_start_count()); /* no tutorials over the view */
+	scene1_done = scene2_done = true; want_scene = 0; /* no scenes, no input: a still close-up viewer */
+	down = held = 0;
 	{ extern int hobo_debug_clips(float, float, float, float); dbg_hobo_clip = hobo_debug_clips(pc.x, pc.y, pc.z, cam_yaw); }
 #else
 	hobo_update(pc.x, pc.z);
@@ -340,6 +343,9 @@ static void game_draw(void)
 		boom = f;
 	}
 	if (boom < CAM_MIN_BOOM) boom = CAM_MIN_BOOM;
+#ifdef DEBUG_HOBO_CLIPS
+	pc_alpha_dbg_hide = true; /* Aidan hidden: Hobo stands in his place */
+#endif
 	float pc_alpha = (boom - CAM_FADE_TO) / (CAM_FADE_FROM - CAM_FADE_TO);
 	pc_alpha = pc_alpha < 0.0f ? 0.0f : pc_alpha > 1.0f ? 1.0f : pc_alpha;
 	C3D_FVec eye = FVec3_New(fc.x + sinf(cam_yaw) * -CAM_OFS_Z * boom, fc.y + CAM_OFS_Y, fc.z + cosf(cam_yaw) * -CAM_OFS_Z * boom);
@@ -359,6 +365,13 @@ static void game_draw(void)
 		float hide = 1.0f - 4.0f * k; /* gone in the first quarter of the glide, so his face never fills the view */
 		pc_alpha *= hide > 0.0f ? hide : 0.0f;
 	}
+#ifdef DEBUG_HOBO_CLIPS
+	{ /* viewer: camera 28 units from Hobo at his height, looking straight at him */
+		float hp[3]; hobo_pos(hp);
+		eye = FVec3_New(hp[0] + sinf(cam_yaw) * 28.0f, hp[1] + 9.0f, hp[2] + cosf(cam_yaw) * 28.0f);
+		at = FVec3_New(hp[0], hp[1] + 5.0f, hp[2]);
+	}
+#endif
 	Mtx_LookAt(&view, eye, at, FVec3_New(0, 1, 0), false);
 
 	C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
@@ -404,6 +417,7 @@ static void game_draw(void)
 	Mtx_Translate(&model, pc.x, pc.y, pc.z, true);
 	Mtx_RotateY(&model, pc.yaw, true);
 	Mtx_Multiply(&mv, &view, &model);
+	if (pc_alpha_dbg_hide) pc_alpha = 0.0f;
 	if (pc_alpha > 0.0f) {
 		render_set_alpha(pc_alpha);
 		render_mesh(skel_mesh(player), &mv);

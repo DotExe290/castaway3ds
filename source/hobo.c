@@ -116,12 +116,11 @@ int hobo_debug_clips(float px, float py, float pz, float cam_yaw)
 		for (int i = 0; i < 20; i++) { snprintf(path, sizeof(path), "romfs:/anim/hobo_%02d.canm", i); clip[i] = anim_load(path); }
 		k = 0; t = 0.0f;
 	}
-	float rx = cosf(cam_yaw), rz = -sinf(cam_yaw); /* camera right */
-	h.x = px - rx * 16.0f; h.z = pz - rz * 16.0f; h.y = py; /* beside Aidan, not behind him */
+	h.x = px; h.z = pz; h.y = py; /* in Aidan's place (he is hidden in this viewer) */
 	ground_height(h.x, h.z, py + 50.0f, &h.y);
-	h.yaw = cam_yaw; /* faces the camera */
+	h.yaw = cam_yaw + 0.6f; /* three-quarter view towards the camera */
 	t += 1.0f / 30.0f;
-	if (t >= 2.0f) { t = 0.0f; k = (k + 1) % 20; }
+	if (t >= 2.5f) { t = 0.0f; k = (k + 1) % 20; }
 	if (clip[k]) skel_pose(pet, clip[k], t, true);
 	return k;
 }
