@@ -5,6 +5,7 @@
  * 0.15). Upgrade from the pet controller once found (callers of the chr_mot_pet archive loaded by FUN_800682d0). */
 #include "common.h"
 #include <math.h>
+#include <stdio.h>
 
 #define HOBO_STEP_RUN   2.5f   /* = PC_STEP (r2-0x7ac4) */
 #define HOBO_STEP_WALK  1.0f
@@ -102,3 +103,26 @@ void hobo_draw(const C3D_Mtx *view)
 	Mtx_Multiply(&mv, view, &model);
 	render_mesh(skel_mesh(pet), &mv);
 }
+
+#ifdef DEBUG_HOBO_CLIPS
+/* debug: Hobo in front of the camera playing each of his 20 clips for 2 s, to match them against the reference video */
+int hobo_debug_clips(float px, float py, float pz, float cam_yaw)
+{
+	static Anim *clip[20];
+	static int k = -1;
+	static float t;
+	if (k < 0) {
+		char path[48];
+		for (int i = 0; i < 20; i++) { snprintf(path, sizeof(path), "romfs:/anim/hobo_%02d.canm", i); clip[i] = anim_load(path); }
+		k = 0; t = 0.0f;
+	}
+	float rx = cosf(cam_yaw), rz = -sinf(cam_yaw); /* camera right */
+	h.x = px - rx * 16.0f; h.z = pz - rz * 16.0f; h.y = py; /* beside Aidan, not behind him */
+	ground_height(h.x, h.z, py + 50.0f, &h.y);
+	h.yaw = cam_yaw; /* faces the camera */
+	t += 1.0f / 30.0f;
+	if (t >= 2.0f) { t = 0.0f; k = (k + 1) % 20; }
+	if (clip[k]) skel_pose(pet, clip[k], t, true);
+	return k;
+}
+#endif

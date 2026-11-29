@@ -105,6 +105,7 @@ static bool paused; /* pause menu (pause.c) open on the top screen */
 static struct { bool on, taught; int shakes, dir, anchor, kind; float sway; } sh;
 #define KIND_TWIGS 63 /* item name "Twigs" (TextLink section 5): hung on broadleaf trees, not palms */
 static bool menu_pressed; /* touch Menu button held */
+static int dbg_hobo_clip; /* DEBUG_HOBO_CLIPS */
 static bool bigmap; static float bigmap_k; /* 3DS big map: open, open animation 0..1 */
 #define BIGMAP_SECONDS 0.25f /* open / close time (3DS presentation, by eye) */
 /* Gameplay start (as in the original after the beach scene): fade in from black over the first tutorials, then
@@ -226,7 +227,12 @@ static void game_update(u32 down, u32 held)
 	if (snd_item[ev]) sound_play(snd_item[ev], CH_ITEM, false, 1.0f);
 	if (ev == ITEM_EV_PICK) pick_t = 0.0f;
 	if (ev == ITEM_EV_PICK && scene1_done && !scene2_done) { scene2_done = true; want_scene = 2; } /* first coconut: scene 0002 */
+#ifdef DEBUG_HOBO_CLIPS
+	ui_start_reset(ui_start_count()); /* no tutorials over the view */
+	{ extern int hobo_debug_clips(float, float, float, float); dbg_hobo_clip = hobo_debug_clips(pc.x, pc.y, pc.z, cam_yaw); }
+#else
 	hobo_update(pc.x, pc.z);
+#endif
 	fp_blend += (fp ? 1.0f : -1.0f) / (30.0f * FP_ZOOM_SECONDS);
 	fp_blend = fp_blend < 0.0f ? 0.0f : fp_blend > 1.0f ? 1.0f : fp_blend;
 #ifdef AUTOSTART_PICK /* debug: repeat the pick-up motion */
@@ -410,6 +416,9 @@ static void game_draw(void)
 	if (paused) pause_draw();
 	else {
 		hud_badge_draw(fp, zl_held);
+#ifdef DEBUG_HOBO_CLIPS
+		{ char m[16]; snprintf(m, sizeof(m), "clip %02d", dbg_hobo_clip); font_draw(m, 300, 6, 0.95f, 0.9f, C2D_Color32(255, 255, 0, 255)); }
+#endif
 		if (sh.on && !sh.taught && ui_tree_tutorial()[0]) ui_tutorial(ui_tree_tutorial()); /* first time: how to shake */
 		if (!fp && !sh.on && !ui_start_reading()) {
 			int ia = items_action(pc.x, pc.y, pc.z), ca = climb_action(pc.x, pc.y, pc.z, pc.yaw);

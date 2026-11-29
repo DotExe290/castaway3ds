@@ -455,6 +455,8 @@ def main():
     pet = wiiarc.parse(p, wiiarc.parse(p)[0][1])
     for name, i in (("hobo_idle", 0), ("hobo_walk", 3), ("hobo_run", 14)):
         zab.convert(p[pet[i][1]:pet[i][1] + pet[i][2]], os.path.join(OUT, "anim", name + ".canm"))
+    for i in range(len(pet)):  # every clip by number (motion id = clip, FUN_8003e360 returns the id unchanged)
+        zab.convert(p[pet[i][1]:pet[i][1] + pet[i][2]], os.path.join(OUT, "anim", "hobo_%02d.canm" % i))
 
     import scene
     for sid in OPENING_SCENES:
