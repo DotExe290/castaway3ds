@@ -327,7 +327,7 @@ void scene_draw(C3D_RenderTarget *top, const Mesh *stage, const Mesh *objs)
 		 * whole stage, only while the camera is under the ground. */
 		float gy;
 		bool under = cam && ground_height(cam->world.m[0][3], cam->world.m[2][3], cam->world.m[1][3] + 200.0f, &gy) && cam->world.m[1][3] < gy;
-		if (under) C3D_CullFace(GPU_CULL_BACK_CCW);
+		if (under) C3D_CullFace(GPU_CULL_FRONT_CCW); /* the 3DS projection mirrors screen winding: the Wii back faces are CW here */
 		render_mesh(stage, &view);
 		if (under) C3D_CullFace(GPU_CULL_NONE);
 		render_texanim(0, false);
