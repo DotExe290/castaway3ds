@@ -18,7 +18,19 @@
 #define HOBO_DRAW_SCALE 1.3f   /* 3DS: drawn larger so he reads on the small screen (user) */
 
 static Skel *pet;
-static Anim *a_idle, *a_walk, *a_run;
+static Anim *a_idle, *a_walk, *a_run, *a_leap, *a_climb, *a_down;
+/* Coconut fetch (3DS pointing + A): run to the palm, leap on (clip 11), climb (clip 12) with the climb-mode
+ * acceleration of the animal AI FUN_801500ac (+0x1b88 = 1: speed += 0.03 x frame step, r2-0x52e8), knock the coconut
+ * loose at the top, come down (clip 13) under the fall gravity (0.05 x frame step, r2-0x52ec). Frame step 2 = the
+ * Wii's 60 Hz steps at 30 fps. Clip roles from filming all 20 pet clips (clip = motion id, FUN_8003e360).
+ * shortcut: trunk offset, the top's height below the coconut and the hand-off between states are 3DS stand-ins;
+ * the Wii pet command code that drives this is not found yet. */
+#define FETCH_CLIMB_ACC (0.03f * 2.0f)
+#define FETCH_FALL_ACC  (0.05f * 2.0f)
+#define FETCH_TRUNK     3.0f  /* clings this far out from the trunk centre */
+#define FETCH_BELOW     8.0f  /* stops this far under the coconut */
+enum { F_NONE, F_RUN, F_LEAP, F_CLIMB, F_DOWN };
+static struct { int st, item; float tx, tz, top, v, climb; } fe;
 static struct { float x, y, z, yaw, t; const Anim *cur; } h;
 
 bool hobo_load(void)
@@ -26,7 +38,9 @@ bool hobo_load(void)
 	return (pet = skel_load("romfs:/chr/kind2.cskn", "romfs:/chr/kind2"))
 	    && (a_idle = anim_load("romfs:/anim/hobo_idle.canm"))
 	    && (a_walk = anim_load("romfs:/anim/hobo_walk.canm"))
-	    && (a_run = anim_load("romfs:/anim/hobo_run.canm"));
+	    && (a_run = anim_load("romfs:/anim/hobo_run.canm"))
+	    && (a_leap = anim_load("romfs:/anim/hobo_11.canm")) && (a_climb = anim_load("romfs:/anim/hobo_12.canm"))
+	    && (a_down = anim_load("romfs:/anim/hobo_13.canm"));
 }
 
 static float wrap(float a)
@@ -47,8 +61,53 @@ void hobo_start(float px, float py, float pz, float pyaw)
 	h.cur = a_idle;
 }
 
-void hobo_update(float px, float pz)
+bool hobo_busy(void) { return fe.st != F_NONE; }
+
+bool hobo_fetch(int item)
 {
+	if (fe.st != F_NONE || !items_still_hung(item)) return false;
+	float p[3];
+	items_hung_pos(item, p);
+	fe.st = F_RUN; fe.item = item; fe.tx = p[0]; fe.tz = p[2]; fe.top = p[1] - FETCH_BELOW; fe.v = 0.0f; fe.climb = 0.0f;
+	return true;
+}
+
+/* One fetch frame; returns true when the coconut was knocked loose this frame. */
+static bool fetch_update(void)
+{
+	bool knocked = false;
+	float dx = fe.tx - h.x, dz = fe.tz - h.z, d = sqrtf(dx * dx + dz * dz);
+	if (fe.st == F_RUN) {
+		if (d > 0.01f) h.yaw += wrap(atan2f(dx, dz) - h.yaw) * HOBO_TURN_BLEND;
+		if (d > FETCH_TRUNK + 1.0f) {
+			float nx = h.x + sinf(h.yaw) * HOBO_STEP_RUN, nz = h.z + cosf(h.yaw) * HOBO_STEP_RUN, ny;
+			if (ground_height(nx, nz, h.y + 50.0f, &ny)) { h.x = nx; h.z = nz; h.y = ny; }
+			if (h.cur != a_run) { h.cur = a_run; h.t = 0.0f; }
+		} else { fe.st = F_LEAP; h.yaw = atan2f(dx, dz); h.cur = a_leap; h.t = 0.0f; }
+	} else if (fe.st == F_LEAP) {
+		if (h.t >= anim_length(a_leap)) { fe.st = F_CLIMB; h.cur = a_climb; h.t = 0.0f; }
+	} else if (fe.st == F_CLIMB) {
+		float top = fe.top - h.y;
+		fe.v += FETCH_CLIMB_ACC;
+		fe.climb += fe.v;
+		if (fe.climb >= top) {
+			fe.climb = top > 0.0f ? top : 0.0f;
+			items_knock(fe.item); knocked = true;
+			fe.st = F_DOWN; fe.v = 0.0f; h.cur = a_down; h.t = 0.0f;
+		}
+	} else if (fe.st == F_DOWN) {
+		fe.v -= FETCH_FALL_ACC;
+		fe.climb += fe.v;
+		if (fe.climb <= 0.0f) { fe.climb = 0.0f; fe.st = F_NONE; h.cur = a_idle; h.t = 0.0f; }
+	}
+	h.t += 1.0f / 30.0f;
+	skel_pose(pet, h.cur, h.t, h.cur == a_run || h.cur == a_climb);
+	return knocked;
+}
+
+bool hobo_update(float px, float pz)
+{
+	if (fe.st != F_NONE) return fetch_update();
 	float dx = px - h.x, dz = pz - h.z, d = sqrtf(dx * dx + dz * dz);
 	const Anim *want = h.cur;
 	float step = 0.0f;
@@ -67,6 +126,7 @@ void hobo_update(float px, float pz)
 	if (want != h.cur) { h.cur = want; h.t = 0.0f; }
 	h.t += 1.0f / 30.0f;
 	skel_pose(pet, h.cur, h.t, true);
+	return false;
 }
 
 /* Ground point under his body: the posed root bone (Bip01) turned by his facing, as the player's head bone is.
@@ -85,19 +145,20 @@ void hobo_pos(float out[3])
 static float pose_floor(void)
 {
 	const Mesh *m = skel_mesh(pet);
-	float lo = 0.0f;
-	if (m->idx) return lo;
-	u32 n = 0;
-	for (int i = 0; i < m->nbatch; i++) if (m->batch[i].first + m->batch[i].count > n) n = m->batch[i].first + m->batch[i].count;
-	for (u32 i = 0; i < n; i++) if (m->vbo[i].pos[1] < lo) lo = m->vbo[i].pos[1];
-	return lo;
+	float lo = 1e9f;
+	for (int i = 0; i < m->nbatch; i++) /* indexed or not: every vertex the batches draw */
+		for (u32 k = m->batch[i].first; k < m->batch[i].first + m->batch[i].count; k++) {
+			float y = m->vbo[m->idx ? m->idx[k] : k].pos[1];
+			if (y < lo) lo = y;
+		}
+	return lo < 1e8f ? lo : 0.0f;
 }
 
 void hobo_draw(const C3D_Mtx *view)
 {
 	C3D_Mtx model, mv;
 	Mtx_Identity(&model);
-	Mtx_Translate(&model, h.x, h.y - pose_floor() * HOBO_DRAW_SCALE, h.z, true); /* user: no feet in the ground */
+	Mtx_Translate(&model, h.x, h.y + fe.climb - pose_floor() * HOBO_DRAW_SCALE, h.z, true); /* lowest point on the ground (or at his climb height) */
 	Mtx_RotateY(&model, h.yaw, true);
 	Mtx_Scale(&model, HOBO_DRAW_SCALE, HOBO_DRAW_SCALE, HOBO_DRAW_SCALE);
 	Mtx_Multiply(&mv, view, &model);

@@ -105,7 +105,10 @@ static bool paused; /* pause menu (pause.c) open on the top screen */
 static struct { bool on, taught; int shakes, dir, anchor, kind; float sway; } sh;
 #define KIND_TWIGS 63 /* item name "Twigs" (TextLink section 5): hung on broadleaf trees, not palms */
 static bool menu_pressed; /* touch Menu button held */
-static int dbg_hobo_clip; /* DEBUG_HOBO_CLIPS */
+static int dbg_hobo_clip __attribute__((unused)); /* DEBUG_HOBO_CLIPS */
+static int fp_aim = -1; /* hung coconut the first-person view points at */
+#define AIM_COS   0.985f  /* shortcut: ~10 degree pointing cone and 260-unit reach, 3DS stand-ins for the Wii */
+#define AIM_RANGE 260.0f  /* pointer hit test (not traced) */
 static bool pc_alpha_dbg_hide;
 static bool bigmap; static float bigmap_k; /* 3DS big map: open, open animation 0..1 */
 #define BIGMAP_SECONDS 0.25f /* open / close time (3DS presentation, by eye) */
@@ -194,6 +197,13 @@ static void game_update(u32 down, u32 held)
 	int ev;
 	/* A: climbing first (on the wall, or at a scalable wall / ledge with nothing to pick up), else items */
 	bool a_press = (down & KEY_A) && !fp;
+	/* first person: the view centre points like the Wii pointer; A on a coconut palm sends Hobo up it */
+	fp_aim = -1;
+	if (fp) {
+		float cp_ = cosf(fp_pitch), ex = pc.x, ey = pc.y + CAM_OFS_Y, ez = pc.z;
+		fp_aim = items_aim(ex, ey, ez, sinf(fp_yaw) * cp_, sinf(fp_pitch), cosf(fp_yaw) * cp_, AIM_COS, AIM_RANGE);
+		if ((down & KEY_A) && fp_aim >= 0 && !hobo_busy() && hobo_fetch(fp_aim)) ui_sound(0);
+	}
 	if (sh.on) { /* minigame running: the stylus does the work, Aidan stands still */
 		if (down & KEY_B) sh.on = false;
 		if (held & KEY_TOUCH) {
@@ -234,7 +244,7 @@ static void game_update(u32 down, u32 held)
 	down = held = 0;
 	{ extern int hobo_debug_clips(float, float, float, float); dbg_hobo_clip = hobo_debug_clips(pc.x, pc.y, pc.z, cam_yaw); }
 #else
-	hobo_update(pc.x, pc.z);
+	if (hobo_update(pc.x, pc.z)) sound_play(snd_item_fall, CH_ITEM_FALL, false, 1.0f); /* coconut knocked loose */
 #endif
 	fp_blend += (fp ? 1.0f : -1.0f) / (30.0f * FP_ZOOM_SECONDS);
 	fp_blend = fp_blend < 0.0f ? 0.0f : fp_blend > 1.0f ? 1.0f : fp_blend;
@@ -430,6 +440,7 @@ static void game_draw(void)
 	if (paused) pause_draw();
 	else {
 		hud_badge_draw(fp, zl_held);
+		if (fp && fp_blend >= 1.0f && fp_aim >= 0) hud_aim_draw(NULL); /* "Coconut Tree" */
 #ifdef DEBUG_HOBO_CLIPS
 		{ char m[16]; snprintf(m, sizeof(m), "clip %02d", dbg_hobo_clip); font_draw(m, 300, 6, 0.95f, 0.9f, C2D_Color32(255, 255, 0, 255)); }
 #endif

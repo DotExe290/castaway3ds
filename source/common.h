@@ -67,7 +67,7 @@ void sunshadow_draw(const C3D_Mtx *view, const float sky_w[4]);
 /* hobo.c */
 bool hobo_load(void);
 void hobo_start(float px, float py, float pz, float pyaw);
-void hobo_update(float px, float pz);
+bool hobo_update(float px, float pz); /* true = knocked a coconut loose this frame */
 void hobo_pos(float out[3]);
 void hobo_draw(const C3D_Mtx *view);
 /* items.c */
@@ -77,7 +77,14 @@ enum { ITEM_EV_NONE, ITEM_EV_PICK, ITEM_EV_FULL, ITEM_EV_SHAKE, ITEM_EV_LAND };
 int items_update(float px, float py, float pz, bool act, int *event);
 enum { ITEM_ACT_NONE, ITEM_ACT_PICK, ITEM_ACT_SHAKE };
 int items_action(float px, float py, float pz);
-int items_shake_kind(float px, float py, float pz); /* item hung on the tree A would shake, or -1 */
+int items_shake_kind(float px, float py, float pz);
+int items_aim(float ex, float ey, float ez, float dx, float dy, float dz, float cos_max, float range);
+void items_hung_pos(int i, float out[3]);
+bool items_still_hung(int i);
+void items_knock(int i);
+bool hobo_fetch(int item);   /* send Hobo up the palm holding hung item 'item' */
+bool hobo_busy(void);
+void hud_aim_draw(const char *label); /* first person: hand cursor + pointing label at the view centre */ /* item hung on the tree A would shake, or -1 */
 void hud_context_draw(int icon, bool mash);
 void hud_shake_draw(float sway, float progress, int trunk); /* touch-screen tree-shaking minigame */ /* mash: the A presses in and out (keep pressing A) */ /* top screen: A + context icon (CTX_*) for what A does */
 enum { CTX_NONE, CTX_HAND, CTX_PALM, CTX_HOBO, CTX_CLIMB };

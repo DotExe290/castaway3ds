@@ -365,6 +365,7 @@ def main():
     print("tutorial window / item banner:", window_assets())
     print("palm bark:", palm_bark())
     print("no-climb zones:", noclimb_zones())
+    print("pointing names:", pointing_names())
     title_scene()
     sky()
     print("hud images/elements:", hud_assets())
@@ -938,6 +939,17 @@ def noclimb_zones():
     with open(os.path.join(OUT, "stage", "area00_noclimb.bin"), "wb") as f:
         f.write(b"CNCL" + struct.pack("<I", len(boxes)) + b"".join(struct.pack("<6f", *b) for b in boxes))
     return len(boxes)
+
+def pointing_names():
+    """ui/objnames.txt: the first-person pointing labels, English row of the main.dol table 0x802eedd8 (7 per
+    language; the stage loader FUN_80066b94 matches each object's Japanese name, table 0x802eedb8, to its index):
+    0 Tree, 1 Coconut Tree, 2 ???, 3 Monolith?, 4 Mast, 5 Bamboo, 6 Grimy Mural."""
+    from dol import Dol
+    d = Dol(os.path.join(SRC, "..", "sys", "main.dol"))
+    names = [d.cstr(d.u32(0x802eedd8 + 4 * k)[0]) for k in range(7)]
+    with open(os.path.join(OUT, "ui", "objnames.txt"), "w", encoding="latin1") as f:
+        f.write("\n".join(names) + "\n")
+    return names
 
 if __name__ == "__main__":
     main()

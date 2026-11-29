@@ -323,3 +323,28 @@ void hud_bigmap_draw(float px, float pz, float yaw, float k)
 	float v = (MAP_ORIGIN_Z - MAP_HALF) / MAP_PX + pz / MAP_WORLD + MAP_WINDOW / 2;
 	C2D_DrawImageAtRotated(C2D_SpriteSheetGetImage(icons, 0), x + u * size, y + v * size, 0.76f, (float)M_PI - yaw, NULL, 1.2f, 1.2f);
 }
+
+/* First-person pointing: the hand cursor at the view centre and the object's name plate beside it with a leader
+ * line (reference video 8:20). Name from romfs:/ui/objnames.txt (main.dol table 0x802eedd8; NULL = Coconut Tree).
+ * shortcut: the plate uses the tutorial window's frame; the Wii plate art is not identified yet. */
+void hud_aim_draw(const char *label)
+{
+	static char names[7][24];
+	static bool loaded;
+	if (!loaded) {
+		loaded = true;
+		FILE *f = fopen("romfs:/ui/objnames.txt", "r");
+		if (f) {
+			for (int i = 0; i < 7 && fgets(names[i], sizeof(names[i]), f); i++) names[i][strcspn(names[i], "\r\n")] = 0;
+			fclose(f);
+		}
+	}
+	if (!label) label = names[1];
+	C2D_Image hand = C2D_SpriteSheetGetImage(ctx, CTX_HAND);
+	float hx = 200, hy = 120;
+	C2D_DrawImageAt(hand, hx - 4, hy - 4, 0.9f, NULL, 0.8f, 0.8f);
+	float tw = font_width(label, 0.55f), th = font_height(0.55f), px = hx - 30 - tw - 16, py = hy - 26;
+	C2D_DrawLine(px + tw + 16, py + th / 2 + 5, C2D_Color32(240, 230, 200, 255), hx, hy, C2D_Color32(240, 230, 200, 255), 1.5f, 0.88f);
+	ui_window_box(px, py, tw + 16, th + 10, 0.88f);
+	font_draw(label, px + 8, py + 5, 0.89f, 0.55f, C2D_Color32(255, 255, 255, 255));
+}

@@ -306,3 +306,27 @@ void items_restore(const void *in)
 	memcpy(inv, p, sizeof(inv)); p += sizeof(inv);
 	memcpy(&n_inv, p, sizeof(n_inv));
 }
+
+/* First-person pointing (3DS: the view centre is the Wii pointer): the coconut hung on a palm that the view points at
+ * within the cone cos_max and range, or -1. Coconut kind 140 (item names, TextLink section 5): palms are the
+ * "Coconut Tree" pointing objects (main.dol name table 0x802eedd8 index 1). */
+#define KIND_COCONUT 140
+int items_aim(float ex, float ey, float ez, float dx, float dy, float dz, float cos_max, float range)
+{
+	int best = -1;
+	float bc = cos_max;
+	for (int i = 0; i < n_placed; i++) {
+		const Placed *p = &placed[i];
+		if (!p->hung || p->state != RESTING || p->r.kind != KIND_COCONUT) continue;
+		float vx = p->r.x - ex, vy = p->y - ey, vz = p->r.z - ez, l = sqrtf(vx * vx + vy * vy + vz * vz);
+		if (l < 1.0f || l > range) continue;
+		float c = (vx * dx + vy * dy + vz * dz) / l;
+		if (c > bc) { bc = c; best = i; }
+	}
+	return best;
+}
+
+void items_hung_pos(int i, float out[3]) { out[0] = placed[i].r.x; out[1] = placed[i].y; out[2] = placed[i].r.z; }
+bool items_still_hung(int i) { return i >= 0 && i < n_placed && placed[i].hung && placed[i].state == RESTING; }
+/* knocked loose from the crown: falls like a shaken item */
+void items_knock(int i) { if (items_still_hung(i)) { placed[i].state = FALLING; placed[i].vy = 0.0f; } }
