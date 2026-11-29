@@ -159,7 +159,7 @@ bool climb_active(void) { return c.st != ST_NONE; }
  * (high drops: from behind, the cliff top would block the view as he goes over) */
 int climb_cam_lock(void)
 {
-	if (c.st == ST_DROP) return 0; /* user: no swing round on drops (it turned to face him) */
+	if (c.st == ST_DROP) return c.m == &k_down[1]; /* high / wall drops: behind him, looking out over the drop (he turns to face it) */
 	return c.st == ST_GRAB || c.st == ST_WALL || c.st == ST_STROKE || c.st == ST_TOP || (c.st == ST_LEDGE && c.m == &k_up[1]);
 }
 
