@@ -232,8 +232,14 @@ static void game_update(u32 down, u32 held)
 	zl_held = held & KEY_ZL;
 	int ev;
 	/* A: climbing first (on the wall, or at a scalable wall / ledge with nothing to pick up), else items */
-	if (dig_active()) { /* touch-screen dig: the island waits */
+	if (dig_active()) { /* touch-screen dig: the island waits, Aidan kneels (crouch clips 9 / 10: down, then hold) */
+		static float kneel;
+		kneel += 1.0f / 30.0f;
+		float dlen = anim_length(anim_pick[0]);
+		if (kneel < dlen) skel_pose(player, anim_pick[0], kneel, false);
+		else skel_pose(player, anim_pick[1], kneel - dlen, true);
 		int ev = dig_update(down, held);
+		if (!dig_active()) { kneel = 0.0f; pick_t = dlen + anim_length(anim_pick[1]); } /* done: stand up (clip 11) */
 		if (ev == DIG_EV_TAKEN || ev == DIG_EV_DONE_TAKEN) sound_play(snd_item[ITEM_EV_PICK], CH_ITEM, false, 1.0f);
 		if (ev == DIG_EV_FULL) ui_say(MSG_BAG_FULL);
 		return;

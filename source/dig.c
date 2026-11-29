@@ -12,12 +12,11 @@
 #define DIG_MAX   8
 #define DIG_REACH 18.0f
 #define BR_HALF   24     /* the 48 x 48 dig stamp, romfs:/ui/dig_brush.bin */
-#define THROW_N   24     /* clumps the lifted sand lands in, per frame */
 #define TEX_W     512
 #define TEX_H     256
 #define ITEMS     3
 #define ITEM_R    14.0f  /* icon half size on screen */
-#define REVEAL    0.6f   /* share of the sand over an item brushed away before it can be taken */
+#define REVEAL    0.4f   /* share of the sand over an item brushed away before it can be taken */
 #define BGM_CH    23     /* the music channel (BGM) */
 #define BAG_X     250.0f /* drop an item past here (the bag art in the bottom-right corner) */
 #define BAG_Y     170.0f
@@ -37,10 +36,10 @@ static Tex3DS_SubTexture sand_sub = { 320, 240, 0.0f, 1.0f, 320.0f / TEX_W, 1.0f
 static Sound *bgm;
 static u8 *brush;
 
-/* 3DS textures are 8x8 Morton tiles, stored bottom row first */
+/* 3DS textures are 8x8 Morton tiles; the sub-texture's v already runs top to bottom, so rows go in as they are */
 static inline u32 *texel(int x, int y)
 {
-	int fy = TEX_H - 1 - y;
+	int fy = y;
 	u32 m = (x & 1) | ((fy & 1) << 1) | ((x & 2) << 1) | ((fy & 2) << 2) | ((x & 4) << 2) | ((fy & 4) << 3);
 	return (u32 *)sand_tex.data + ((fy >> 3) * (TEX_W >> 3) + (x >> 3)) * 64 + m;
 }
@@ -110,7 +109,7 @@ bool dig_start(int i)
 
 static void dig_end(void)
 {
-	dg.on = false; dug[dg.s] = true;
+	dg.on = false; dug[dg.s] = dg.left == 0; /* stopped with items left: the pile stays for later */
 	sound_stop(BGM_CH);
 	if (bgm) { sound_free(bgm); bgm = NULL; }
 	C3D_TexDelete(&sand_tex);
@@ -166,32 +165,29 @@ int dig_update(u32 down, u32 held)
 			dg.held = k;
 			return DIG_EV_NONE;
 		}
-	/* digging: the Wii's dig stamp (MG_Search image 0, ragged blobs) turned at random wears the sand under the stylus,
-	 * and the sand it lifts is thrown out round the hole, so dug ground fills back in at the edges */
+	/* digging: the stylus shoves the sand under it outward, each grain along the line from the stylus to just past the
+	 * rim, so it piles up round the hole; the Wii's dig stamp (MG_Search image 0, turned at random) roughens the hole */
 	bool changed = false;
 	if (!brush) return DIG_EV_NONE;
 	float ang = (rand() % 628) / 100.0f, ca = cosf(ang), sa = sinf(ang);
-	int lifted = 0;
 	for (int dy = -BR_HALF; dy < BR_HALF; dy++)
 		for (int dx = -BR_HALF; dx < BR_HALF; dx++) {
+			float d = sqrtf((float)(dx * dx + dy * dy));
+			if (d >= BR_HALF || d < 0.5f) continue;
+			int x = tp.px + dx, y = tp.py + dy;
+			if (x < 0 || y < 0 || x >= 320 || y >= 240 || !alpha[y][x]) continue;
 			int bx = (int)(ca * dx + sa * dy) + BR_HALF, by = (int)(-sa * dx + ca * dy) + BR_HALF;
-			if (bx < 0 || by < 0 || bx >= 2 * BR_HALF || by >= 2 * BR_HALF) continue;
-			int m = brush[by * 2 * BR_HALF + bx], x = tp.px + dx, y = tp.py + dy;
-			if (m < 16 || x < 0 || y < 0 || x >= 320 || y >= 240) continue;
-			int take = alpha[y][x] * m / 255 / 4;
-			if (!take) continue;
-			alpha[y][x] -= take; lifted += take; put(x, y); changed = true;
+			float rough = (bx >= 0 && by >= 0 && bx < 2 * BR_HALF && by < 2 * BR_HALF) ? 0.55f + 0.45f * brush[by * 2 * BR_HALF + bx] / 255.0f : 0.55f;
+			float fall = 1.0f - (d / BR_HALF) * (d / BR_HALF);
+			int take = (int)(alpha[y][x] * fall * rough * 0.5f);
+			if (take <= 0) continue;
+			alpha[y][x] -= take; put(x, y); changed = true;
+			float push = BR_HALF - d + 2.0f + (rand() % 4); /* lands just outside the rim */
+			int tx = x + (int)(dx / d * push), ty = y + (int)(dy / d * push);
+			if (tx < 0 || ty < 0 || tx >= 320 || ty >= 240) continue;
+			int na = alpha[ty][tx] + take;
+			alpha[ty][tx] = (u8)(na > 255 ? 255 : na); put(tx, ty);
 		}
-	for (int k = 0; k < THROW_N && lifted > 0; k++) { /* thrown sand lands in clumps just outside the stamp */
-		float a2 = (rand() % 628) / 100.0f, r = BR_HALF + rand() % 10;
-		int cx = tp.px + (int)(cosf(a2) * r), cy = tp.py + (int)(sinf(a2) * r), add = lifted / (THROW_N * 6) + 1;
-		for (int y = cy - 2; y <= cy + 2; y++)
-			for (int x = cx - 2; x <= cx + 2; x++) {
-				if (x < 0 || y < 0 || x >= 320 || y >= 240 || alpha[y][x] == 255) continue;
-				int na = alpha[y][x] + add;
-				alpha[y][x] = (u8)(na > 255 ? 255 : na); put(x, y); changed = true;
-			}
-	}
 	if (changed) GSPGPU_FlushDataCache(sand_tex.data, sand_tex.size);
 	return DIG_EV_NONE;
 }
