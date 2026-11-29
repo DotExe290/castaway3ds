@@ -36,6 +36,8 @@ static Tex3DS_SubTexture sand_sub = { 320, 240, 0.0f, 1.0f, 320.0f / TEX_W, 1.0f
 static Sound *bgm;
 static u8 *brush;
 static float last_x, last_y;   /* last stylus point (drag direction) */
+#define STAMP_STEP 6.0f /* px between stamps along a fast stroke */
+#define STAMP_MAX  6
 #define GRAIN_MAX   96
 #define GRAIN_SPAWN 6
 typedef struct { float x, y, vx, vy, t; } Grain; /* t: 1 -> 0 as it flies and settles */
@@ -136,6 +138,42 @@ static float uncovered(float x, float y)
 	return tot ? (float)open / tot : 0.0f;
 }
 
+static u32 rng = 12345;
+static inline u32 rnd(void) { rng = rng * 1664525u + 1013904223u; return rng >> 16; } /* cheap per-pixel randomness */
+static float dtab[2 * BR_HALF][2 * BR_HALF]; /* distance of each stamp pixel from its middle */
+
+/* One dig stamp at (cx, cy): shoves the sand under it out of the way, outward and along the drag (fx, fy) like a
+ * plough, each grain landing a random way past the rim; the Wii's dig stamp (MG_Search image 0, turned at random)
+ * roughens the hole. */
+static bool stamp(float cx, float cy, float fx, float fy)
+{
+	if (dtab[0][0] == 0.0f)
+		for (int y = 0; y < 2 * BR_HALF; y++) for (int x = 0; x < 2 * BR_HALF; x++) dtab[y][x] = sqrtf((float)((x - BR_HALF) * (x - BR_HALF) + (y - BR_HALF) * (y - BR_HALF))) + 1e-3f;
+	bool changed = false;
+	float ang = (rnd() % 628) / 100.0f, ca = cosf(ang), sa = sinf(ang);
+	int px = (int)cx, py = (int)cy;
+	for (int dy = -BR_HALF; dy < BR_HALF; dy++)
+		for (int dx = -BR_HALF; dx < BR_HALF; dx++) {
+			float d = dtab[dy + BR_HALF][dx + BR_HALF];
+			if (d >= BR_HALF) continue;
+			int x = px + dx, y = py + dy;
+			if (x < 0 || y < 0 || x >= 320 || y >= 240 || !alpha[y][x]) continue;
+			int bx = (int)(ca * dx + sa * dy) + BR_HALF, by = (int)(-sa * dx + ca * dy) + BR_HALF;
+			float rough = (bx >= 0 && by >= 0 && bx < 2 * BR_HALF && by < 2 * BR_HALF) ? 0.6f + 0.4f * brush[by * 2 * BR_HALF + bx] / 255.0f : 0.6f;
+			float r = d / BR_HALF, fall = 1.0f - r * r * r;
+			int take = (int)(alpha[y][x] * fall * rough * 0.9f);
+			if (take <= 0) continue;
+			alpha[y][x] -= take; put(x, y); changed = true;
+			float ox = dx / d + fx * 1.4f, oy = dy / d + fy * 1.4f, ol = sqrtf(ox * ox + oy * oy);
+			float push = BR_HALF - d + 3.0f + (rnd() % 14); /* a random way out: no rings */
+			int tx = x + (int)(ox / ol * push), ty = y + (int)(oy / ol * push);
+			if (tx < 0 || ty < 0 || tx >= 320 || ty >= 240) continue;
+			int na = alpha[ty][tx] + take;
+			alpha[ty][tx] = (u8)(na > 255 ? 255 : na); put(tx, ty);
+		}
+	return changed;
+}
+
 /* One frame: returns DIG_EV_TAKEN when an item went in the bag, DIG_EV_FULL when the bag was full, DIG_EV_DONE at the
  * end (all taken, or B). */
 int dig_update(u32 down, u32 held)
@@ -172,40 +210,23 @@ int dig_update(u32 down, u32 held)
 			dg.held = k;
 			return DIG_EV_NONE;
 		}
-	/* digging: the stylus shoves the sand under it out of the way: outward and along the drag (like a plough), each
-	 * grain landing a random way out past the rim; the Wii's dig stamp (MG_Search image 0, turned at random) roughens
-	 * the hole, and a spray of grains flies off (grains, drawn in dig_draw) */
-	bool changed = false;
+	/* digging: stamps along the stroke since last frame (fast strokes leave no gaps) */
 	if (!brush) return DIG_EV_NONE;
-	float mvx = (down & KEY_TOUCH) ? 0.0f : tp.px - last_x, mvy = (down & KEY_TOUCH) ? 0.0f : tp.py - last_y;
+	if (down & KEY_TOUCH) { last_x = tp.px; last_y = tp.py; } /* a new stroke starts under the stylus */
+	float mvx = tp.px - last_x, mvy = tp.py - last_y;
 	float mv = sqrtf(mvx * mvx + mvy * mvy);
-	if (mv > 0.5f) { mvx /= mv; mvy /= mv; } else mvx = mvy = 0.0f;
+	int steps = mv > STAMP_STEP ? (int)(mv / STAMP_STEP) : 1;
+	if (steps > STAMP_MAX) steps = STAMP_MAX;
+	float fx = mv > 0.5f ? mvx / mv : 0.0f, fy = mv > 0.5f ? mvy / mv : 0.0f;
+	bool changed = false;
+	for (int k = 1; k <= steps; k++)
+		changed |= stamp(last_x + mvx * k / steps, last_y + mvy * k / steps, fx, fy);
 	last_x = tp.px; last_y = tp.py;
-	float ang = (rand() % 628) / 100.0f, ca = cosf(ang), sa = sinf(ang);
-	for (int dy = -BR_HALF; dy < BR_HALF; dy++)
-		for (int dx = -BR_HALF; dx < BR_HALF; dx++) {
-			float d = sqrtf((float)(dx * dx + dy * dy));
-			if (d >= BR_HALF || d < 0.5f) continue;
-			int x = tp.px + dx, y = tp.py + dy;
-			if (x < 0 || y < 0 || x >= 320 || y >= 240 || !alpha[y][x]) continue;
-			int bx = (int)(ca * dx + sa * dy) + BR_HALF, by = (int)(-sa * dx + ca * dy) + BR_HALF;
-			float rough = (bx >= 0 && by >= 0 && bx < 2 * BR_HALF && by < 2 * BR_HALF) ? 0.6f + 0.4f * brush[by * 2 * BR_HALF + bx] / 255.0f : 0.6f;
-			float fall = 1.0f - (d / BR_HALF) * (d / BR_HALF) * (d / BR_HALF);
-			int take = (int)(alpha[y][x] * fall * rough * 0.9f);
-			if (take <= 0) continue;
-			alpha[y][x] -= take; put(x, y); changed = true;
-			float ox = dx / d + mvx * 1.4f, oy = dy / d + mvy * 1.4f, ol = sqrtf(ox * ox + oy * oy);
-			float push = BR_HALF - d + 3.0f + (rand() % 14); /* a random way out: no rings */
-			int tx = x + (int)(ox / ol * push), ty = y + (int)(oy / ol * push);
-			if (tx < 0 || ty < 0 || tx >= 320 || ty >= 240) continue;
-			int na = alpha[ty][tx] + take;
-			alpha[ty][tx] = (u8)(na > 255 ? 255 : na); put(tx, ty);
-		}
 	for (int k = 0; k < GRAIN_SPAWN && changed; k++) { /* the visible spray */
 		Grain *g = &grain[grain_next++ % GRAIN_MAX];
 		float a2 = (rand() % 628) / 100.0f, sp = 2.0f + (rand() % 30) / 10.0f;
 		g->x = tp.px + cosf(a2) * 6; g->y = tp.py + sinf(a2) * 6;
-		g->vx = cosf(a2) * sp + mvx * 2.5f; g->vy = sinf(a2) * sp + mvy * 2.5f; g->t = 1.0f;
+		g->vx = cosf(a2) * sp + fx * 2.5f; g->vy = sinf(a2) * sp + fy * 2.5f; g->t = 1.0f;
 	}
 	if (changed) GSPGPU_FlushDataCache(sand_tex.data, sand_tex.size);
 	return DIG_EV_NONE;
