@@ -305,6 +305,10 @@ void scene_draw(C3D_RenderTarget *top, const Mesh *stage, const Mesh *objs)
 	C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
 	C3D_FrameDrawOn(top);
 	render_begin3d(&proj);
+	if (!stage && cam) { /* the opening (ship, lifeboat, open sea) is at night: the island's night sky, entry 3 (stars) */
+		static const float night[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+		sky_draw(&view, cam->world.m[0][3], cam->world.m[1][3], cam->world.m[2][3], night);
+	}
 	if (stage) {
 		/* shortcut: scene lighting/time is not ported; the beach scene uses the clear-day sky (entry 1) */
 		static const float day[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
