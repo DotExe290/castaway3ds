@@ -43,9 +43,9 @@ Read this before tracing anything again. Wii addresses are `main.dol` (Ghidra). 
   3 ledge climb up 10, 4 ledge drop 10, 5 ledge climb up 20, 6 ledge drop 20, 8 sitting, 9/10/11 crouch pick-up
   (down/hold/up), 12 wall grab, 13/14 climb strokes, 15 vine pull-over, 19-22 vine climb-down set (by root motion,
   not ported), 74-76 tree chopping (user-confirmed; NOT the push), 68-81 also not the push (user watched).
-  28/29/30 = log push (two-hand struggle: start, push, final shove).
+  28/29/30 = log push (two-hand struggle: going into it, pushing, standing up).
   Player state machine FUN_80043348 plays motion ids directly (FUN_8003df58 with iVar23), but its push ids
-  0x49-0x4b did not map to the push directly. Push = clips 28 (start), 29 (push, per press), 30 (final shove), found
+  0x49-0x4b did not map to the push directly. Push = clips 28 (going into it), 29 (pushing, per press), 30 (standing up), found
   with the viewer.
 - chr_mot_pet.bin set 000 = Hobo (monkey Saru01, kind2), 20 clips, no root motion (clip = motion id, FUN_8003e360).
   Filmed: 0-2 / 14-19 standing variants, 3 walk, 6/8/10 lying or curled, 7/16 jumps, 11 leap onto a trunk,
