@@ -14,7 +14,6 @@ static bool down, box_ok;
 static float frame;        /* 60 Hz frame into the roll motion: 0..105 pushed along, 105..150 falls, settles by 198 */
 static float box[6];       /* fallen log world bounds: min xyz, max xyz */
 static float up_box[6];    /* standing log world bounds (frame 0) */
-static float settle;       /* fallen log moved down onto the sand (its motion stops it halfway down the cliff) */
 static bool up_ok;
 
 bool log_load(void)
@@ -28,7 +27,7 @@ bool log_load(void)
 }
 
 bool log_is_down(void) { return down; }
-void log_set_down(bool d) { down = d; box_ok = false; settle = 0.0f; frame = d ? 198.0f : 0.0f; }
+void log_set_down(bool d) { down = d; box_ok = false; frame = d ? 198.0f : 0.0f; }
 void log_set_frame(float f) { frame = f; }
 float log_frame(void) { return frame; }
 void log_center(float out[3]) { out[0] = W[3]; out[1] = W[7]; out[2] = W[11]; }
@@ -70,18 +69,10 @@ void log_draw(const C3D_Mtx *view)
 		float f = frame; frame = 0.0f; pose(); world_box(); memcpy(up_box, box, sizeof(box)); up_ok = true; frame = f; box_ok = false;
 	}
 	pose();
-	if (down && !box_ok) {
-		/* shortcut: the roll motion ends with the log hanging against the cliff (user diagrams); it is settled so its
-		 * bottom sits on the sand found under its middle. The Wii landing (motion + collision) is not traced. */
-		world_box();
-		float gy;
-		if (ground_height((box[0] + box[3]) / 2, (box[2] + box[5]) / 2, (box[1] + box[4]) / 2, &gy)) settle = gy - box[1];
-		box[1] += settle; box[4] += settle;
-	}
+	if (down && !box_ok) world_box();
 	C3D_Mtx model, mv;
 	Mtx_Identity(&model);
 	for (int r = 0; r < 3; r++) { model.r[r].x = W[r * 4]; model.r[r].y = W[r * 4 + 1]; model.r[r].z = W[r * 4 + 2]; model.r[r].w = W[r * 4 + 3]; }
-	if (down) model.r[1].w += settle;
 	Mtx_Multiply(&mv, view, &model);
 	render_mesh(skel_mesh(lg), &mv);
 }
@@ -101,7 +92,6 @@ void log_debug(char *out, int n)
 {
 	pose();
 	world_box();
-	if (down) { box[1] += settle; box[4] += settle; }
 	snprintf(out, n, "log %.0f %.0f %.0f / %.0f %.0f %.0f nb %d", box[0], box[1], box[2], box[3], box[4], box[5], skel_mesh(lg)->nbatch);
 	box_ok = down;
 }

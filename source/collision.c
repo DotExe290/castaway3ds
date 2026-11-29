@@ -109,14 +109,16 @@ static bool ground_query(float x, float z, float from_y, float *out_y, u32 *out_
 bool ground_height(float x, float z, float from_y, float *out_y)
 {
 	float b[6];
-	if (log_cut(x, z, b)) { /* the rolled-away log's place: flat at the cliff top beside it (the higher long side) */
+	if (log_cut(x, z, b)) { /* the rolled-away log's place: flat at the cliff top beside it */
 		static float cliff;
 		static bool have;
 		if (!have) {
 			float y1 = -1e9f, y2 = -1e9f, cx = (b[0] + b[3]) / 2;
 			ground_query(cx, b[2] - 3.0f, b[4] + 50.0f, &y1, NULL);
 			ground_query(cx, b[5] + 3.0f, b[4] + 50.0f, &y2, NULL);
-			cliff = y1 > y2 ? y1 : y2;
+			float lc[3];
+			log_center(lc); /* the side level with where the log stood (the other may be the rock face or the beach) */
+			cliff = fabsf(y1 - lc[1]) < fabsf(y2 - lc[1]) ? y1 : y2;
 			have = true;
 		}
 		/* under the baked log: cliff level where it was sunk into the cliff top (solid ground just below), the real
