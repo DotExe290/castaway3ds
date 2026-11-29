@@ -39,7 +39,16 @@ Read this before tracing anything again. Wii addresses are `main.dol` (Ghidra). 
   states 38-40 -> pick-up 9/10/11; 28-30 -> wall grab 12, strokes 13/14 (trans +5 each); 25 -> vine pull-over 15
   (trans +20 up, +8 in); 0xd -> drop 6. Ledges: up 10 = clip 3, up 20 = clip 5, down 10 = clip 4, down 20 = clip 6.
   Climb-down set: clips 19-22 (not ported). Clip 8 = sitting, 2 = idle fidget.
-- chr_mot_pet.bin set 000 = Hobo (monkey Saru01, kind2), 20 clips, no root motion. Set 001 = dog (unused).
+- Aidan clip catalogue (chr_mot_12 set 0 archive index; seen in game unless noted):
+  3 ledge climb up 10, 4 ledge drop 10, 5 ledge climb up 20, 6 ledge drop 20, 8 sitting, 9/10/11 crouch pick-up
+  (down/hold/up), 12 wall grab, 13/14 climb strokes, 15 vine pull-over, 19-22 vine climb-down set (by root motion,
+  not ported), 74-76 tree chopping (user-confirmed; NOT the push), 68-81 also not the push (user watched).
+  Log push = a two-hand push struggle, clip number still to find (DEBUG_PC_CLIPS viewer cycles all 90).
+  Player state machine FUN_80043348 plays motion ids directly (FUN_8003df58 with iVar23), but its push ids
+  0x49-0x4b did not map to the push with +1 or nearby: the id -> clip path for those needs another look.
+- chr_mot_pet.bin set 000 = Hobo (monkey Saru01, kind2), 20 clips, no root motion (clip = motion id, FUN_8003e360).
+  Filmed: 0-2 / 14-19 standing variants, 3 walk, 6/8/10 lying or curled, 7/16 jumps, 11 leap onto a trunk,
+  12 hang/climb on the trunk (loop), 13 come down off the trunk. Set 001 = dog (unused).
 - Coconut thrown by Hobo: FUN_8014ee70 (gravity, monkey voice sound 71), slots managed by FUN_8014fad4 (10).
   Hobo climb state code: not found yet (try FUN_801519e0 / FUN_80153680). FUN_801500ac = generic animal AI.
 
