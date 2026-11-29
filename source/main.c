@@ -59,6 +59,8 @@ static Anim *anim_stand, *anim_run, *anim_pick[3], *anim_push[3];
  * (counter +0x3d4 = 5) the final shove (0x4b), Aidan clips 28 / 29 / 30; then scene 0005 shows the log rolling down. 3DS: one A press = one
  * push gesture (user). shortcut: the reach to start a push is a 3DS stand-in (the Wii trigger is not traced). */
 #define PUSHES_NEEDED 5
+#define PUSH_SPEED        2.5f /* shortcut: user found the full-length push (clip 29, 3.3 s) far too slow; by eye */
+#define PUSH_SPEED_IN_OUT 1.5f /* clips 28 / 30 */
 #define PUSH_REACH    24.0f
 enum { PU_OFF, PU_START, PU_WAIT, PU_PUSH, PU_END, PU_FALL };
 #define LOG_PUSHED_FRAME 105.0f /* roll motion (stage entry 68): slides forward until here, then rolls off and falls */
@@ -331,7 +333,7 @@ static void game_update(u32 down, u32 held)
 		skel_crossfade(player, RUN_BLEND_FRAMES); /* stand <-> run without the one-frame snap (user) */
 	last_a = a;
 	if (pu.phase) { /* log push motions */
-		pu.t += 1.0f / 30.0f;
+		pu.t += (pu.phase == PU_PUSH ? PUSH_SPEED : PUSH_SPEED_IN_OUT) / 30.0f;
 		const Anim *pa = pu.phase == PU_PUSH ? anim_push[1] : pu.phase == PU_END ? anim_push[2] : anim_push[0];
 		float len = anim_length(pa);
 		a = pa; at = pu.phase == PU_WAIT ? len * 0.999f : (pu.t < len ? pu.t : len * 0.999f); loop = false;
@@ -842,7 +844,7 @@ int main(void)
 #else
 			else if (!scene_update(real_dt)) {
 #endif
-				if (scene_ingame) { scene_unload(); if (scene_ingame == 1) { ui_start_tree(); sh.taught = true; } else if (scene_ingame == 2) ui_start_zl(); scene_ingame = 0; st = ST_GAME; } /* back to play, then its tutorial */
+				if (scene_ingame) { scene_unload(); sound_play(amb_beach, CH_AMB_BEACH, true, AMB_GAME_VOL); sound_play(amb_waves, CH_AMB_WAVES, true, AMB_GAME_VOL); /* the scene stopped its channels, ambience included */ if (scene_ingame == 1) { ui_start_tree(); sh.taught = true; } else if (scene_ingame == 2) ui_start_zl(); scene_ingame = 0; st = ST_GAME; } /* back to play, then its tutorial */
 				else if (++scene_idx < OPENING_COUNT && scene_load(opening[scene_idx])) {}
 				else { scene_unload(); game_start(); st = ST_GAME; }
 			}
