@@ -298,7 +298,9 @@ CLIMB_CLIPS = {# ledges by height (root trans keys): up 10 = 3, up 20 = 5, down 
                # alternating strokes (13, 14: the Wii swings left and right controller), pull over the top (15, state 25 -> motion 0xe)
                "climb_grab": 12, "climb_l": 13, "climb_r": 14, "climb_top": 15,
                # crouch set played for player states 38-40 by the movement dispatcher FUN_8004e66c: down, hold, up
-               "pick_down": 9, "pick_hold": 10, "pick_up": 11}
+               "pick_down": 9, "pick_hold": 10, "pick_up": 11,
+               # log push, player motions 0x49 / 0x4a / 0x4b (FUN_80043348 sub-states 0x60-0x64, 5 pushes)
+               "push_start": 74, "push": 75, "push_end": 76}
 KIND_LIGHTER = 341
 START_TUTORIALS = (4,)  # game start: moving / picking up / food / hydration (reference video 6:00)
 ZL_TUTORIAL = 6  # first-person view + Hobo coconut, shown after scene 0002 (reference video 8:00)
@@ -366,6 +368,7 @@ def main():
     print("palm bark:", palm_bark())
     print("no-climb zones:", noclimb_zones())
     print("pointing names:", pointing_names())
+    print("pushable log:", stage_log())
     title_scene()
     sky()
     print("hud images/elements:", hud_assets())
@@ -664,7 +667,7 @@ def pause_assets():
 # Only trees, bushes, palms, vines and their ground shadows: camp, fire and suitcase objects are story/state props.
 # shortcut: placed rigidly in their bind pose; the sway ZABs (entries 67-71) are not played yet.
 STAGE_OBJECTS = {"bush01": 11, "bush02": 12, "lowyashi01": 13, "lowyashi02": 14, "minitree01": 15, "minitree02": 16,
-                 "minitree03": 17, "minitree04": 18, "treewall01": 19, "tuta01": 25, "rolltree01": 26, "shadow01": 27,
+                 "minitree03": 17, "minitree04": 18, "treewall01": 19, "tuta01": 25, "shadow01": 27,  # rolltree01 (26) is drawn on its own: stage_log()
                  "tree01": 29, "yashi01": 31, "yashi02": 32}
 # Ground shadows that follow the sun: model entry + its ZAB (Dummy bones sweep the shadow parts across 200 frames, longest
 # at frames 0/199 and shortest at ~100, i.e. sunrise -> noon -> sunset). Drawn animated, not baked (source/sunshadow.c).
@@ -790,6 +793,9 @@ def stage_items(a, e, lz, world):
     out += [chr(3) + clean(t) for t in (got[21], got[0].replace("%s", names[KIND_LIGHTER]))]  # tutorials first, as in the original
     with open(os.path.join(OUT, "ui", "start.txt"), "w", encoding="latin1") as f:
         f.write("\n".join(out) + "\n")
+    with open(os.path.join(OUT, "ui", "tut_push.txt"), "w", encoding="latin1") as f:  # section 0 #12: pushing
+        f.write(chr(12).join(clean(p.replace("swing #bl\nand #bk to push the object", "press #ba\nrepeatedly to push it"))
+                             for p in text_pages(0, 12 - 4)) + "\n")  # 3DS: mash A instead of the two-hand swing
     with open(os.path.join(OUT, "ui", "tut_zl.txt"), "w", encoding="latin1") as f:
         f.write(chr(12).join(clean(p) for p in text_pages(0, ZL_TUTORIAL - 4)) + "\n")
     # Tree-shaking tutorial (section 0 #5), its Wii controller swing rewritten for the 3DS touch-screen minigame
@@ -950,6 +956,20 @@ def pointing_names():
     with open(os.path.join(OUT, "ui", "objnames.txt"), "w", encoding="latin1") as f:
         f.write("\n".join(names) + "\n")
     return names
+
+def stage_log():
+    """The pushable log, drawn on its own so it can roll: romfs:/stage/log.cskn (+ log_NN.t3x; rolltree01 = Area00
+    entry 26, TPL entry 54), romfs:/anim/log_roll.canm (entry 68: OBJ_M_rolltree01, 200 frames, the cliff top to the
+    beach) and romfs:/stage/log.bin ('CLOG', 12 f32: the OBJSET_rolltree01_01 world matrix, rows of 4)."""
+    a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
+    zmb.convert_skinned(a[e[26][1]:e[26][1] + e[26][2]], os.path.join(OUT, "stage", "log.cskn"))
+    tpl_to_t3x(a, e[26 + 28][1], os.path.join(OUT, "stage", "log"))
+    zab.convert(a[e[68][1]:e[68][1] + e[68][2]], os.path.join(OUT, "anim", "log_roll.canm"))
+    lz = zmb.Zmb(a[e[2][1]:e[2][1] + e[2][2]]); w = lz.world_matrices()
+    m = w[lz.node_index["OBJSET_rolltree01_01"]]
+    with open(os.path.join(OUT, "stage", "log.bin"), "wb") as f:
+        f.write(b"CLOG" + struct.pack("<12f", *[m[r][c] for r in range(3) for c in range(4)]))
+    return [round(m[r][3], 1) for r in range(3)]
 
 if __name__ == "__main__":
     main()

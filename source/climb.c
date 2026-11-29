@@ -48,6 +48,7 @@ static float nocl[4][6];
 static int nnocl;
 static bool no_climb(float x, float y, float z)
 {
+	if (log_is_down()) return false; /* pushed down: the way up is open */
 	for (int i = 0; i < nnocl; i++)
 		if (x > nocl[i][0] - NOCLIMB_PAD && x < nocl[i][3] + NOCLIMB_PAD && z > nocl[i][2] - NOCLIMB_PAD
 		    && z < nocl[i][5] + NOCLIMB_PAD && y < nocl[i][4] + 10.0f) return true;

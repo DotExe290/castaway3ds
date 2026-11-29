@@ -105,7 +105,13 @@ static bool ground_query(float x, float z, float from_y, float *out_y, u32 *out_
 	return hit;
 }
 
-bool ground_height(float x, float z, float from_y, float *out_y) { return ground_query(x, z, from_y, out_y, NULL); }
+bool ground_height(float x, float z, float from_y, float *out_y)
+{
+	bool ok = ground_query(x, z, from_y, out_y, NULL);
+	float ly;
+	if (log_ground(x, z, from_y, &ly) && (!ok || ly > *out_y)) { *out_y = ly; ok = true; } /* the fallen log's top */
+	return ok;
+}
 
 u32 ground_attr(float x, float z, float from_y)
 {

@@ -84,6 +84,12 @@ bool items_still_hung(int i);
 void items_knock(int i);
 bool hobo_fetch(int item);   /* send Hobo up the palm holding hung item 'item' */
 bool hobo_busy(void);
+bool log_load(void);
+bool log_is_down(void);
+void log_set_down(bool d);
+void log_center(float out[3]);
+void log_draw(const C3D_Mtx *view);
+bool log_ground(float x, float z, float from_y, float *y);
 void hud_aim_draw(const char *label); /* first person: hand cursor + pointing label at the view centre */ /* item hung on the tree A would shake, or -1 */
 void hud_context_draw(int icon, bool mash);
 void hud_shake_draw(float sway, float progress, int trunk); /* touch-screen tree-shaking minigame */ /* mash: the A presses in and out (keep pressing A) */ /* top screen: A + context icon (CTX_*) for what A does */
@@ -216,7 +222,8 @@ bool ui_win_load(void);             /* tutorial window / got-item banner art (ro
 void ui_start_reset(int msg);       /* show start message msg next (ui_start_count() = none) */
 bool ui_start_reading(void);
 void ui_start_tree(void);
-void ui_start_zl(void);             /* the first-person / Hobo tutorial (after scene 0002) */           /* the tree-shaking tutorial window (after scene 0001) */
+void ui_start_zl(void);
+void ui_start_push(void);           /* the pushing tutorial (first push) */             /* the first-person / Hobo tutorial (after scene 0002) */           /* the tree-shaking tutorial window (after scene 0001) */
 bool ui_start_update(bool a_pressed);
 void ui_start_draw(void);
 void ui_tutorial(const char *text);

@@ -54,7 +54,15 @@ static const char *const opening[] = { "7100", "7101", "7102", "7103", "7104", "
 static C3D_RenderTarget *top, *bottom;
 static Mesh stage, stage_objs, shadow; /* stage_objs: OBJSET trees, bushes, palms and their ground shadows (convert.py stage_objects) */
 static Skel *player;
-static Anim *anim_stand, *anim_run, *anim_pick[3];
+static Anim *anim_stand, *anim_run, *anim_pick[3], *anim_push[3];
+/* Log push (FUN_80043348 sub-states 0x60-0x64): start (motion 0x49), one push per gesture (0x4a), after the 5th
+ * (counter +0x3d4 = 5) the final shove (0x4b); then scene 0005 shows the log rolling down. 3DS: one A press = one
+ * push gesture (user). shortcut: the reach to start a push is a 3DS stand-in (the Wii trigger is not traced). */
+#define PUSHES_NEEDED 5
+#define PUSH_REACH    24.0f
+enum { PU_OFF, PU_START, PU_WAIT, PU_PUSH, PU_END };
+static struct { int phase, n; float t; bool taught; } pu;
+
 /* Picking something up: Aidan's crouch set from Character/chr_mot_12.bin, motions 9 / 10 / 11 (down, hold, up),
  * which the movement dispatcher FUN_8004e66c plays for player states 38-40 (calls to FUN_8003df58), played faster.
  * Clip 6 is the ledge drop-down, clip 8 is sitting down. */
@@ -138,6 +146,7 @@ static void game_start(void)
 	free(d);
 	pc.x = sp.x; pc.y = sp.y; pc.z = sp.z; pc.yaw = sp.yaw;
 	spawn_x = pc.x; spawn_z = pc.z; scene1_done = scene2_done = false; want_scene = 0;
+	log_set_down(false); pu.phase = PU_OFF; pu.taught = false;
 	ground_height(pc.x, pc.z, pc.y + 50.0f, &pc.y);
 	cam_yaw = pc.yaw + TWO_PI / 2; /* camera behind the player */
 	pc.anim_t = 0.0f;
@@ -156,6 +165,14 @@ static void game_start(void)
 
 /* Player step: FUN_8004d3dc moves toward a target point at PC_STEP * scale per frame and blends facing.
  * On 3DS the circle pad supplies the direction relative to the camera instead of the Wii pointer target. */
+static bool near_log(void)
+{
+	float c[3];
+	log_center(c);
+	float dx = c[0] - pc.x, dz = c[2] - pc.z;
+	return !log_is_down() && fabsf(pc.y - c[1]) < 10.0f && dx * dx + dz * dz < PUSH_REACH * PUSH_REACH;
+}
+
 static void game_update(u32 down, u32 held)
 {
 #ifdef AUTOSTART_SAVE /* debug: save 2 s in */
@@ -176,6 +193,7 @@ static void game_update(u32 down, u32 held)
 	if (reading) cp.dx = cp.dy = 0;
 	float dx = 0, dz = 0;
 	int cam_lock = climb_cam_lock(); /* climbing a wall / high ledge: camera swings round, no first person */
+	if (pu.phase) cam_lock = 1; /* pushing the log: camera behind Aidan (reference video 24:21) */
 	if (cam_lock) fp = false;
 	bool want_fp = (held & KEY_ZL) && !cam_lock; /* hold ZL for Aidan's view, as the Wii's "press and hold Z" */
 	if (want_fp != fp) {
@@ -197,6 +215,15 @@ static void game_update(u32 down, u32 held)
 	int ev;
 	/* A: climbing first (on the wall, or at a scalable wall / ledge with nothing to pick up), else items */
 	bool a_press = (down & KEY_A) && !fp;
+	if (pu.phase == PU_OFF && a_press && near_log()) { /* start pushing: face the log */
+		float c[3];
+		log_center(c);
+		pc.yaw = atan2f(c[0] - pc.x, c[2] - pc.z);
+		pu.phase = PU_START; pu.t = 0.0f; pu.n = 0;
+		if (!pu.taught) { pu.taught = true; ui_start_push(); }
+		a_press = false;
+	} else if (pu.phase == PU_WAIT && (down & KEY_A)) { pu.phase = PU_PUSH; pu.t = 0.0f; a_press = false; }
+	else if (pu.phase) a_press = false;
 	/* first person: the view centre points like the Wii pointer; A on a coconut palm sends Hobo up it */
 	fp_aim = -1;
 	if (fp) {
@@ -251,7 +278,7 @@ static void game_update(u32 down, u32 held)
 #ifdef AUTOSTART_PICK /* debug: repeat the pick-up motion */
 	if (pick_t < 0.0f) pick_t = 0.0f;
 #endif
-	if (pick_t >= 0.0f || cp_lock) cp.dx = cp.dy = 0; /* stays put while crouching / shaking a tree */
+	if (pick_t >= 0.0f || cp_lock || pu.phase) cp.dx = cp.dy = 0; /* stays put while crouching / shaking a tree / pushing */
 	pc.moving = (cp.dx * cp.dx + cp.dy * cp.dy) > PAD_DEADZONE * PAD_DEADZONE;
 	if (pc.moving) {
 		float len = sqrtf((float)(cp.dx * cp.dx + cp.dy * cp.dy));
@@ -301,6 +328,17 @@ static void game_update(u32 down, u32 held)
 	if (a != last_a && (a == anim_run || a == anim_stand) && (last_a == anim_run || last_a == anim_stand))
 		skel_crossfade(player, RUN_BLEND_FRAMES); /* stand <-> run without the one-frame snap (user) */
 	last_a = a;
+	if (pu.phase) { /* log push motions */
+		pu.t += 1.0f / 30.0f;
+		const Anim *pa = pu.phase == PU_PUSH ? anim_push[1] : pu.phase == PU_END ? anim_push[2] : anim_push[0];
+		float len = anim_length(pa);
+		a = pa; at = pu.phase == PU_WAIT ? len * 0.999f : (pu.t < len ? pu.t : len * 0.999f); loop = false;
+		if (pu.phase != PU_WAIT && pu.t >= len) {
+			if (pu.phase == PU_START) pu.phase = PU_WAIT;
+			else if (pu.phase == PU_PUSH) { pu.phase = ++pu.n >= PUSHES_NEEDED ? PU_END : PU_WAIT; pu.t = 0.0f; }
+			else { pu.phase = PU_OFF; log_set_down(true); want_scene = 5; } /* scene 0005: the log rolls down */
+		}
+	}
 	skel_pose(player, a, at, loop);
 	/* Footsteps: PC_ACT_WALK09 each time a foot bone reaches the bottom of its stride in the run motion.
 	 * shortcut: contact read from the posed feet and the volume set by ear; the Wii's own PC_ACT_WALK* trigger
@@ -398,6 +436,7 @@ static void game_draw(void)
 	render_mesh(&stage, &view);
 	render_texanim(0, false);
 	render_mesh(&stage_objs, &view);
+	log_draw(&view);
 	sunshadow_draw(&view, sky_w);
 	items_draw(&view);
 	sea_draw(&view);
@@ -448,7 +487,8 @@ static void game_draw(void)
 		if (!fp && !sh.on && !ui_start_reading()) {
 			int ia = items_action(pc.x, pc.y, pc.z), ca = climb_action(pc.x, pc.y, pc.z, pc.yaw);
 			bool on_wall = climb_active() && ca == CLIMB_UP;
-			hud_context_draw(on_wall ? CTX_CLIMB : ia == ITEM_ACT_PICK ? CTX_HAND : ia == ITEM_ACT_SHAKE ? CTX_PALM : ca != CLIMB_NONE ? CTX_CLIMB : CTX_NONE, on_wall);
+			if (pu.phase || near_log()) hud_context_draw(CTX_HAND, pu.phase == PU_WAIT || pu.phase == PU_PUSH); /* push the log: keep pressing A */
+			else hud_context_draw(on_wall ? CTX_CLIMB : ia == ITEM_ACT_PICK ? CTX_HAND : ia == ITEM_ACT_SHAKE ? CTX_PALM : ca != CLIMB_NONE ? CTX_CLIMB : CTX_NONE, on_wall);
 		}
 #ifdef DEBUG_CLIMB
 		{ extern void climb_debug(char *, int); char m[160], m2[200]; climb_debug(m, sizeof(m));
@@ -531,7 +571,9 @@ bool game_save(void)
 	if (ok) {
 		survival_state(buf);
 		items_state(buf + ns);
-		ok = fwrite(hdr, sizeof(hdr), 1, f) == 1 && fwrite(pos, sizeof(pos), 1, f) == 1 && fwrite(buf, ns + ni, 1, f) == 1;
+		u32 flags = log_is_down(); /* appended after the v1 data: older saves just lack it */
+		ok = fwrite(hdr, sizeof(hdr), 1, f) == 1 && fwrite(pos, sizeof(pos), 1, f) == 1 && fwrite(buf, ns + ni, 1, f) == 1
+		     && fwrite(&flags, sizeof(flags), 1, f) == 1;
 	}
 	free(buf);
 	fclose(f);
@@ -559,6 +601,8 @@ static bool game_load(void)
 	u8 *buf = malloc(ns + ni);
 	bool ok = buf && fread(hdr, sizeof(hdr), 1, f) == 1 && hdr[0] == 0x56415343u && hdr[1] == SAVE_VER
 	          && fread(pos, sizeof(pos), 1, f) == 1 && fread(buf, ns + ni, 1, f) == 1;
+	u32 flags = 0;
+	if (ok && fread(&flags, sizeof(flags), 1, f) == 1) log_set_down(flags & 1);
 	fclose(f);
 	if (ok) {
 		pc.x = pos[0]; pc.y = pos[1]; pc.z = pos[2]; pc.yaw = pos[3];
@@ -648,6 +692,10 @@ int main(void)
 	       && (anim_pick[1] = anim_load("romfs:/anim/pick_hold.canm"))
 	       && (anim_pick[2] = anim_load("romfs:/anim/pick_up.canm"))
 	       && (anim_run = anim_load("romfs:/anim/01_run.canm"))
+	       && (anim_push[0] = anim_load("romfs:/anim/push_start.canm"))
+	       && (anim_push[1] = anim_load("romfs:/anim/push.canm"))
+	       && (anim_push[2] = anim_load("romfs:/anim/push_end.canm"))
+	       && log_load()
 	       && sky_load();
 	for (int i = 1; i <= 10; i++) { char p[40]; snprintf(p, sizeof(p), "romfs:/snd/walk%02d.cdsp", i); snd_walk[i] = sound_load(p); }
 	amb_beach = sound_load("romfs:/snd/amb_beach.cdsp");
@@ -747,7 +795,7 @@ int main(void)
 #else
 			else if (!scene_update(real_dt)) {
 #endif
-				if (scene_ingame) { scene_unload(); if (scene_ingame == 1) { ui_start_tree(); sh.taught = true; } else ui_start_zl(); scene_ingame = 0; st = ST_GAME; } /* back to play, then its tutorial */
+				if (scene_ingame) { scene_unload(); if (scene_ingame == 1) { ui_start_tree(); sh.taught = true; } else if (scene_ingame == 2) ui_start_zl(); scene_ingame = 0; st = ST_GAME; } /* back to play, then its tutorial */
 				else if (++scene_idx < OPENING_COUNT && scene_load(opening[scene_idx])) {}
 				else { scene_unload(); game_start(); st = ST_GAME; }
 			}
@@ -774,7 +822,7 @@ int main(void)
 				float wx = pc.x - spawn_x, wz = pc.z - spawn_z;
 				if (!scene1_done && !ui_start_reading() && wx * wx + wz * wz > SCENE1_WALK * SCENE1_WALK) { scene1_done = true; want_scene = 1; }
 				if (want_scene && !ui_start_reading() && pick_t < 0.0f) {
-					if (scene_load(want_scene == 1 ? "0001" : "0002")) { scene_ingame = want_scene; st = ST_SCENE; }
+					if (scene_load(want_scene == 1 ? "0001" : want_scene == 2 ? "0002" : "0005")) { scene_ingame = want_scene; st = ST_SCENE; }
 					want_scene = 0;
 				}
 				if (down & KEY_START) paused = pause_open(); /* 3DS: START = the Wii pause button */
