@@ -335,3 +335,6 @@ void ui_start_draw(void)
 
 /* A one-page tutorial shown whole (the tree-shaking one, over its minigame) */
 void ui_tutorial(const char *text) { tutorial_draw(text, (int)strlen(text), 1.0f, 1.0f, true); }
+
+/* The tutorial window's 9-slice, for other framed panels (the big map). */
+void ui_window_box(float x, float y, float w, float h, float depth) { win_box(x, y, w, h, depth); }

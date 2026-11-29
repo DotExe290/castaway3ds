@@ -105,6 +105,8 @@ static bool paused; /* pause menu (pause.c) open on the top screen */
 static struct { bool on, taught; int shakes, dir, anchor, kind; float sway; } sh;
 #define KIND_TWIGS 63 /* item name "Twigs" (TextLink section 5): hung on broadleaf trees, not palms */
 static bool menu_pressed; /* touch Menu button held */
+static bool bigmap; static float bigmap_k; /* 3DS big map: open, open animation 0..1 */
+#define BIGMAP_SECONDS 0.25f /* open / close time (3DS presentation, by eye) */
 /* Gameplay start (as in the original after the beach scene): fade in from black over the first tutorials, then
  * "You got a bag!" / "You got Key Item: Lighter!", each closed with A; the island waits until they are read.
  * shortcut: fade length by eye; the Wii fade and message window timing are not traced. */
@@ -424,6 +426,7 @@ static void game_draw(void)
 #endif
 	}
 	if (!paused) ui_start_draw(); /* tutorial window / got-item banner, top screen */
+	if (!paused) hud_bigmap_draw(pc.x, pc.z, pc.yaw, bigmap_k);
 	ui_say_draw(true);
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
@@ -720,7 +723,20 @@ int main(void)
 				if (r) paused = false;
 				if (r == PAUSE_QUIT) { sound_stop(CH_AMB_BEACH); sound_stop(CH_AMB_WAVES); ui_sand_tint(0xffffffff); menu_start(); st = ST_TITLE; }
 			} else {
-				game_update(down, held);
+				if (bigmap) { /* game paused under the big map: B or the minimap closes it */
+					touchPosition tp;
+					hidTouchRead(&tp);
+					if ((down & KEY_B) || ((down & KEY_TOUCH) && hud_minimap_hit(tp.px, tp.py))) { bigmap = false; ui_sound(1); }
+				} else {
+					if (down & KEY_TOUCH) {
+						touchPosition tp;
+						hidTouchRead(&tp);
+						if (hud_minimap_hit(tp.px, tp.py) && !ui_start_reading() && !sh.on) { bigmap = true; ui_sound(0); down &= ~KEY_TOUCH; }
+					}
+					if (!bigmap) game_update(down, held);
+				}
+				bigmap_k += (bigmap ? 1.0f : -1.0f) / (30.0f * BIGMAP_SECONDS);
+				bigmap_k = bigmap_k < 0.0f ? 0.0f : bigmap_k > 1.0f ? 1.0f : bigmap_k;
 				float wx = pc.x - spawn_x, wz = pc.z - spawn_z;
 				if (!scene1_done && !ui_start_reading() && wx * wx + wz * wz > SCENE1_WALK * SCENE1_WALK) { scene1_done = true; want_scene = 1; }
 				if (want_scene && !ui_start_reading() && pick_t < 0.0f) {

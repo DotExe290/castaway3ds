@@ -128,6 +128,9 @@ bool hud_load(void);
 void hud_draw(float px, float pz, float yaw);
 void hud_badge_draw(bool first_person, bool pressed);
 bool hud_menu_hit(int x, int y);
+bool hud_minimap_hit(int x, int y);
+void hud_bigmap_draw(float px, float pz, float yaw, float k); /* top screen, k = open 0..1 */
+void ui_window_box(float x, float y, float w, float h, float depth);
 void hud_menu_button(bool pressed);
 void sea_draw(const C3D_Mtx *view);
 bool skel_bone_pos(const Skel *s, const char *name, float out[3]);

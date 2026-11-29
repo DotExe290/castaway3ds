@@ -295,3 +295,31 @@ void hud_badge_draw(bool first_person, bool pressed)
 	C2D_DrawEllipseSolid(ex - 6.5f, cy - 4.0f, 0.93f, 13, 8, white);
 	C2D_DrawCircleSolid(ex, cy, 0.94f, 2.8f, first_person ? C2D_Color32(0xf0, 0xb0, 0x20, 255) : dark);
 }
+
+/* Big map (3DS: tap the minimap): the whole area map (the same Game2D/area00.tpl art) in the tutorial window's frame
+ * on the top screen, with the player marker; k 0..1 is the open animation (eased zoom from the middle + dim).
+ * shortcut: a 3DS presentation the user asked for; the Wii has no big-map screen. */
+bool hud_minimap_hit(int x, int y)
+{
+	float dx = x - MM_CX, dy = y - MM_CY;
+	return dx * dx + dy * dy <= MM_R * MM_R;
+}
+
+void hud_bigmap_draw(float px, float pz, float yaw, float k)
+{
+	if (k <= 0.0f) return;
+	float e = 1.0f - (1.0f - k) * (1.0f - k) * (1.0f - k); /* ease out */
+	C2D_DrawRectSolid(0, 0, 0.7f, 400, 240, C2D_Color32(0, 0, 0, (u8)(140 * e)));
+	const float full = 206.0f, frame = 14.0f;
+	float size = full * (0.6f + 0.4f * e), x = 200 - size / 2, y = 120 - size / 2;
+	ui_window_box(x - frame, y - frame, size + 2 * frame, size + 2 * frame, 0.72f);
+	C2D_Image m = C2D_SpriteSheetGetImage(map, 0);
+	C2D_ImageTint fade;
+	C2D_PlainImageTint(&fade, C2D_Color32(255, 255, 255, (u8)(255 * e)), 0.0f);
+	C2D_DrawImageAt(m, x, y, 0.74f, &fade, size / m.subtex->width, size / m.subtex->height);
+	if (k < 1.0f) return;
+	/* player: the minimap window centre (FUN_80057ef0 origin + half a window), on the whole map */
+	float u = (MAP_ORIGIN_X - MAP_HALF) / MAP_PX + px / MAP_WORLD + MAP_WINDOW / 2;
+	float v = (MAP_ORIGIN_Z - MAP_HALF) / MAP_PX + pz / MAP_WORLD + MAP_WINDOW / 2;
+	C2D_DrawImageAtRotated(C2D_SpriteSheetGetImage(icons, 0), x + u * size, y + v * size, 0.76f, (float)M_PI - yaw, NULL, 1.2f, 1.2f);
+}
