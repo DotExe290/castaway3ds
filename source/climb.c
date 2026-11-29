@@ -133,9 +133,10 @@ static int find_box(float px, float py, float pz, bool want_bottom)
 static float ledge_ahead(float px, float py, float pz, float yaw, float *tx, float *tz)
 {
 	/* a few distances ahead, nearest first, so the prompt still shows right up against (or over) the edge */
-	for (float d = LEDGE_PROBE * 0.5f; d <= LEDGE_PROBE * 1.5f; d += LEDGE_PROBE * 0.5f) {
-		*tx = px + sinf(yaw) * d;
-		*tz = pz + cosf(yaw) * d;
+	for (int k = 0; k < 9; k++) { /* 3 distances x straight / 20 degrees either side, so an angled approach still finds it */
+		float d = LEDGE_PROBE * 0.5f * (1 + k / 3), a = yaw + (k % 3 == 1 ? 0.35f : k % 3 == 2 ? -0.35f : 0.0f);
+		*tx = px + sinf(a) * d;
+		*tz = pz + cosf(a) * d;
 		float up = gy(*tx, *tz, py + LEDGE_MAX + 2.0f) - py, down = gy(*tx, *tz, py + 2.0f) - py;
 		if (up > LEDGE_MIN && up <= LEDGE_MAX) return up;
 		if (down < -DROP_MIN && down >= -LEDGE_MAX) return down;
