@@ -202,8 +202,10 @@ void hud_menu_button(bool pressed)
 
 /* Context prompt, top-centre of the top screen: the A button icon and the game's icon for what A does here
  * (romfs:/ui/ctx.t3x: 0 A, 1 grab hand, 2 palm, 3 Hobo, 4 climb). 3DS placement; call inside the top-screen C2D scene. */
-void hud_context_draw(int icon)
+void hud_context_draw(int icon, bool mash)
 {
+	static int tick;
+	bool in = mash && (++tick / 4) % 2; /* pressed-in look every other 4 frames */
 	if (icon == CTX_NONE) return;
 	C2D_Image a = C2D_SpriteSheetGetImage(ctx, 0), ic = C2D_SpriteSheetGetImage(ctx, icon);
 	/* 24 px each (0.75 of the 32 px art keeps the A's lettering crisp), on a dark rounded backdrop for contrast */
@@ -214,7 +216,10 @@ void hud_context_draw(int icon)
 	C2D_DrawRectSolid(x - pad + h / 2, y - pad, 0.89f, w + 2 * pad - h, h + 2 * pad, back);
 	C2D_DrawEllipseSolid(x - pad, y - pad, 0.89f, h + 2 * pad, h + 2 * pad, back);
 	C2D_DrawEllipseSolid(x + w + pad - h - 2 * pad, y - pad, 0.89f, h + 2 * pad, h + 2 * pad, back);
-	C2D_DrawImageAt(a, x, y + (h - a.subtex->height * sc) / 2, 0.9f, NULL, sc, sc);
+	C2D_ImageTint dim;
+	C2D_PlainImageTint(&dim, C2D_Color32(0, 0, 0, 255), 0.35f);
+	float as = in ? sc * 0.85f : sc, ao = (a.subtex->width * (sc - as)) / 2;
+	C2D_DrawImageAt(a, x + ao, y + (h - a.subtex->height * as) / 2 + (in ? 1 : 0), 0.9f, in ? &dim : NULL, as, as);
 	C2D_DrawImageAt(ic, x + aw + gap, y, 0.9f, NULL, sc, sc);
 }
 

@@ -11,6 +11,8 @@
 #define STAT_MIN        0.0f       /* r2-0x6b08 / r2-0x74f8 */
 #define EMPTY_DRAIN     (-6.0f)    /* r2-0x74d0: extra Strength loss per game hour per empty Hydration/Fullness */
 #define SECONDS_PER_HOUR 3600.0f   /* r2-0x74cc: rates are per game hour, applied each game second */
+/* 3DS tuning (user): the Wii rates above are kept but run at 60%, so the gauges are less of a chore to keep up. */
+#define DRAIN_SCALE     0.6f
 /* shortcut: the story code that sets the clock when Area00 starts is not traced yet; 07:00 is the first hour of
  * full daytime in FUN_800c8170 (the new-game init leaves 00:00 and a stopped clock). Upgrade when found. */
 #ifndef START_HOUR
@@ -64,7 +66,7 @@ static void drain_second(void)
 			if (stat[STAT_STAMINA] == STAT_MIN) rate += EMPTY_DRAIN; /* index 2, as in FUN_8006ae24 */
 		}
 		rate *= motion_factor[i];
-		float v = stat[i] + rate * weather_factor[i] / SECONDS_PER_HOUR;
+		float v = stat[i] + rate * weather_factor[i] * DRAIN_SCALE / SECONDS_PER_HOUR;
 		stat[i] = v > STAT_MAX ? STAT_MAX : v < STAT_MIN ? STAT_MIN : v;
 	}
 }

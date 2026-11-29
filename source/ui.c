@@ -70,6 +70,18 @@ void ui_sand(float w, float h)
 
 /* Dialogue banner (p_ber_serif01/02/03 stacked as in its CAE layout: caps 32 px, middle 64 px on the 640x480 canvas)
  * stretched across the touch screen, with the line drawn inside. */
+/* Banner with the text centred both ways (tutorials and got-item lines). */
+void ui_note(const char *text, float x, float y)
+{
+	ui_dialog("", x, y, -1);
+	const float sc = 0.7f;
+	int lines = 1;
+	for (const char *p = text; *p; p++) lines += *p == 10; /* line breaks */
+	float h = font_height(sc) * (1.0f + (lines - 1) * 1.1f), w = font_width(text, sc);
+	/* lines start at one left edge so the block stays readable; the block is centred in the banner's 104 px body */
+	font_draw(text, x + (320 - w) / 2, y + (104 - h) / 2, 0.6f, sc, C2D_Color32(255, 255, 255, 255));
+}
+
 void ui_dialog(const char *text, float x, float y, int speaker)
 {
 	C2D_Image top = C2D_SpriteSheetGetImage(sheet, SPR_BANNER_TOP);

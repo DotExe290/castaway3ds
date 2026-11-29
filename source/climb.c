@@ -19,7 +19,8 @@
 #define WALL_DROP   10.0f /* ground drop that marks the wall inside a box */
 #define STROKE_DY   6.0f  /* height gained per stroke */
 #define CLIMB_SPEED 1.8f  /* user: quicker; a press during a stroke queues the next */
-#define LEDGE_MIN   10.0f /* = the walking step limit in main.c */
+#define LEDGE_MIN   10.0f /* up: = STEP_UP in main.c */
+#define DROP_MIN    16.0f /* down: = STEP_DOWN in main.c */
 #define LEDGE_MAX   24.0f /* about Aidan's height */
 #define LEDGE_PROBE 8.0f  /* how far ahead the ledge is looked for */
 
@@ -91,7 +92,7 @@ static float ledge_ahead(float px, float py, float pz, float yaw, float *tx, flo
 	*tz = pz + cosf(yaw) * LEDGE_PROBE;
 	float up = gy(*tx, *tz, py + LEDGE_MAX + 2.0f) - py, down = gy(*tx, *tz, py + 2.0f) - py;
 	if (up > LEDGE_MIN && up <= LEDGE_MAX) return up;
-	if (down < -LEDGE_MIN && down >= -LEDGE_MAX) return down;
+	if (down < -DROP_MIN && down >= -LEDGE_MAX) return down;
 	return 0.0f;
 }
 

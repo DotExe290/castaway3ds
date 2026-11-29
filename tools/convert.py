@@ -638,6 +638,7 @@ STAGE_OBJECTS = {"bush01": 11, "bush02": 12, "lowyashi01": 13, "lowyashi02": 14,
                  "tree01": 29, "yashi01": 31, "yashi02": 32}
 # Ground shadows that follow the sun: model entry + its ZAB (Dummy bones sweep the shadow parts across 200 frames, longest
 # at frames 0/199 and shortest at ~100, i.e. sunrise -> noon -> sunset). Drawn animated, not baked (source/sunshadow.c).
+BUSH_HULL_SCALE = 0.5  # 3DS: bushes / small trees block within half their hull radius
 SUN_SHADOWS = {"treeshdw01": (30, 69), "yashisdw01": (33, 70), "yashisdw02": (34, 71)}
 
 # Item tables in main.dol (CkyEventManager / item manager):
@@ -792,6 +793,8 @@ def stage_objects(a, e, lz, world):
             pts = [zmb.xform(place, p) for p in hull]
             cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[2] for p in pts) / len(pts)
             r = max(((p[0] - cx) ** 2 + (p[2] - cz) ** 2) ** 0.5 for p in pts)
+            if name.startswith(("bush", "minitree")):  # leafy hulls: only the inner part blocks (user: snagging)
+                r *= BUSH_HULL_SCALE
             cols.append(struct.pack("<5f", cx, cz, r, min(p[1] for p in pts), max(p[1] for p in pts)))
         names += zm.textures
         assert tpl_to_t3x(a, e[k + 28][1], os.path.join(OUT, "stage", "area00_obj"), start=ntex) == len(zm.textures), name

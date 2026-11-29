@@ -15,9 +15,9 @@
 #define INV_SLOTS  21
 /* shortcut: reach, shake reach and fall gravity are 3DS stand-ins sized to Aidan (~28 units tall); the Wii
  * search code (CtuSearch3DItem / CtuSearchCatchItem) is not traced yet. Upgrade from those classes. */
-#define PICK_R     14.0f
+#define PICK_R     18.0f /* user: easier to reach */
 #define PICK_H     20.0f
-#define SHAKE_R    26.0f
+#define SHAKE_R    40.0f /* hung items sit in the crown, well off the trunk */
 #define FALL_G     0.6f /* units per frame^2 */
 
 typedef struct { u16 kind; u8 on_obj, pad; float x, y, z, lift; } ItemRec; /* romfs:/item/area00.bin record */

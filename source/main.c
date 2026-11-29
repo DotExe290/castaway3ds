@@ -15,7 +15,7 @@ u32 __ctru_linear_heap_size = 64 * 1024 * 1024;
 #define PC_STEP          2.5f        /* r2-0x7ac4: units per logic frame */
 #define PC_STEP_SCALE    1.0f        /* +0x1b18 = r2-0x7acc in 60 Hz mode (frame time r2-0x7ad0 = 1/30) */
 #define PC_RADIUS        4.0f        /* shortcut: body radius for object hulls, sized to Aidan; Wii value not traced */
-#define PC_TURN_BLEND    0.15f       /* r2-0x7aa4: facing blend per frame */
+#define PC_TURN_BLEND    0.35f       /* Wii r2-0x7aa4 = 0.15; 3DS tuned tighter (user: movement felt loose) */
 #define TWO_PI           6.2831855f  /* r2-0x795c */
 /* CmaGameCamera init, FUN_8005202c */
 #define CAM_FOVY_DEG     30.0f       /* r2-0x78a4 */
@@ -50,7 +50,8 @@ static Anim *anim_stand, *anim_run, *anim_pick[3];
 /* Picking something up: Aidan's crouch set from Character/chr_mot_12.bin, motions 9 / 10 / 11 (down, hold, up),
  * which the movement dispatcher FUN_8004e66c plays for player states 38-40 (calls to FUN_8003df58), played faster.
  * Clip 6 is the ledge drop-down, clip 8 is sitting down. */
-#define PICK_SPEED 1.5f /* user: much faster than the motion's own pace */
+#define PICK_SPEED 2.0f /* user: much faster than the motion's own pace */
+#define PICK_CUT   0.6f /* end the stand-up this far in, once he is upright (user: snappier) */
 static float pick_t = -1.0f; /* time into the pick-up, < 0 when not picking up */
 static Sound *snd_walk[11], *amb_beach, *amb_waves, *snd_fp_on, *snd_fp_off;
 static Sound *snd_item[5], *snd_item_fall, *snd_txt, *snd_climb[4]; /* by climb_press(): -, PC_ACT_CLIMB01, 02, JUMPDOWN */ /* by ITEM_EV_: -, SYS_ITEMGET, -, PC_ACT_TREE, G_ITEM_HIT_GROUND */
@@ -69,10 +70,12 @@ enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
 
 static struct { float x, y, z, yaw, anim_t; bool moving; Expr expr; } pc;
 #define STEP_VOLUME 0.25f
-#define STEP_UP     10.0f /* largest ground rise / drop per movement step */
+#define STEP_UP     10.0f /* largest ground rise per movement step (higher = a ledge to climb) */
+#define STEP_DOWN   16.0f /* largest drop walked off without a ledge drop */
 #define STEP_DELAY  0.15f /* s of running before the first step sound */
 #define TYPE_SPEED  1.0f
 #define TXT_VOLUME  0.25f
+#define TXT_EVERY   3 /* frames between text ticks */
 #define CH_TXT      0
 static float cam_yaw = CAM_YAW;
 /* First-person view on ZL (3DS toggle; the Wii holds a button, tutorial text "Press and hold ... to switch to
@@ -193,8 +196,8 @@ static void game_update(u32 down, u32 held)
 		/* no walking up or off cliffs: those are climbed (climb.c). shortcut: step limit by eye, Wii value not traced */
 		/* the ground a body-width ahead must be walkable too, so Aidan stops before his body enters a wall */
 		float wy, wx = nx + dx * PC_RADIUS * 1.5f, wz = nz + dz * PC_RADIUS * 1.5f;
-		bool front_ok = ground_height(wx, wz, pc.y + 50.0f, &wy) && wy <= pc.y + STEP_UP && wy >= pc.y - STEP_UP;
-		if (front_ok && ground_height(nx, nz, pc.y + 50.0f, &ny) && ny <= pc.y + STEP_UP && ny >= pc.y - STEP_UP) { pc.x = nx; pc.z = nz; pc.y = ny; }
+		bool front_ok = !ground_height(wx, wz, pc.y + 50.0f, &wy) || wy <= pc.y + STEP_UP; /* walls only: drops are fine */
+		if (front_ok && ground_height(nx, nz, pc.y + 50.0f, &ny) && ny <= pc.y + STEP_UP && ny >= pc.y - STEP_DOWN) { pc.x = nx; pc.z = nz; pc.y = ny; }
 		float target = atan2f(dx, dz);
 		pc.yaw += wrap_angle(target - pc.yaw) * PC_TURN_BLEND;
 	}
@@ -219,7 +222,7 @@ static void game_update(u32 down, u32 held)
 		pick_t += PICK_SPEED / 30.0f;
 		float t = pick_t;
 		int k = 0;
-		while (k < 3 && t >= anim_length(anim_pick[k])) t -= anim_length(anim_pick[k++]);
+		while (k < 3 && t >= anim_length(anim_pick[k]) * (k == 2 ? PICK_CUT : 1.0f)) t -= anim_length(anim_pick[k++]);
 		if (k < 3) { a = anim_pick[k]; at = t; loop = false; }
 		else pick_t = -1.0f;
 	}
@@ -333,7 +336,8 @@ static void game_draw(void)
 		hud_badge_draw(fp, zl_held);
 		if (!fp && start_msg >= ui_start_count()) {
 			int ia = items_action(pc.x, pc.y, pc.z), ca = climb_action(pc.x, pc.y, pc.z, pc.yaw);
-			hud_context_draw(ia == ITEM_ACT_PICK ? CTX_HAND : ia == ITEM_ACT_SHAKE ? CTX_PALM : ca != CLIMB_NONE ? CTX_CLIMB : CTX_NONE);
+			bool on_wall = climb_active() && ca == CLIMB_UP;
+			hud_context_draw(on_wall ? CTX_CLIMB : ia == ITEM_ACT_PICK ? CTX_HAND : ia == ITEM_ACT_SHAKE ? CTX_PALM : ca != CLIMB_NONE ? CTX_CLIMB : CTX_NONE, on_wall);
 		}
 #ifdef DEBUG_CLIMB
 		{ extern void climb_debug(char *, int); char m[160], m2[200]; climb_debug(m, sizeof(m));
@@ -344,7 +348,7 @@ static void game_draw(void)
 		  char m2[160]; snprintf(m2, sizeof(m2), "%s pc=%.0f,%.1f,%.0f", m, pc.x, pc.y, pc.z); font_draw(m2, 4, 220, 0.95f, 0.5f, C2D_Color32(0, 255, 0, 255)); }
 #endif
 	}
-	if (!paused && start_msg < ui_start_count()) ui_dialog(ui_start_line(start_msg), 40, 128, -1); /* top screen, lower half */
+	if (!paused && start_msg < ui_start_count()) ui_note(ui_start_line(start_msg), 40, 128); /* top screen, lower half */
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
@@ -357,7 +361,7 @@ static void game_draw(void)
 #define SKIP_Y 214.0f
 static bool skip_pressed(u32 down)
 {
-	if (down & KEY_SELECT) return true;
+	if (down & (KEY_SELECT | KEY_START)) return true; /* user: START skips the intro */
 	if (!(down & KEY_TOUCH)) return false;
 	touchPosition tp;
 	hidTouchRead(&tp);
@@ -365,9 +369,17 @@ static bool skip_pressed(u32 down)
 }
 
 /* Cutscene frame: 3D on top, subtitle on the touch screen. The beach scene 0000 plays over the Area00 stage. */
+static float intro_fade; /* 1 -> 0 over INTRO_FADE_SECONDS when the opening starts (fade in from black) */
+#define INTRO_FADE_SECONDS 1.5f /* shortcut: by eye, the Wii opening fade is not traced */
 static void scene_frame(bool on_stage)
 {
 	scene_draw(top, on_stage ? &stage : NULL, &stage_objs);
+	if (intro_fade > 0.0f) {
+		C2D_Prepare();
+		C2D_SceneBegin(top);
+		C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * intro_fade)));
+		intro_fade -= 1.0f / (30.0f * INTRO_FADE_SECONDS);
+	}
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	const char *line = scene_subtitle();
@@ -383,12 +395,13 @@ static void scene_frame(bool on_stage)
 		int now = (int)typed < len ? (int)typed : len;
 		bool visible = false;
 		for (int i = before; i < now; i++) if ((u8)line[i] > ' ') visible = true; /* not space / line break */
-		if (visible && !sound_active(CH_TXT)) sound_play(snd_txt, CH_TXT, false, TXT_VOLUME); /* let each tick finish: restarting it every frame sounded choppy */
+		static int tick;
+		if (visible && (++tick % TXT_EVERY == 0 || !sound_active(CH_TXT))) sound_play(snd_txt, CH_TXT, false, TXT_VOLUME); /* every 3rd frame: quicker than letting each tick finish, smoother than every frame */
 		char shown[256];
 		snprintf(shown, sizeof(shown), "%.*s", now, line);
 		ui_dialog(shown, 0, 68, scene_subtitle_speaker());
 	}
-	static const char *hint = "START: next scene   SELECT / tap here: skip intro";
+	static const char *hint = "START: skip intro";
 #ifdef DEBUG_MEM
 	{ extern u32 __ctru_heap_size, __ctru_linear_heap_size; char m[96];
 	  snprintf(m, sizeof(m), "linear free %lu KB of %lu\nheap %lu KB app %lu KB", (unsigned long)(linearSpaceFree() / 1024),
@@ -397,7 +410,7 @@ static void scene_frame(bool on_stage)
 	  font_draw(m, 4, 4, 0.9f, 0.6f, C2D_Color32(0, 255, 0, 255)); }
 #endif
 	C2D_DrawRectSolid(0, SKIP_Y, 0.4f, 320, 240 - SKIP_Y, C2D_Color32(255, 255, 255, 40));
-	font_draw(hint, 160 - font_width(hint, 0.45f) / 2, SKIP_Y + 7, 0.5f, 0.45f, C2D_Color32(255, 255, 255, 200));
+	font_draw(hint, 160 - font_width(hint, 0.75f) / 2, SKIP_Y + 4, 0.5f, 0.75f, C2D_Color32(255, 255, 255, 230));
 }
 
 int main(void)
@@ -513,7 +526,7 @@ int main(void)
 		u32 down = hidKeysDown(), held = hidKeysHeld();
 
 		if (st == ST_TITLE) {
-			if (menu_update(down, 1.0f / 30.0f) == 0) { scene_idx = 0; st = scene_load(opening[0]) ? ST_SCENE : ST_GAME; if (st == ST_GAME) game_start(); }
+			if (menu_update(down, 1.0f / 30.0f) == 0) { scene_idx = 0; intro_fade = 1.0f; st = scene_load(opening[0]) ? ST_SCENE : ST_GAME; if (st == ST_GAME) game_start(); }
 			if (down & KEY_START) break;
 		} else if (st == ST_SCENE) {
 			/* START skips the current scene (3DS convenience; the Wii skip input is not ported yet) */
@@ -521,7 +534,7 @@ int main(void)
 #ifdef AUTOSTART_FREEZE
 			else if (!scene_update(0.0f)) {
 #else
-			else if (!scene_update(real_dt) || (down & KEY_START)) {
+			else if (!scene_update(real_dt)) {
 #endif
 				if (++scene_idx < OPENING_COUNT && scene_load(opening[scene_idx])) {}
 				else { game_start(); st = ST_GAME; }
