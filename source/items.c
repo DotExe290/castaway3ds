@@ -7,6 +7,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Picked item rising out of sight (reference video: it floats up and fades as Aidan takes it).
+ * shortcut: rise and time by eye from the video; the Wii's item pick-up effect code is not traced. */
+#define LIFT_SECONDS 0.6f
+#define LIFT_RISE    8.0f
+static int lift_i = -1;
+static float lift_t;
+
+
 #define MAX_PLACED 128
 #define MAX_KINDS  16
 #define NAME_COUNT 414 /* item kinds, sum of the per-category counts at 0x802c3018 */
@@ -242,6 +250,7 @@ int items_update(float px, float py, float pz, bool act, int *event)
 	if (best >= 0) {
 		if (!inv_add(placed[best].r.kind)) { *event = ITEM_EV_FULL; return -1; } /* bag full: leave it */
 		placed[best].state = TAKEN;
+		lift_i = best; lift_t = 0.0f;
 		*event = ITEM_EV_PICK;
 		return placed[best].r.kind;
 	}
@@ -252,14 +261,18 @@ int items_update(float px, float py, float pz, bool act, int *event)
 void items_draw(const C3D_Mtx *view)
 {
 	C3D_Mtx model, mv;
+	if (lift_i >= 0) lift_t += 1.0f / 30.0f;
 	for (int i = 0; i < n_placed; i++) {
 		const Placed *p = &placed[i];
 		int m = mesh_of(p->r.kind);
-		if (p->state == TAKEN || m < 0) continue;
+		float k = (i == lift_i && lift_t < LIFT_SECONDS) ? lift_t / LIFT_SECONDS : -1.0f; /* just picked: floats up, fades */
+		if ((p->state == TAKEN && k < 0.0f) || m < 0) continue;
 		Mtx_Identity(&model);
-		Mtx_Translate(&model, p->r.x, p->y, p->r.z, true);
+		Mtx_Translate(&model, p->r.x, p->y + (k > 0.0f ? LIFT_RISE * k : 0.0f), p->r.z, true);
 		Mtx_Multiply(&mv, view, &model);
+		if (k >= 0.0f) render_set_alpha(1.0f - k);
 		render_mesh(&meshes[m], &mv);
+		if (k >= 0.0f) render_set_alpha(1.0f);
 	}
 }
 
