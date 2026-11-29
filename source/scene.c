@@ -30,7 +30,7 @@ typedef struct {
 	int cur;           /* active segment/entry, -1 none */
 	float vol_prev;    /* Snd ramp start */
 	Expr expr;         /* Mdl eye/mouth state (FUN_8010985c) */
-	Mtx34 world;
+	Mtx34 world, local; /* local: this track's own transform (bone-attached props redo the parent chain at draw) */
 	bool has_world;
 } Track;
 typedef struct { s32 next; float dur; u32 n; Track *t; } Cut;
@@ -235,7 +235,7 @@ bool scene_update(float dt)
 			Mtx34 local;
 			if (s >= 0) sample_segment(&tr->seg[s], t, &local);
 			else { memset(&local, 0, sizeof(local)); local.m[0][0] = local.m[1][1] = local.m[2][2] = 1.0f; }
-			/* shortcut: bone-attached segments (4 in 7105) use plain track parenting, not the parent's bone */
+			tr->local = local; /* bone-attached segments are re-parented to the parent model's bone when drawn */
 			if (par && par->has_world) mtx_mul(&tr->world, &par->world, &local);
 			else tr->world = local;
 			tr->has_world = true;
@@ -325,10 +325,21 @@ void scene_draw(C3D_RenderTarget *top, const Mesh *stage, const Mesh *objs)
 		skel_set_expression(sl->model, tr->expr.frame[0], tr->expr.frame[1]);
 		skel_tex_anim(sl->model, tex_t);
 		float s = sl->kind == -1 ? PROP_SCALE : 1.0f;
+		Mtx34 w = tr->world;
+		const Seg *sg = &tr->seg[tr->cur];
+		if (sg->bone >= 0 && tr->parent >= 0 && (u32)tr->parent < i) { /* held prop: parent world x its bone x local */
+			const Track *pt = &ct->t[tr->parent];
+			Mtx34 bw, pw;
+			if (pt->type == T_MDL && pt->slot >= 0 && (u32)pt->slot < nslots && slot[pt->slot].model
+			    && skel_bone_world(slot[pt->slot].model, sg->bone, &bw)) {
+				mtx_mul(&pw, &pt->world, &bw);
+				mtx_mul(&w, &pw, &tr->local);
+			}
+		}
 		Mtx_Identity(&model);
 		for (int r = 0; r < 3; r++) {
-			model.r[r].x = tr->world.m[r][0] * s; model.r[r].y = tr->world.m[r][1] * s;
-			model.r[r].z = tr->world.m[r][2] * s; model.r[r].w = tr->world.m[r][3];
+			model.r[r].x = w.m[r][0] * s; model.r[r].y = w.m[r][1] * s;
+			model.r[r].z = w.m[r][2] * s; model.r[r].w = w.m[r][3];
 		}
 		Mtx_Multiply(&mv, &view, &model);
 		render_mesh(skel_mesh(sl->model), &mv);

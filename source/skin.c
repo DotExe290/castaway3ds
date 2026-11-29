@@ -141,6 +141,19 @@ Skel *skel_load(const char *path, const char *tex_prefix)
 	BufInfo_Init(&s->mesh.buf);
 	BufInfo_Add(&s->mesh.buf, s->vbo[0], sizeof(Vertex), 4, 0x3210);
 	mesh_load_textures(&s->mesh, tex_prefix, h[2]);
+	/* Eye / mouth frames are a second pass over the whole head on UV set 2 (FUN_801c7e58); only their own patch may
+	 * show, so they clamp to a clear border instead of repeating (repeating tiled the eyes onto the mouth). */
+	for (int i = 0; i < s->mesh.nbatch; i++) {
+		u32 ch = s->expr[i][0], n = s->expr[i][1];
+		if (ch != 1 && ch != 2) continue;
+		for (u32 k = 0; k < n && k < SKIN_MAX_FRAMES; k++) {
+			u32 t = s->expr[i][2 + k];
+			if (t < (u32)s->mesh.ntex && s->mesh.tex_ok[t]) {
+				s->mesh.tex[t].border = 0;
+				C3D_TexSetWrap(&s->mesh.tex[t], GPU_CLAMP_TO_BORDER, GPU_CLAMP_TO_BORDER);
+			}
+		}
+	}
 	skel_pose(s, NULL, 0.0f, false);
 	return s;
 }
@@ -360,4 +373,12 @@ void skel_crossfade(Skel *s, int frames)
 	if (!s->posed || frames <= 0) return;
 	s->fade = 1.0f;
 	s->fade_step = 1.0f / frames;
+}
+
+/* Posed world matrix of bone index b (model space), for props held in a character's hand (scene bone attach). */
+bool skel_bone_world(const Skel *s, int b, Mtx34 *out)
+{
+	if (b < 0 || b >= s->nbones) return false;
+	*out = s->world[b];
+	return true;
 }

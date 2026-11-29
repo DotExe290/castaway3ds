@@ -136,6 +136,7 @@ Anim *anim_load(const char *path);
 float anim_length(const Anim *a);
 void skel_pose(Skel *s, const Anim *a, float t, bool loop);
 void skel_crossfade(Skel *s, int frames);
+bool skel_bone_world(const Skel *s, int b, Mtx34 *out);
 const Mesh *skel_mesh(const Skel *s);
 void skel_free(Skel *s);
 void anim_free(Anim *a);
