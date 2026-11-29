@@ -1,0 +1,61 @@
+# Castaway3DS reference — what's already decoded
+
+Read this before tracing anything again. Wii addresses are `main.dol` (Ghidra). Asset paths are under
+`original_assets/extracted/DATA/files/`. Reference video: `C:\dev\LIBSRefvid.mp4` (640x360, 80 min).
+
+## Formats (tools/)
+- **WII archive**: `wiiarc.parse(buf, off)` -> [(name, off, size)]. Nested.
+- **TPL**: `tpl.images(buf, off)` -> (w, h, fmt, rgba). IA4 = fmt 2.
+- **CAE_WII layout**: `cae.parse(buf, off)`. Key ids: 6/7 pivot (half w/h), 8/9 centre x/y (640x480 canvas),
+  12 priority, 14/15 scale, 16 rotation, 24 alpha, 21 key end. Keys run at 60/s.
+- **ZMB model / ZAB anim**: `zmb.py`, `zab.py` (frames / 60). Model node `trans` (parent of `scale` -> `Bip01`)
+  carries root motion: the pose already shows the move (see climb.c).
+- **ZMS text** (TextLink.bin sections): `item_names(section)` = page 0; `text_pages(section, entry)` = all pages
+  (page tables at +0x40, 8 B apart). item_names index = entry + 4.
+- **Material flipbooks**: `zmb.Zmb.mat_anim[mat] = (channel, tex frames, end ticks @60/s)` (FUN_801ccee8).
+
+## Text — Text/ENG/TextLink.bin
+- Section 0: tutorials (item_names 4 = move/pick-up/food/hydration, 4 pages; 5 = tree shaking; 6 = ZL + Hobo, 2 pages).
+- Section 1: Aidan's lines (#177 "Still has some fuel..."); item lines 65/73/74.
+- Section 2: got-item (#0 "You got Key Item: %s!", #21 "You got a bag!").
+- Section 3: encyclopedia. Section 5: item names.
+- Codes: `#cf`..`#cz` highlight (green), `#ba` A, `#bd` ZL/Z, `#bg` +, `#bj`/`#bl` stick, `#bk` pointer.
+- Cmn2D.bin string list: speaker names "???", "---", "Aidan"... "Gorilla", then Yes, No, Next, Confirm.
+- Not found anywhere readable: "Coconut Tree" first-person label, "You got a coconut!" pick-up line.
+
+## 2D art
+- **Cmn2D.bin** g0 font (224 IA4 20x20 glyphs), g1 dialogue banner p_ber_serif01-03 + p_t_waku_on (Next/Confirm bar,
+  308x48, grows on x over 10 keys), g2 context icons (0 A, 11 monkey, 13 hand, 17 climb, 19 palm), g3 got-item
+  banner P_WAKU01 (slides x 1200->320, height scale 0->2 over 21 keys), g4 Wiimote button glyphs.
+- **Cond2D.bin** 0/2 lock-on reticle COM_I_LOCKON; 0/3 COM_BER_MSG; 0/5 speech window COM_BER_SERIF (1024x128,
+  box in the middle, crop alpha) + name tab; 0/6-8 COM_BER_ITEM01-03 (item popup pieces, layout untraced);
+  0/10 tutorial window 9-slice com_serif_select (fill/edge/corner); 1/1 face speech bubble com_ber_serif01-06.
+- **Game2D.bin** g69 status HUD (FUN_80055d5c); 0/2 COM_B_A + P_T_WAKU bar; pause screens (convert PAUSE_SCREENS).
+- select/select_ENG.bin: title; submenu groups 14/8/10/20 (+1 = ON). logo_ENG.tpl image 4 = Konami.
+- 3DS rule: mirrored draws (negative scale) are dropped — use rotations.
+
+## Characters / motions
+- Character/chr_mot_12.bin set 0 = Aidan. Clip = motion id + 1. Motion dispatcher FUN_8004e66c (player state -> motion):
+  states 38-40 -> pick-up 9/10/11; 28-30 -> wall grab 12, strokes 13/14 (trans +5 each); 25 -> vine pull-over 15
+  (trans +20 up, +8 in); 0xd -> drop 6. Ledges: up 10 = clip 3, up 20 = clip 5, down 10 = clip 4, down 20 = clip 6.
+  Climb-down set: clips 19-22 (not ported). Clip 8 = sitting, 2 = idle fidget.
+- chr_mot_pet.bin set 000 = Hobo (monkey Saru01, kind2), 20 clips, no root motion. Set 001 = dog (unused).
+- Coconut thrown by Hobo: FUN_8014ee70 (gravity, monkey voice sound 71), slots managed by FUN_8014fad4 (10).
+  Hobo climb state code: not found yet (try FUN_801519e0 / FUN_80153680). FUN_801500ac = generic animal AI.
+
+## World / time
+- Time object: FUN_800c8170 sky weights at +0x28..+0x34 (dawn, day, evening, night) from the clock.
+- Light colours FUN_800c8958: per light i, colour = sum w[k] * table[i][k]; area mode 0 tables 0x802d6a48 /
+  0x802d6a78 / 0x802d6aa8 (list 0x802f2dd0). Day white, night ~(0.35, 0.43, 0.55). Which GX light draws what: untraced.
+  Fog colours/ranges also set there (mode >= 2).
+- Scene draw FUN_800d438c: clippingDraw, makeShadow, skyDraw (FUN_8008a1fc/214), BG_draw, sheepDraw.
+- Stage/Area00.bin: entry 0 stage, 1 TPL, 2 layout (COL_base, CHR_, OBJSET_, LIGS), 3 sea, 4 sea TPL, objects 11-32
+  (+28 = TPL). Material 35 = beach whitewash flipbook (tex 20-31). Ground codes 9 sand, 4 grass -> PC_ACT_WALK.
+- Item table 0x802b0af0, recipes 0x802b5f08, area event list 0x802d4d18 (untraced; real scene triggers live here).
+- Eat: FUN_8006f6e8 -> 8006e6bc -> 8006e904 (row field 8 fullness, 9 hydration, 11 edible).
+
+## Story order (reference video)
+5:50 wake on beach -> 6:00 tutorial pages -> got bag / lighter -> 6:50 scene 0001 (famished, Hobo runs to palm)
+-> tree tutorial -> shake tree -> coconut -> scene 0002 ("Monkeys CLIMB trees!") -> 8:00 ZL tutorial (2 pages)
+-> 8:20 first person: hand cursor, "Coconut Tree" plate on palms, A sends Hobo up -> coconut thrown down
+-> ~12:40 buried treasure dig minigame -> ~17:20 scalable wall tutorial.
