@@ -196,6 +196,16 @@ static void game_update(u32 down, u32 held)
 	bool cp_lock = false;
 	hidCircleRead(&cp);
 	if (reading) cp.dx = cp.dy = 0;
+#ifdef AUTOSTART_LOG_AUTO /* debug: push the log (A), then walk to the edge where it stood and press A to drop */
+	{
+		static int f, walk;
+		f++;
+		if (reading) { if (f % 20 == 0) down |= KEY_A; }
+		else if (!log_is_down()) { if (pu.phase == PU_OFF || pu.phase == PU_WAIT) { if (f % 10 == 0) down |= KEY_A; } }
+		else if (walk < 40) { walk++; cp.dx = 0; cp.dy = 150; }
+		else if (f % 30 == 0) down |= KEY_A;
+	}
+#endif
 	float dx = 0, dz = 0;
 	int cam_lock = climb_cam_lock(); /* climbing a wall / high ledge: camera swings round, no first person */
 	if (pu.phase) cam_lock = 1; /* pushing the log: camera behind Aidan (reference video 24:21) */
@@ -511,7 +521,7 @@ static void game_draw(void)
 	else {
 		hud_badge_draw(fp, zl_held);
 #ifdef AUTOSTART_LOG
-		{ extern void log_debug(char *, int); char m[96]; log_debug(m, sizeof(m)); font_draw(m, 4, 224, 0.95f, 0.45f, C2D_Color32(255, 255, 0, 255)); }
+		{ extern void log_debug(char *, int); char m[96], m2[160]; log_debug(m, sizeof(m)); snprintf(m2, sizeof(m2), "%s pc %.0f %.1f %.0f ca %d", m, pc.x, pc.y, pc.z, climb_action(pc.x, pc.y, pc.z, pc.yaw)); font_draw(m2, 4, 224, 0.95f, 0.45f, C2D_Color32(255, 255, 0, 255)); }
 #endif
 		if (fp && fp_blend >= 1.0f && fp_aim >= 0) hud_aim_draw(NULL); /* "Coconut Tree" */
 #if defined(DEBUG_HOBO_CLIPS) || defined(DEBUG_PC_CLIPS)
