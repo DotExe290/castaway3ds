@@ -6,7 +6,9 @@
 
 static DVLB_s *vsh_dvlb;
 static shaderProgram_s program;
-static int uLoc_projection, uLoc_modelView, uLoc_material;
+static int uLoc_projection, uLoc_modelView, uLoc_material, uLoc_uvofs;
+static const float (*uv_ofs)[2]; /* per-batch texture scroll for the next render_mesh calls (NULL = none) */
+static int uv_n;
 static C3D_AttrInfo attr;
 
 void *read_file(const char *path, size_t *size)
@@ -31,6 +33,7 @@ void render_init(void)
 	uLoc_projection = shaderInstanceGetUniformLocation(program.vertexShader, "projection");
 	uLoc_modelView = shaderInstanceGetUniformLocation(program.vertexShader, "modelView");
 	uLoc_material = shaderInstanceGetUniformLocation(program.vertexShader, "material");
+	uLoc_uvofs = shaderInstanceGetUniformLocation(program.vertexShader, "uvofs");
 
 	AttrInfo_Init(&attr);
 	AttrInfo_AddLoader(&attr, 0, GPU_FLOAT, 3);         /* position */
@@ -115,6 +118,8 @@ void render_texanim(u64 ms, bool on)
 	}
 }
 
+void render_set_uvofs(const float (*ofs)[2], int n) { uv_ofs = ofs; uv_n = n; }
+
 void render_mesh(const Mesh *m, const C3D_Mtx *modelview)
 {
 	C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uLoc_modelView, modelview);
@@ -142,6 +147,7 @@ void render_mesh(const Mesh *m, const C3D_Mtx *modelview)
 			C3D_DepthTest(true, GPU_GEQUAL, GPU_WRITE_COLOR);
 		}
 		/* Material diffuse, already rescaled 255/149 by the converter (CzanModel::Bind 0x801c4b7c). */
+		C3D_FVUnifSet(GPU_VERTEX_SHADER, uLoc_uvofs, uv_ofs && i < uv_n ? uv_ofs[i][0] : 0.0f, uv_ofs && i < uv_n ? uv_ofs[i][1] : 0.0f, 0.0f, 0.0f);
 		C3D_FVUnifSet(GPU_VERTEX_SHADER, uLoc_material, b->dif[0] / 255.0f * light_rgb[0], b->dif[1] / 255.0f * light_rgb[1], b->dif[2] / 255.0f * light_rgb[2], b->dif[3] / 255.0f * draw_alpha);
 		if (m->idx) C3D_DrawElements(GPU_TRIANGLES, b->count, C3D_UNSIGNED_SHORT, m->idx + b->first);
 		else C3D_DrawArrays(GPU_TRIANGLES, b->first, b->count);

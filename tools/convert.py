@@ -369,6 +369,7 @@ def main():
     print("no-climb zones:", noclimb_zones())
     print("pointing names:", pointing_names())
     print("pushable log:", stage_log())
+    print("sea texture scroll:", sea_uv_scroll())
     title_scene()
     sky()
     print("hud images/elements:", hud_assets())
@@ -970,6 +971,33 @@ def stage_log():
     with open(os.path.join(OUT, "stage", "log.bin"), "wb") as f:
         f.write(b"CLOG" + struct.pack("<12f", *[m[r][c] for r in range(3) for c in range(4)]))
     return [round(m[r][3], 1) for r in range(3)]
+
+def sea_uv_scroll():
+    """romfs:/stage/area00_sea.uvs: per sea batch (convert_skinned order = sorted material ids, sub-passes 1000+) the
+    material texture scroll the Wii applies in FUN_801cc1a8: 'CUVS', u32 n; n x {f32 su, sv, u32 nkeys, 4 x {f32 t,
+    u, v}}. su / sv (material +0x20 / +0x24) move the offset by speed x 60 Hz ticks each frame; a key table
+    (+0x38 count, +0x3c pointer, 16-B keys {t s, u, v, flags}) loops over its time span and replaces the scroll."""
+    a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
+    z = a[e[3][1]:e[3][1] + e[3][2]]
+    zm = zmb.Zmb(z)
+    u32 = lambda o: struct.unpack_from(">I", z, o)[0]
+    f32 = lambda o: struct.unpack_from(">f", z, o)[0]
+    ms = u32(0x1c)
+    stride = 0x50 if f32(ms + 4) >= 3.0 else 0x38
+    def mat_rec(m):
+        if m >= zmb.SUB_MATERIAL_BASE:
+            return struct.pack("<2fI12f", 0.0, 0.0, 0, *([0.0] * 12))
+        b = u32(ms + 8) + m * stride
+        su, sv = f32(b + 0x20), f32(b + 0x24)
+        nk, kp = (u32(b + 0x38), u32(b + 0x3c)) if stride == 0x50 else (0, 0)
+        nk = nk if kp else 0
+        keys = [struct.unpack_from(">3f", z, kp + k * 16) for k in range(min(nk, 4))]
+        keys += [(0.0, 0.0, 0.0)] * (4 - len(keys))
+        return struct.pack("<2fI12f", su, sv, min(nk, 4), *[v for k in keys for v in k])
+    mats = sorted({mat for _, mat, _ in zm.corners()})
+    with open(os.path.join(OUT, "stage", "area00_sea.uvs"), "wb") as f:
+        f.write(b"CUVS" + struct.pack("<I", len(mats)) + b"".join(mat_rec(m) for m in mats))
+    return mats
 
 if __name__ == "__main__":
     main()

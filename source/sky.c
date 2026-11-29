@@ -3,7 +3,15 @@
  * 0x800d438c via 0x8008a1fc / 0x8008a214. The draw tint is white (0x802c34e0) with alpha = crossfade weight. */
 #include "common.h"
 #include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <math.h>
 
+#define SEA_MAX_BATCH 8
+typedef struct { float su, sv; u32 nk; float key[4][3]; } UvScroll;
+static UvScroll uvs[SEA_MAX_BATCH];
+static int n_uvs;
+static float uv_off[SEA_MAX_BATCH][2];
 #define SKY_ENTRIES 4 /* clear dawn / day / evening / night (sky table 0x802c31e0 entries 0-3) */
 static Skel *dome[SKY_ENTRIES], *cloud[SKY_ENTRIES][2], *sea;
 static Anim *cloud_anim[SKY_ENTRIES][2];
@@ -22,19 +30,53 @@ bool sky_load(void)
 		}
 	}
 	/* Area00 sea surface (stage entry 3, ZDRAW_zat* layers with animated wave/sun-glint textures) */
+	size_t n;
+	u8 *d = read_file("romfs:/stage/area00_sea.uvs", &n);
+	if (d && n >= 8 && !memcmp(d, "CUVS", 4)) {
+		u32 c;
+		memcpy(&c, d + 4, 4);
+		for (u32 i = 0; i < c && i < SEA_MAX_BATCH && 8 + (i + 1) * sizeof(UvScroll) <= n; i++) memcpy(&uvs[n_uvs++], d + 8 + i * sizeof(UvScroll), sizeof(UvScroll));
+	}
+	free(d);
 	return (sea = skel_load("romfs:/stage/area00_sea.cskn", "romfs:/stage/area00_sea")) != NULL;
 }
 
 /* Sea layers after the opaque stage: depth-tested, no depth writes, texture animation on the stage clock.
  * shortcut: drawn at the stage origin with the bind pose; the stage init's per-layer settings (FUN_80036014
  * entries +0x4.. +0x14 groups) are not applied yet. */
+/* Sea layer texture scroll (Wii main.dol 0x801cc1a8; romfs:/stage/area00_sea.uvs from tools/convert.py
+ * sea_uv_scroll): a key table loops its offsets (u negated, linear between keys) and replaces the plain scroll; else
+ * u -= su and v += sv per 60 Hz tick, wrapped to (-1, 1). The two foam layers sliding at different rates are the
+ * whitewash washing in and out. */
+
+static void sea_scroll(float t)
+{
+	for (int i = 0; i < n_uvs; i++) {
+		const UvScroll *s = &uvs[i];
+		if (s->nk >= 2) {
+			float t0 = s->key[0][0], span = s->key[s->nk - 1][0] - t0, lt = span > 0.0f ? t0 + fmodf(t, span) : t0;
+			u32 k = 0;
+			while (k + 2 < s->nk && lt >= s->key[k + 1][0]) k++;
+			float f = (lt - s->key[k][0]) / (s->key[k + 1][0] - s->key[k][0]);
+			uv_off[i][0] = -(s->key[k][1] + (s->key[k + 1][1] - s->key[k][1]) * f);
+			uv_off[i][1] = s->key[k][2] + (s->key[k + 1][2] - s->key[k][2]) * f;
+		} else {
+			uv_off[i][0] = fmodf(-s->su * t * 60.0f, 1.0f);
+			uv_off[i][1] = fmodf(s->sv * t * 60.0f, 1.0f);
+		}
+	}
+}
+
 void sea_draw(const C3D_Mtx *view)
 {
 	static float t;
 	t += 1.0f / 30.0f;
 	skel_tex_anim(sea, t);
+	sea_scroll(t);
 	C3D_DepthTest(true, GPU_GEQUAL, GPU_WRITE_COLOR);
+	render_set_uvofs((const float (*)[2])uv_off, n_uvs);
 	render_mesh(skel_mesh(sea), view);
+	render_set_uvofs(NULL, 0);
 	C3D_DepthTest(true, GPU_GEQUAL, GPU_WRITE_ALL);
 }
 

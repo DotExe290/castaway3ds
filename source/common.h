@@ -26,6 +26,7 @@ void render_begin3d(const C3D_Mtx *proj);
 void render_mesh(const Mesh *m, const C3D_Mtx *modelview);
 void render_set_alpha(float a);
 void render_set_light(const float rgb[3]);
+void render_set_uvofs(const float (*ofs)[2], int n);
 void light_mix(int light, const float w[4], float out[3]);
 bool render_texanim_load(const char *path);
 void render_texanim(u64 ms, bool on);

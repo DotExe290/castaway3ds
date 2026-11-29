@@ -1,6 +1,6 @@
 ; Castaway3DS vertex shader: position * modelView * projection, tex3ds V flip, colour = vertex colour * material.
 ; v0 position, v1 texcoord, v2 normal (unused until the Wii TEV/lighting setup is ported), v3 RGBA8 colour.
-.fvec projection[4], modelView[4], material
+.fvec projection[4], modelView[4], material, uvofs
 
 .constf consts(0.0, 1.0, 0.0039215686, 0.0)
 .alias ONES  consts.yyyy
@@ -29,8 +29,10 @@
 	dp4 outpos.w, projection[3], r1
 
 	; GX texture origin is top-left, tex3ds stores images bottom-up
-	mov r2.x, intex.x
-	add r2.y, ONES, -intex.y
+	; material texture scroll (FUN_801cc1a8): offset added before the flip
+	add r4.xy, uvofs.xy, intex.xy
+	mov r2.x, r4.x
+	add r2.y, ONES, -r4.y
 	mov r2.zw, consts.xx
 	mov outtc0, r2
 
