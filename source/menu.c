@@ -9,8 +9,9 @@
 
 enum { LAYOUT_TITLE = 0, LAYOUT_ITEM_OFF = 1, LAYOUT_ITEM_ON = 5, MENU_ITEMS = 4, LAYOUT_SUB_OFF = 9, LAYOUT_SUB_ON = 13,
        LAYOUT_COUNT = 17 };
-/* Survivor Mode submenu (select_ENG.bin groups 8/10/14/20 and their ON art): New as Aidan, New as Lucy, Load Game, Back */
-enum { SUB_AIDAN, SUB_LUCY, SUB_LOAD, SUB_BACK, SUB_ITEMS };
+/* Survivor Mode submenu (select_ENG.bin groups 14/8/10/20 and their ON art), top to bottom as on the Wii:
+ * Load Game, New as Aidan, New as Lucy, Back */
+enum { SUB_LOAD, SUB_AIDAN, SUB_LUCY, SUB_BACK, SUB_ITEMS };
 static bool in_sub;
 static float t_sub; /* time since the submenu opened (its entries slide in like the main ones) */
 static int sub_sel, chosen;
@@ -307,7 +308,7 @@ int menu_update(u32 down, float dt)
 			if (tp.py >= item_y(i) - half && tp.py < item_y(i) + half) { sel = i; confirm = true; }
 	}
 	if (sel != prev) { t_on = 0.0f; ui_play(UI_SELECT); }
-	if (confirm && sel == 0) { in_sub = true; sub_sel = 0; t_sub = 0.0f; t_on = 0.0f; ui_play(UI_OK); } /* opens the Survivor Mode submenu */
+	if (confirm && sel == 0) { in_sub = true; sub_sel = game_save_exists() ? SUB_LOAD : SUB_AIDAN; t_sub = 0.0f; t_on = 0.0f; ui_play(UI_OK); } /* opens the Survivor Mode submenu */
 	if (confirm && (sel == 1 || sel == 2)) ui_play(UI_NO); /* modes not ported yet: locked-item sound */
 	if (confirm && sel == 3) { in_options = true; opt_sel = 0; ui_play(UI_OK); }
 	return -1;

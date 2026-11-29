@@ -88,8 +88,8 @@ TITLE_GROUPS = [
     36,           # TIT_C_KONAMI, TIT_LOGO, TIT_LIGHT
     0, 2, 4, 6,   # menu items, unselected: Survivor Mode, Treasure Hunt, Mini-Games, Options
     1, 3, 5, 7,   # the same items, selected ("ON" animation)
-    8, 10, 14, 20,  # Survivor Mode submenu, unselected: New as Aidan, New as Lucy, Load Game, Back
-    9, 11, 15, 21,  # the same, selected
+    14, 8, 10, 20,  # Survivor Mode submenu top to bottom, unselected: Load Game, New as Aidan, New as Lucy, Back
+    15, 9, 11, 21,  # the same, selected
 ]
 TITLE_MAX_W = 1024  # tex3ds atlas limit; TIT_LIGHT (854x480) is halved to fit
 
