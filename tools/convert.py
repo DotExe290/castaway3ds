@@ -362,6 +362,7 @@ def main():
     print("hud images/elements:", hud_assets())
     print("pause layouts/recipes:", pause_assets())
     print("font glyphs:", font_assets())
+    print("konami logo:", konami_logo())
     audio()
 
     a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
@@ -480,6 +481,15 @@ RECIPE_COUNT = 74         # records 0..73 are crafting (Make); 74+ are cooking (
 MAKE_TABS = [list(range(5, 10)), list(range(15, 19)), list(range(39, 45)), list(range(0, 5)), list(range(23, 39)),
              list(range(19, 22)), [10, 11, 12, 13, 14, 22, 45, 46] + list(range(50, 56)), [47, 48, 49],
              [65, 66, 70, 71, 72, 73], list(range(56, 65)) + list(range(67, 70))]
+
+def konami_logo():
+    """Boot splash: logo/logo_ENG.tpl image 4 (512 x 128, the KONAMI logo; images 0-3 / 5 are the Wii strap and
+    Nunchuk notices) -> ui/konami.t3x."""
+    w, h, _, px = list(tpl.images(read("logo/logo_ENG.tpl"), 0))[4]
+    png = os.path.join(TMP, "konami.png")
+    tpl.write_png(png, w, h, px)
+    tex3ds(["-f", "rgba8888", "-z", "auto", png], os.path.join(OUT, "ui", "konami.t3x"))
+    return w, h
 
 FONT_SPACE = 6  # shortcut: advance of the blank space glyph (no ink to measure); CysFont's width table not traced
 

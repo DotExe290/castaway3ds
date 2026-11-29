@@ -371,6 +371,33 @@ static bool skip_pressed(u32 down)
 /* Cutscene frame: 3D on top, subtitle on the touch screen. The beach scene 0000 plays over the Area00 stage. */
 static float intro_fade; /* 1 -> 0 over INTRO_FADE_SECONDS when the opening starts (fade in from black) */
 #define INTRO_FADE_SECONDS 1.5f /* shortcut: by eye, the Wii opening fade is not traced */
+/* Boot splash as on the Wii: the KONAMI logo (logo/logo_ENG.tpl image 4, romfs:/ui/konami.t3x) on white, fading in,
+ * holding and fading out; A skips it. shortcut: timings by eye, the Wii boot sequence timing is not traced. */
+#define SPLASH_FADE 0.5f
+#define SPLASH_HOLD 1.5f
+static void konami_splash(void)
+{
+	C2D_SpriteSheet s = C2D_SpriteSheetLoad("romfs:/ui/konami.t3x");
+	if (!s) return;
+	C2D_Image logo = C2D_SpriteSheetGetImage(s, 0);
+	const float total = SPLASH_FADE * 2 + SPLASH_HOLD, sc = 0.7f;
+	for (float t = 0; t < total && aptMainLoop(); t += 1.0f / 60.0f) {
+		hidScanInput();
+		if (hidKeysDown() & (KEY_A | KEY_START)) break;
+		float a = t < SPLASH_FADE ? t / SPLASH_FADE : t > total - SPLASH_FADE ? (total - t) / SPLASH_FADE : 1.0f;
+		C2D_ImageTint tint;
+		C2D_AlphaImageTint(&tint, a);
+		C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+		C2D_Prepare();
+		C2D_TargetClear(top, C2D_Color32(255, 255, 255, 255));
+		C2D_SceneBegin(top);
+		C2D_DrawImageAt(logo, 200 - logo.subtex->width * sc / 2, 120 - logo.subtex->height * sc / 2, 0.5f, &tint, sc, sc);
+		C2D_TargetClear(bottom, C2D_Color32(255, 255, 255, 255));
+		C3D_FrameEnd(0);
+	}
+	C2D_SpriteSheetFree(s);
+}
+
 static void scene_frame(bool on_stage)
 {
 	scene_draw(top, on_stage ? &stage : NULL, &stage_objs);
@@ -469,6 +496,9 @@ int main(void)
 
 	State st = ST_TITLE;
 	int scene_idx = 0;
+#if !defined(AUTOSTART_GAME) && !defined(AUTOSTART_SCENE) && !defined(AUTOSTART_OPTIONS)
+	konami_splash();
+#endif
 	menu_start();
 #ifdef AUTOSTART_GAME /* debug only: start on the beach in gameplay */
 	sound_stop(23);
