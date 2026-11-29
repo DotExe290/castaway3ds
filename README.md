@@ -97,6 +97,13 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-11-29 (later)
+- **Konami splash** at startup (skip with A); the intro fades in from black, START skips it, bigger skip hint, quicker typing tick.
+- **Saving and loading:** Save in the pause menu, **Load Game** on the title menu (one save slot on the SD card).
+- **Climbing** uses Aidan's grab, left / right arm strokes and pull-over motions; the A icon presses in and out to show you keep pressing A. Aidan-height ledges can be climbed up and dropped down.
+- **Feel:** tighter turning, easier reach for items and trees, walkable drops, faster pick-up that ends as soon as he's upright, bushes no longer snag, Aidan stops at walls instead of clipping in, survival gauges drain at 60% of the Wii rate.
+- Tutorial text centred in its box.
+
 ### 2026-11-29
 - **Climbing:** at the scalable cliff on the first beach, A grabs the wall, each A press climbs a step, and Aidan pulls himself over the top; on the top edge, A drops him back down. Uses his own climbing motions and sounds from the game files, with the game's climbing icon as the prompt. Cliffs can no longer be walked straight up.
 
