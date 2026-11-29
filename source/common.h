@@ -51,6 +51,8 @@ enum { STAT_HYDRATION, STAT_FULLNESS, STAT_STAMINA, STAT_STRENGTH, STAT_COUNT };
 void survival_start(void);
 void survival_tick(void);
 float survival_stat(int i);
+size_t survival_state(void *out); /* raw state for the save file; returns its size */
+void survival_restore(const void *in);
 void survival_add(int i, float v);
 u32 survival_time_ms(void);
 int survival_day(void);
@@ -97,6 +99,11 @@ int recipe_result(int r);
 int recipe_ingredients(int r, int out[5]);
 bool recipe_possible(int r);
 bool recipe_make(int r);
+size_t items_state(void *out);
+void items_restore(const void *in);
+/* main.c: save / load the running game (sdmc:/3ds/castaway3ds/save.bin) */
+bool game_save(void);
+bool game_save_exists(void);
 int item_use(int slot); /* eat / drink the item in a bag slot: 1 done, 0 not edible raw, 2 empty bottle */
 /* pause.c */
 bool pause_load(void);
@@ -150,7 +157,8 @@ void objcol_push(float *x, float *z, float y, float r);
 bool menu_load(void);
 void ui_sound(int id); /* 0 confirm, 1 back, 2 move, 3 locked (UI ids of the cursor handler 0x8002fc38) */
 void menu_start(void);
-int menu_update(u32 down, float dt);
+int menu_update(u32 down, float dt); /* chosen entry when done: 0 Survivor Mode, MENU_LOAD, else -1 */
+enum { MENU_LOAD = 4 };
 void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom);
 
 /* scene.c */

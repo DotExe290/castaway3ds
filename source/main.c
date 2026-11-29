@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 /* GPU (linear) memory: the default 32 MB ran out once the stage, trees, items, Hobo and a cutscene were all resident
  * (cutscene models and sea textures failed to load: black scenes, white water). The app region has ~96 MB and the
@@ -398,6 +399,64 @@ static void konami_splash(void)
 	C2D_SpriteSheetFree(s);
 }
 
+/* Save file (3DS: one slot on the SD card; the Wii save layout is not ported): 'CSAV', u32 version, then Aidan's
+ * position / facing, the clock and stats (survival.c) and the items and bag (items.c) as raw bytes. */
+#define SAVE_DIR  "sdmc:/3ds/castaway3ds"
+#define SAVE_PATH SAVE_DIR "/save.bin"
+#define SAVE_VER  1
+bool game_save(void)
+{
+	mkdir("sdmc:/3ds", 0777);
+	mkdir(SAVE_DIR, 0777);
+	FILE *f = fopen(SAVE_PATH, "wb");
+	if (!f) return false;
+	u32 hdr[2] = { 0x56415343u, SAVE_VER }; /* "CSAV" little-endian */
+	float pos[4] = { pc.x, pc.y, pc.z, pc.yaw };
+	size_t ns = survival_state(NULL), ni = items_state(NULL);
+	u8 *buf = malloc(ns + ni);
+	bool ok = buf != NULL;
+	if (ok) {
+		survival_state(buf);
+		items_state(buf + ns);
+		ok = fwrite(hdr, sizeof(hdr), 1, f) == 1 && fwrite(pos, sizeof(pos), 1, f) == 1 && fwrite(buf, ns + ni, 1, f) == 1;
+	}
+	free(buf);
+	fclose(f);
+	return ok;
+}
+
+bool game_save_exists(void)
+{
+	FILE *f = fopen(SAVE_PATH, "rb");
+	if (f) fclose(f);
+	return f != NULL;
+}
+
+/* New game state, then the saved one on top. False (and a fresh game) if the file is missing or doesn't match. */
+static bool game_load(void)
+{
+	game_start();
+	start_msg = ui_start_count(); /* no start tutorials when continuing */
+	FILE *f = fopen(SAVE_PATH, "rb");
+	if (!f) return false;
+	u32 hdr[2];
+	float pos[4];
+	size_t ns = survival_state(NULL), ni = items_state(NULL);
+	u8 *buf = malloc(ns + ni);
+	bool ok = buf && fread(hdr, sizeof(hdr), 1, f) == 1 && hdr[0] == 0x56415343u && hdr[1] == SAVE_VER
+	          && fread(pos, sizeof(pos), 1, f) == 1 && fread(buf, ns + ni, 1, f) == 1;
+	fclose(f);
+	if (ok) {
+		pc.x = pos[0]; pc.y = pos[1]; pc.z = pos[2]; pc.yaw = pos[3];
+		cam_yaw = pc.yaw + TWO_PI / 2;
+		survival_restore(buf);
+		items_restore(buf + ns);
+		hobo_start(pc.x, pc.y, pc.z, pc.yaw);
+	}
+	free(buf);
+	return ok;
+}
+
 static void scene_frame(bool on_stage)
 {
 	scene_draw(top, on_stage ? &stage : NULL, &stage_objs);
@@ -556,7 +615,9 @@ int main(void)
 		u32 down = hidKeysDown(), held = hidKeysHeld();
 
 		if (st == ST_TITLE) {
-			if (menu_update(down, 1.0f / 30.0f) == 0) { scene_idx = 0; intro_fade = 1.0f; st = scene_load(opening[0]) ? ST_SCENE : ST_GAME; if (st == ST_GAME) game_start(); }
+			int m = menu_update(down, 1.0f / 30.0f);
+			if (m == MENU_LOAD) { game_load(); st = ST_GAME; }
+			if (m == 0) { scene_idx = 0; intro_fade = 1.0f; st = scene_load(opening[0]) ? ST_SCENE : ST_GAME; if (st == ST_GAME) game_start(); }
 			if (down & KEY_START) break;
 		} else if (st == ST_SCENE) {
 			/* START skips the current scene (3DS convenience; the Wii skip input is not ported yet) */

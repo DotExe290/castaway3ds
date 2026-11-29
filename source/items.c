@@ -262,3 +262,27 @@ void items_draw(const C3D_Mtx *view)
 		render_mesh(&meshes[m], &mv);
 	}
 }
+
+/* Save data: every placed item's state and the bag, as raw bytes (save.c). */
+size_t items_state(void *out)
+{
+	size_t n = sizeof(placed) + sizeof(n_placed) + sizeof(inv) + sizeof(n_inv);
+	if (out) {
+		u8 *o = out;
+		memcpy(o, placed, sizeof(placed)); o += sizeof(placed);
+		memcpy(o, &n_placed, sizeof(n_placed)); o += sizeof(n_placed);
+		memcpy(o, inv, sizeof(inv)); o += sizeof(inv);
+		memcpy(o, &n_inv, sizeof(n_inv));
+	}
+	return n;
+}
+void items_restore(const void *in)
+{
+	const u8 *p = in;
+	int n;
+	memcpy(&n, p + sizeof(placed), sizeof(n));
+	if (n != n_placed) return; /* different item layout (older save): keep the fresh island */
+	memcpy(placed, p, sizeof(placed)); p += sizeof(placed) + sizeof(n_placed);
+	memcpy(inv, p, sizeof(inv)); p += sizeof(inv);
+	memcpy(&n_inv, p, sizeof(n_inv));
+}

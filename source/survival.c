@@ -2,6 +2,7 @@
  * Clock object = gamedata+0x9c00 (FUN_800c7b20 init, FUN_800c7d98/FUN_800c8e88 tick, FUN_800c8170 sky weights),
  * stats = gamedata+0x9c08 (FUN_800c147c init, FUN_8006ab9c per-second update, FUN_8006ae24 drain). */
 #include "common.h"
+#include <string.h>
 
 #define DAY_MS          86400000u  /* r2-0x6ae0 */
 #define MINUTES_PER_DAY 24         /* clock[2] = 0x18 (FUN_800c7b20): one game day lasts 24 real minutes */
@@ -108,3 +109,11 @@ void survival_sky_weights(float w[4])
 		w[3] = f; w[2] = 1.0f - f;
 	} else w[3] = 1.0f;
 }
+
+/* Save data: the clock and the four stats as raw bytes (save.c). */
+size_t survival_state(void *out)
+{
+	if (out) { memcpy(out, &clk, sizeof(clk)); memcpy((u8 *)out + sizeof(clk), stat, sizeof(stat)); }
+	return sizeof(clk) + sizeof(stat);
+}
+void survival_restore(const void *in) { memcpy(&clk, in, sizeof(clk)); memcpy(stat, (const u8 *)in + sizeof(clk), sizeof(stat)); }

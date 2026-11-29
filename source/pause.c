@@ -158,6 +158,7 @@ static int input(u32 down)
 			if (tab == TAB_ITEM) { scr = SCR_ITEM; slot = 0; ui_sound(0); }
 			else if (tab == TAB_MAKE) { scr = SCR_MAKE_CAT; cat = 0; ui_sound(0); }
 			else if (tab == TAB_RETURN) { ui_sound(1); return PAUSE_CLOSED; }
+			else if (tab == TAB_SAVE) ui_sound(game_save() ? 0 : 3); /* 3DS: one save slot on the SD card */
 			else ui_sound(3);
 		}
 	} else if (scr == SCR_ITEM) {
