@@ -990,6 +990,7 @@ int main(void)
 			if (xfade >= 1.0f) {
 				static const char *const id[] = { "", "0001", "0002", "", "", "0005", "0006" };
 				xfade = 1.0f;
+				if (xf_to == 5) survival_add_hours(4); /* the log is down: chapter 0 step 5 jumps the clock 4 hours (FUN_8018cab4 -> FUN_800ca758(4)) */
 				if (xf_to < 7 && scene_load(id[xf_to])) { scene_ingame = xf_to; st = ST_SCENE; }
 				xf_to = 0;
 			}

@@ -69,3 +69,19 @@ Read this before tracing anything again. Wii addresses are `main.dol` (Ghidra). 
 -> tree tutorial -> shake tree -> coconut -> scene 0002 ("Monkeys CLIMB trees!") -> 8:00 ZL tutorial (2 pages)
 -> 8:20 first person: hand cursor, "Coconut Tree" plate on palms, A sends Hobo up -> coconut thrown down
 -> ~12:40 buried treasure dig minigame -> ~17:20 scalable wall tutorial.
+-> ~17:58 scene 0004 (beach "Heeeeey! Can you hear me?!", then the rock overhang "This is a good spot... camp here")
+-> log push -> scenes 0010 (log falls), 0005 (night, "nobody on this island but us") -> 0006 (campfire under the
+rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tutorial (TextLink 0 #15, 2 pages)
+-> cooking tutorial (0 #14) at the kitchen area -> campfire tutorial (0 #53, 2 pages) -> fire-starting minigame.
+
+## Story triggers (main.dol)
+- Chapter 0 step function FUN_8018cab4: steps are bits (FUN_8018daf0 test / FUN_8018db2c set); a scene is queued by
+  writing its number to byte +0x78 and calling FUN_801029f0. Step 1: scene 1 on trigger 0x68; step 2: scene 2 when an
+  object of group 0x14 is taken (the coconut); step 3: scene 3 (0003 = sound only) on trigger 0x66; step 4: scene 4 on
+  trigger 0x67; step 5: object 0xf (the log) state 2 -> clock +4 h (FUN_800ca758(mgr, 4, 0); FUN_801a6024 is a
+  register-save helper, the int arg is hours) and scenes 10, 5, 6 back to back; step 7: scene 7 on trigger 0x6a.
+- Trigger test FUN_8018dba4(p, id) -> FUN_8006e588(p[0x130], 2, id, area): per-area list at +area*0x44+0x1e0 of
+  {type, id} pairs (type table 0x802c2114). Where the region pairs are filled from is not traced yet.
+- Scene files: Scene/ENG/AAss[C].bin/.TSB, the C variant chosen by FUN_80105624's 4th argument.
+- Effects: Effect/ef_Cmn.bin + ef_Area%02d.bin are 'TEB' banks (WII archive, 20 emitters in Cmn) for the CzanEff*
+  particle system (Root/Part/Mdl/Time/KeyList); scene Eff tracks (type 2) reference them. Not decoded yet (rain).
