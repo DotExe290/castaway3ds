@@ -340,7 +340,7 @@ void scene_draw(C3D_RenderTarget *top, const Mesh *stage, const Mesh *objs)
 		Slot *sl = &slot[tr->slot];
 		if (!sl->model) continue;
 		const Anim *a = (sl->cur_anim >= 0 && (u32)sl->cur_anim < sl->nanims) ? sl->anim[sl->cur_anim] : NULL;
-		if (a) skel_pose(sl->model, a, sl->anim_t, sl->loop);
+		skel_pose(sl->model, a, sl->anim_t, sl->loop); /* no clip (held props such as the coconut in 0002): bind pose, so the skinned mesh is built */
 		skel_set_expression(sl->model, tr->expr.frame[0], tr->expr.frame[1]);
 		skel_tex_anim(sl->model, tex_t);
 		float s = sl->kind == -1 ? PROP_SCALE : 1.0f;
