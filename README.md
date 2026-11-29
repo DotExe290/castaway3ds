@@ -104,6 +104,8 @@ romfs/         Converted data (generated, git-ignored)
 - **After the log falls:** the clock jumps 4 hours (as the game does), scene 0005 plays at nightfall, then scene 0006 at the campfire under the rock, and play resumes there with the sleeping tutorial.
 - The low shot of Aidan's face in scene 0005 no longer shows the sand from below.
 - Aidan holds the coconut in scene 0002.
+- **Scene 0010** (the log falling) now plays before 0005, straight after the push, as the game's story step does.
+- **Story triggers from the game's own event boxes:** scene 0001 starts when you leave the start area, and scene 0004 ("Land, ho!" / "Heeeeey! Can you hear me?!" / the camp spot) plays when you reach the eastern part of the island.
 
 ### 2026-11-30
 - **Buried-item digging** on the touch screen (Lost in Blue 2 style): the island's four dig spots and their clam chances from the Wii item tables, the Wii's sand, dig stamp, bag art and dig music. Rub to shove the sand aside (it piles up and sprays), drag clams into the bag; Aidan kneels while digging.

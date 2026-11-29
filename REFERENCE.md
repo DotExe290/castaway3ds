@@ -85,3 +85,14 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
 - Scene files: Scene/ENG/AAss[C].bin/.TSB, the C variant chosen by FUN_80105624's 4th argument.
 - Effects: Effect/ef_Cmn.bin + ef_Area%02d.bin are 'TEB' banks (WII archive, 20 emitters in Cmn) for the CzanEff*
   particle system (Root/Part/Mdl/Time/KeyList); scene Eff tracks (type 2) reference them. Not decoded yet (rain).
+- Trigger volumes = stage layout nodes EVBOX_<id> (romfs:/stage/area00_evbox.bin, tools/convert.py evboxes): 104 is a
+  ring of 3 boxes around the start (scene 0001), 103 three boxes east (scene 0004, which begins with the "Land, ho!"
+  beach pan), 102 north-east (scene 0003, sound only), 106 (scene 0007), 105 by the cliff; 000-002 sit on the camp's
+  OBJSET_basebed / basecamp(+basefire) / baserock. Camp objects bed/camp/rock are parked at y -300 in the layout
+  (shown by object state; step 4 sets group 0xd state 5 via FUN_8003a25c — not ported).
+- Character collision hits (0x34-B records, FUN_800a5dbc) carry attribute (+0x1a) and id (+0x1b); FUN_8004a580 copies
+  {attr, id} pairs to char +0xf30, FUN_80042e70 into the per-area list FUN_8006e588 tests (attr table 0x802c2114:
+  index 2 -> 4 = event box). Messages/tutorials: FUN_8005aee0(mgr, char, msg id, mode).
+- Effects: rain streak texture = ef_Cmn TPL image 2 (32x32 alpha streak). Part draw FUN_801f9d90 (texture index from
+  the part descriptor +0x17c, table at r13-0x6d30 +0x1e8); part calc steps named by strings 0x802e1fd8.. (interval,
+  move, whole rot, gravity circle, follow, gravity, billboard, rot, scale, fade, scrpos, texanim, colour).
