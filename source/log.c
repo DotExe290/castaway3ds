@@ -81,7 +81,7 @@ void log_draw(const C3D_Mtx *view)
 bool log_ground(float x, float z, float from_y, float *y)
 {
 	if (!down || !box_ok) return false;
-	if (x < box[0] || x > box[3] || z < box[2] || z > box[5] || box[4] > from_y) return false;
+	if (x < box[0] || x > box[3] || z < box[2] || z > box[5] || box[1] > from_y) return false; /* above its bottom: on top (never inside it) */
 	*y = box[4];
 	return true;
 }
