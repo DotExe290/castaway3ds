@@ -1,0 +1,157 @@
+/* Buried-item digging on the touch screen (3DS take on CMiniGameSearch, user: Lost in Blue 2 style): the sand at a
+ * dig spot covers the screen; rubbing with the stylus brushes it away, revealing the clams under it; tapping an
+ * uncovered one puts it in the bag. Spots, contents and chances: romfs:/item/area00_dig.bin (tools/convert.py
+ * dig_assets, main.dol 0x802d4d18 search records); art: MG_Search.bin sand layers, hole and bag; icons: p_icons.
+ * shortcut: 3 items per dig, each spot dug once per game, brush size and reveal threshold are 3DS stand-ins (the
+ * Wii's item count / regrow days are not traced). */
+#include "common.h"
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define DIG_MAX   8
+#define DIG_REACH 18.0f
+#define CELL      8
+#define GW        (320 / CELL)
+#define GH        (240 / CELL)
+#define BRUSH     14.0f
+#define ITEMS     3
+#define ITEM_R    14.0f  /* icon half size on screen */
+#define REVEAL    0.6f   /* share of the sand over an item brushed away before it can be taken */
+
+typedef struct { float x, y, z; u32 n; u32 kind[9]; u8 ch[9]; u8 pad[3]; } Spot;
+static Spot spot[DIG_MAX];
+static int nspot;
+static bool dug[DIG_MAX];
+static C2D_SpriteSheet art, icons;
+static struct { bool on; int s, left; u8 cover[GH][GW]; struct { int kind; float x, y; bool taken; } it[ITEMS]; } dg;
+
+bool dig_load(void)
+{
+	size_t n;
+	u8 *d = read_file("romfs:/item/area00_dig.bin", &n);
+	if (!d || n < 8 || memcmp(d, "CDIG", 4)) { free(d); return false; }
+	u32 c;
+	memcpy(&c, d + 4, 4);
+	for (u32 i = 0; i < c && nspot < DIG_MAX && 8 + (i + 1) * sizeof(Spot) <= n; i++) memcpy(&spot[nspot++], d + 8 + i * sizeof(Spot), sizeof(Spot));
+	free(d);
+	return true;
+}
+
+void dig_reset(void) { memset(dug, 0, sizeof(dug)); dg.on = false; }
+size_t dig_state(void *out) { if (out) memcpy(out, dug, sizeof(dug)); return sizeof(dug); }
+void dig_restore(const void *in) { memcpy(dug, in, sizeof(dug)); }
+bool dig_active(void) { return dg.on; }
+
+int dig_near(float px, float pz)
+{
+	for (int i = 0; i < nspot; i++) {
+		float dx = spot[i].x - px, dz = spot[i].z - pz;
+		if (!dug[i] && dx * dx + dz * dz < DIG_REACH * DIG_REACH) return i;
+	}
+	return -1;
+}
+
+static int pick_kind(const Spot *s)
+{
+	int r = rand() % 100, acc = 0;
+	for (u32 i = 0; i < s->n; i++) { acc += s->ch[i]; if (r < acc) return (int)s->kind[i]; }
+	return s->n ? (int)s->kind[s->n - 1] : -1;
+}
+
+bool dig_start(int i)
+{
+	if (i < 0 || i >= nspot) return false;
+	if (!art) art = C2D_SpriteSheetLoad("romfs:/ui/dig.t3x");
+	if (!icons) icons = C2D_SpriteSheetLoad("romfs:/ui/p_icons.t3x");
+	if (!art || !icons) return false;
+	memset(dg.cover, 1, sizeof(dg.cover));
+	dg.on = true; dg.s = i; dg.left = ITEMS;
+	for (int k = 0; k < ITEMS; k++) { /* spread out, clear of the bag corner and each other */
+		dg.it[k].kind = pick_kind(&spot[i]); dg.it[k].taken = false;
+		dg.it[k].x = 40 + (k * 90) + rand() % 50; dg.it[k].y = 40 + rand() % 120;
+	}
+	return true;
+}
+
+static void dig_end(void)
+{
+	dg.on = false; dug[dg.s] = true;
+	C2D_SpriteSheetFree(art); art = NULL; /* GPU memory back for the pause menu art */
+	C2D_SpriteSheetFree(icons); icons = NULL;
+}
+
+static float uncovered(float x, float y)
+{
+	int tot = 0, open = 0;
+	for (int gy = (int)((y - ITEM_R) / CELL); gy <= (int)((y + ITEM_R) / CELL); gy++)
+		for (int gx = (int)((x - ITEM_R) / CELL); gx <= (int)((x + ITEM_R) / CELL); gx++) {
+			if (gx < 0 || gy < 0 || gx >= GW || gy >= GH) continue;
+			tot++; open += !dg.cover[gy][gx];
+		}
+	return tot ? (float)open / tot : 0.0f;
+}
+
+/* One frame: returns DIG_EV_TAKEN when an item went in the bag, DIG_EV_FULL when the bag was full, DIG_EV_DONE at the
+ * end (all taken, or B). */
+int dig_update(u32 down, u32 held)
+{
+	if (!dg.on) return DIG_EV_NONE;
+	if (down & KEY_B) { dig_end(); return DIG_EV_DONE; }
+	if (!(held & KEY_TOUCH)) return DIG_EV_NONE;
+	touchPosition tp;
+	hidTouchRead(&tp);
+	if (down & KEY_TOUCH) /* a tap on an uncovered item takes it */
+		for (int k = 0; k < ITEMS; k++) {
+			float dx = tp.px - dg.it[k].x, dy = tp.py - dg.it[k].y;
+			if (dg.it[k].taken || dx * dx + dy * dy > ITEM_R * ITEM_R || uncovered(dg.it[k].x, dg.it[k].y) < REVEAL) continue;
+			if (!inv_add(dg.it[k].kind)) return DIG_EV_FULL;
+			dg.it[k].taken = true;
+			if (--dg.left == 0) { dig_end(); return DIG_EV_DONE_TAKEN; }
+			return DIG_EV_TAKEN;
+		}
+	for (int gy = 0; gy < GH; gy++) /* rubbing brushes the sand away */
+		for (int gx = 0; gx < GW; gx++) {
+			float dx = gx * CELL + CELL / 2 - tp.px, dy = gy * CELL + CELL / 2 - tp.py;
+			if (dx * dx + dy * dy < BRUSH * BRUSH) dg.cover[gy][gx] = 0;
+		}
+	return DIG_EV_NONE;
+}
+
+static void tile(C2D_Image img, float depth)
+{
+	float w = img.subtex->width, h = img.subtex->height;
+	for (float y = 0; y < 240; y += h) for (float x = 0; x < 320; x += w) C2D_DrawImageAt(img, x, y, depth, NULL, 1.0f, 1.0f);
+}
+
+void dig_draw(void)
+{
+	if (!dg.on) return;
+	C2D_Image under = C2D_SpriteSheetGetImage(art, 1), top = C2D_SpriteSheetGetImage(art, 0);
+	tile(under, 0.1f);
+	for (int k = 0; k < ITEMS; k++)
+		if (!dg.it[k].taken && dg.it[k].kind >= 0 && dg.it[k].kind < (int)C2D_SpriteSheetCount(icons)) {
+			C2D_Image ic = C2D_SpriteSheetGetImage(icons, dg.it[k].kind);
+			C2D_DrawImageAt(ic, dg.it[k].x - ITEM_R, dg.it[k].y - ITEM_R, 0.2f, NULL, 2 * ITEM_R / ic.subtex->width, 2 * ITEM_R / ic.subtex->height);
+		}
+	/* the sand still covering: each covered cell shows its piece of the top sand texture */
+	const Tex3DS_SubTexture *st = top.subtex;
+	float tw = st->width, th = st->height;
+	for (int gy = 0; gy < GH; gy++)
+		for (int gx = 0; gx < GW; gx++) {
+			if (!dg.cover[gy][gx]) continue;
+			float u0 = fmodf(gx * CELL, tw) / tw, v0 = fmodf(gy * CELL, th) / th;
+			Tex3DS_SubTexture sub = *st;
+			sub.width = CELL; sub.height = CELL;
+			sub.left = st->left + (st->right - st->left) * u0;
+			sub.right = st->left + (st->right - st->left) * (u0 + CELL / tw);
+			sub.top = st->top + (st->bottom - st->top) * v0;
+			sub.bottom = st->top + (st->bottom - st->top) * (v0 + CELL / th);
+			C2D_Image img = { top.tex, &sub };
+			C2D_DrawImageAt(img, gx * CELL, gy * CELL, 0.3f, NULL, 1.0f, 1.0f);
+		}
+	C2D_Image bag = C2D_SpriteSheetGetImage(art, 3);
+	C2D_DrawImageAt(bag, 320 - bag.subtex->width * 0.5f, 240 - bag.subtex->height * 0.5f, 0.4f, NULL, 0.5f, 0.5f);
+	static const char *hint = "Rub the sand with the stylus. B: stop";
+	font_draw(hint, 6, 4, 0.5f, 0.5f, C2D_Color32(0x3a, 0x2c, 0x1e, 255));
+}

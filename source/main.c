@@ -68,7 +68,8 @@ enum { PU_OFF, PU_START, PU_WAIT, PU_PUSH, PU_END, PU_FALL };
 #define LOG_REST_FRAME   198.0f
 static struct { int phase, n; float t; bool taught; } pu;
 #define SCENE5_AWAY 60.0f /* shortcut: distance from where the log stood, by eye (Wii event trigger not traced) */
-static bool scene5_pending; /* pushed: scene 0005 plays once Aidan is down on the beach */
+static bool scene5_pending;
+static bool dig_taught; /* digging tutorial shown */ /* pushed: scene 0005 plays once Aidan is down on the beach */
 
 /* Picking something up: Aidan's crouch set from Character/chr_mot_12.bin, motions 9 / 10 / 11 (down, hold, up),
  * which the movement dispatcher FUN_8004e66c plays for player states 38-40 (calls to FUN_8003df58), played faster.
@@ -153,7 +154,7 @@ static void game_start(void)
 	free(d);
 	pc.x = sp.x; pc.y = sp.y; pc.z = sp.z; pc.yaw = sp.yaw;
 	spawn_x = pc.x; spawn_z = pc.z; scene1_done = scene2_done = false; want_scene = 0;
-	log_set_down(false); pu.phase = PU_OFF; pu.taught = false;
+	log_set_down(false); pu.phase = PU_OFF; pu.taught = false; dig_reset(); dig_taught = false;
 	ground_height(pc.x, pc.z, pc.y + 50.0f, &pc.y);
 	cam_yaw = pc.yaw + TWO_PI / 2; /* camera behind the player */
 	pc.anim_t = 0.0f;
@@ -231,7 +232,18 @@ static void game_update(u32 down, u32 held)
 	zl_held = held & KEY_ZL;
 	int ev;
 	/* A: climbing first (on the wall, or at a scalable wall / ledge with nothing to pick up), else items */
+	if (dig_active()) { /* touch-screen dig: the island waits */
+		int ev = dig_update(down, held);
+		if (ev == DIG_EV_TAKEN || ev == DIG_EV_DONE_TAKEN) sound_play(snd_item[ITEM_EV_PICK], CH_ITEM, false, 1.0f);
+		if (ev == DIG_EV_FULL) ui_say(MSG_BAG_FULL);
+		return;
+	}
 	bool a_press = (down & KEY_A) && !fp;
+	if (pu.phase == PU_OFF && a_press && dig_near(pc.x, pc.z) >= 0 && dig_start(dig_near(pc.x, pc.z))) { /* dig spot */
+		if (!dig_taught) { dig_taught = true; ui_start_dig(); }
+		ui_sound(0);
+		a_press = false;
+	}
 	if (pu.phase == PU_OFF && a_press && near_log()) { /* start pushing: face the log */
 		float c[3];
 		log_center(c);
@@ -533,7 +545,8 @@ static void game_draw(void)
 		if (!fp && !sh.on && !ui_start_reading()) {
 			int ia = items_action(pc.x, pc.y, pc.z), ca = climb_action(pc.x, pc.y, pc.z, pc.yaw);
 			bool on_wall = climb_active() && ca == CLIMB_UP;
-			if (pu.phase || near_log()) hud_context_draw(CTX_HAND, pu.phase == PU_WAIT || pu.phase == PU_PUSH); /* push the log: keep pressing A */
+			if (dig_near(pc.x, pc.z) >= 0) hud_context_draw(CTX_HAND, false); /* a dig spot */
+			else if (pu.phase || near_log()) hud_context_draw(CTX_HAND, pu.phase == PU_WAIT || pu.phase == PU_PUSH); /* push the log: keep pressing A */
 			else hud_context_draw(on_wall ? CTX_CLIMB : ia == ITEM_ACT_PICK ? CTX_HAND : ia == ITEM_ACT_SHAKE ? CTX_PALM : ca != CLIMB_NONE ? CTX_CLIMB : CTX_NONE, on_wall);
 		}
 #ifdef DEBUG_CLIMB
@@ -551,7 +564,8 @@ static void game_draw(void)
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
-	if (sh.on) hud_shake_draw(sh.sway, (float)sh.shakes / SHAKES_NEEDED, sh.kind == KIND_TWIGS);
+	if (dig_active()) dig_draw();
+	else if (sh.on) hud_shake_draw(sh.sway, (float)sh.shakes / SHAKES_NEEDED, sh.kind == KIND_TWIGS);
 	else hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
 	if (!sh.on) hud_menu_button(menu_pressed);
 	ui_say_draw(false);
@@ -618,8 +632,10 @@ bool game_save(void)
 		survival_state(buf);
 		items_state(buf + ns);
 		u32 flags = log_is_down(); /* appended after the v1 data: older saves just lack it */
+		u8 dg[16] = {0};
+		dig_state(dg);
 		ok = fwrite(hdr, sizeof(hdr), 1, f) == 1 && fwrite(pos, sizeof(pos), 1, f) == 1 && fwrite(buf, ns + ni, 1, f) == 1
-		     && fwrite(&flags, sizeof(flags), 1, f) == 1;
+		     && fwrite(&flags, sizeof(flags), 1, f) == 1 && fwrite(dg, dig_state(NULL), 1, f) == 1;
 	}
 	free(buf);
 	fclose(f);
@@ -649,6 +665,8 @@ static bool game_load(void)
 	          && fread(pos, sizeof(pos), 1, f) == 1 && fread(buf, ns + ni, 1, f) == 1;
 	u32 flags = 0;
 	if (ok && fread(&flags, sizeof(flags), 1, f) == 1) log_set_down(flags & 1);
+	u8 dg[16];
+	if (ok && fread(dg, dig_state(NULL), 1, f) == 1) dig_restore(dg);
 	fclose(f);
 	if (ok) {
 		pc.x = pos[0]; pc.y = pos[1]; pc.z = pos[2]; pc.yaw = pos[3];
@@ -742,6 +760,7 @@ int main(void)
 	       && (anim_push[1] = anim_load("romfs:/anim/push.canm"))
 	       && (anim_push[2] = anim_load("romfs:/anim/push_end.canm"))
 	       && log_load()
+	       && dig_load()
 	       && sky_load();
 	for (int i = 1; i <= 10; i++) { char p[40]; snprintf(p, sizeof(p), "romfs:/snd/walk%02d.cdsp", i); snd_walk[i] = sound_load(p); }
 	amb_beach = sound_load("romfs:/snd/amb_beach.cdsp");

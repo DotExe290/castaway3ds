@@ -370,6 +370,7 @@ def main():
     print("pointing names:", pointing_names())
     print("pushable log:", stage_log())
     print("sea texture scroll:", sea_uv_scroll())
+    print("dig spots / art:", dig_assets())
     title_scene()
     sky()
     print("hud images/elements:", hud_assets())
@@ -998,6 +999,58 @@ def sea_uv_scroll():
     with open(os.path.join(OUT, "stage", "area00_sea.uvs"), "wb") as f:
         f.write(b"CUVS" + struct.pack("<I", len(mats)) + b"".join(mat_rec(m) for m in mats))
     return mats
+
+def dig_assets():
+    """Buried-item digging (CMiniGameSearch, minigame/MG_Search.bin).
+    romfs:/item/area00_dig.bin: 'CDIG', u32 n; n x {f32 x, y, z, u32 n_items, u32 kind[9], u8 chance[9], u8 pad[3]}:
+      the area's search records (second (count << 24, list) pair of 0x802d4d18, 0x38 B each, read by FUN_8007b6b0:
+      s8 RANDOMOBJSET_ index, u8 n, u32 item id[10], u8 chance[10]) placed at their RANDOMOBJSET_ markers (the
+      type-7 event 25001 records of the event list). Entry 0 (chance 0) is skipped, the rest are the chance table.
+    romfs:/ui/dig.t3x: 0 top sand, 1 sand under it, 2 the dig hole, 3 the bag (MG_Search TPL images 2, 3, 7, 18).
+    romfs:/ui/tut_dig.txt: the digging tutorial (TextLink section 0 #8)."""
+    from dol import Dol
+    d = Dol(os.path.join(SRC, "..", "sys", "main.dol"))
+    a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
+    lz = zmb.Zmb(a[e[2][1]:e[2][1] + e[2][2]]); world = lz.world_matrices()
+    v = d.u32(DOL_AREA_EVENTS, 4)
+    recs = []
+    for k in range(v[2] >> 24):
+        r = d.read(v[3] + k * 0x38, 0x38)
+        idx, n = struct.unpack(">bB", r[0:2])
+        ids = struct.unpack(">10I", r[4:0x2c]); ch = list(r[0x2c:0x36])
+        m = world[lz.node_index["RANDOMOBJSET_%02d" % idx]] if "RANDOMOBJSET_%02d" % idx in lz.node_index else world[lz.node_index["RANDOMOBJSET_%d" % idx]]
+        kinds = [item_kind(d, ids[j]) for j in range(1, n)][:9]
+        chances = ch[1:n][:9]
+        kinds += [0] * (9 - len(kinds)); chances += [0] * (9 - len(chances))
+        recs.append(struct.pack("<3fI9I9B3x", m[0][3], m[1][3], m[2][3], min(n - 1, 9), *kinds, *chances))
+    with open(os.path.join(OUT, "item", "area00_dig.bin"), "wb") as f:
+        f.write(b"CDIG" + struct.pack("<I", len(recs)) + b"".join(recs))
+    g = read("minigame/MG_Search.bin")
+    ims = []
+    def walk(off, depth=0):
+        if g[off:off + 4] == b"\x00\x20\xaf\x30":
+            ims.extend(tpl.images(g, off)); return
+        if depth > 4: return
+        try: es = wiiarc.parse(g, off) or []
+        except Exception: return
+        for en in es:
+            if en[1] != off: walk(en[1], depth + 1)
+    walk(0)
+    pick = [ims[2], ims[3], ims[7], ims[18]]
+    t3s = os.path.join(TMP, "dig.t3s")
+    with open(t3s, "w") as f:
+        f.write("--atlas -f rgba8888 -z auto --border edge\n")
+        for j, (w, h, fm, px) in enumerate(pick):
+            if w > 256:
+                w2, h2, px = tpl.resize(w, h, px, w // 2, h // 2); w, h = w2, h2
+            png = os.path.join(TMP, "dig_%02d.png" % j)
+            tpl.write_png(png, w, h, px)
+            f.write(os.path.basename(png) + "\n")
+    tex3ds(["-i", t3s], os.path.join(OUT, "ui", "dig.t3x"))
+    with open(os.path.join(OUT, "ui", "tut_dig.txt"), "w", encoding="latin1") as f:
+        pages = text_pages(0, 8 - 4)
+        f.write(chr(12).join(p.replace("#ba", "A").replace("\n", "|") for p in pages) + "\n")
+    return len(recs)
 
 if __name__ == "__main__":
     main()

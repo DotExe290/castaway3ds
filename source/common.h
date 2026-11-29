@@ -85,6 +85,16 @@ bool items_still_hung(int i);
 void items_knock(int i);
 bool hobo_fetch(int item);   /* send Hobo up the palm holding hung item 'item' */
 bool hobo_busy(void);
+enum { DIG_EV_NONE, DIG_EV_TAKEN, DIG_EV_FULL, DIG_EV_DONE, DIG_EV_DONE_TAKEN };
+bool dig_load(void);
+void dig_reset(void);
+size_t dig_state(void *out);
+void dig_restore(const void *in);
+bool dig_active(void);
+int dig_near(float px, float pz);
+bool dig_start(int i);
+int dig_update(u32 down, u32 held);
+void dig_draw(void);
 bool log_load(void);
 bool log_is_down(void);
 void log_set_down(bool d);
@@ -228,7 +238,8 @@ void ui_start_reset(int msg);       /* show start message msg next (ui_start_cou
 bool ui_start_reading(void);
 void ui_start_tree(void);
 void ui_start_zl(void);
-void ui_start_push(void);           /* the pushing tutorial (first push) */             /* the first-person / Hobo tutorial (after scene 0002) */           /* the tree-shaking tutorial window (after scene 0001) */
+void ui_start_push(void);
+void ui_start_dig(void);            /* the digging tutorial (first dig) */           /* the pushing tutorial (first push) */             /* the first-person / Hobo tutorial (after scene 0002) */           /* the tree-shaking tutorial window (after scene 0001) */
 bool ui_start_update(bool a_pressed);
 void ui_start_draw(void);
 void ui_tutorial(const char *text);
