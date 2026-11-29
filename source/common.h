@@ -77,8 +77,9 @@ enum { ITEM_EV_NONE, ITEM_EV_PICK, ITEM_EV_FULL, ITEM_EV_SHAKE, ITEM_EV_LAND };
 int items_update(float px, float py, float pz, bool act, int *event);
 enum { ITEM_ACT_NONE, ITEM_ACT_PICK, ITEM_ACT_SHAKE };
 int items_action(float px, float py, float pz);
+int items_shake_kind(float px, float py, float pz); /* item hung on the tree A would shake, or -1 */
 void hud_context_draw(int icon, bool mash);
-void hud_shake_draw(float sway, float progress); /* touch-screen tree-shaking minigame */ /* mash: the A presses in and out (keep pressing A) */ /* top screen: A + context icon (CTX_*) for what A does */
+void hud_shake_draw(float sway, float progress, int trunk); /* touch-screen tree-shaking minigame */ /* mash: the A presses in and out (keep pressing A) */ /* top screen: A + context icon (CTX_*) for what A does */
 enum { CTX_NONE, CTX_HAND, CTX_PALM, CTX_HOBO, CTX_CLIMB };
 /* climb.c */
 typedef struct Anim Anim;

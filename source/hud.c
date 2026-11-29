@@ -235,14 +235,16 @@ void hud_context_draw(int icon, bool mash)
 #define BARK_W    96.0f
 #define BARK_BASE 170.0f
 #define BARK_STEP 6.0f
-void hud_shake_draw(float sway, float progress)
+void hud_shake_draw(float sway, float progress, int trunk)
 {
 	ui_sand(320, 240);
 	u32 shade = C2D_Color32(0x0e, 0x22, 0x10, 235), clear = C2D_Color32(0x0e, 0x22, 0x10, 0);
 	C2D_DrawRectangle(0, 0, 0.2f, 320, 190, shade, shade, clear, clear); /* canopy shadow over the sand */
 	C2D_DrawEllipseSolid(160 - 95, BARK_BASE - 14, 0.3f, 190, 30, C2D_Color32(0, 0, 0, 90)); /* trunk's ground shadow */
-	if (!bark && !(bark = C2D_SpriteSheetLoad("romfs:/ui/bark.t3x"))) return;
-	C2D_Image bk = C2D_SpriteSheetGetImage(bark, 0);
+	static C2D_SpriteSheet bark1;
+	C2D_SpriteSheet *bs = trunk ? &bark1 : &bark; /* 0 palm bark, 1 broadleaf trunk (trees that drop twigs) */
+	if (!*bs && !(*bs = C2D_SpriteSheetLoad(trunk ? "romfs:/ui/bark1.t3x" : "romfs:/ui/bark.t3x"))) return;
+	C2D_Image bk = C2D_SpriteSheetGetImage(*bs, 0);
 	const Tex3DS_SubTexture *st = bk.subtex;
 	for (float y = -BARK_STEP; y < BARK_BASE; y += BARK_STEP) {
 		float k = (BARK_BASE - y) / (BARK_BASE + BARK_STEP);  /* 1 at the top edge, 0 at the base */

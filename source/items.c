@@ -221,6 +221,13 @@ void items_debug(float px, float pz, char *out, int n)
 	snprintf(out, n, "n=%d near=%d d=%.1f st=%d hung=%d y=%.1f", n_placed, bi, sqrtf(bd), bi >= 0 ? placed[bi].state : -1, bi >= 0 ? placed[bi].hung : -1, bi >= 0 ? placed[bi].y : 0.0f);
 }
 #endif
+int items_shake_kind(float px, float py, float pz)
+{
+	int best, shake;
+	in_reach(px, py, pz, &best, &shake);
+	return shake >= 0 ? (int)placed[shake].r.kind : -1;
+}
+
 int items_action(float px, float py, float pz)
 {
 	int best, shake;

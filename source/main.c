@@ -102,7 +102,8 @@ static bool paused; /* pause menu (pause.c) open on the top screen */
  * SWIPE_PX shakes the tree once; SHAKES_NEEDED shakes drop the item. shortcut: counts by feel, not from the Wii. */
 #define SWIPE_PX      40
 #define SHAKES_NEEDED 6
-static struct { bool on, taught; int shakes, dir, anchor; float sway; } sh;
+static struct { bool on, taught; int shakes, dir, anchor, kind; float sway; } sh;
+#define KIND_TWIGS 63 /* item name "Twigs" (TextLink section 5): hung on broadleaf trees, not palms */
 static bool menu_pressed; /* touch Menu button held */
 /* Gameplay start (as in the original after the beach scene): fade in from black over the first tutorials, then
  * "You got a bag!" / "You got Key Item: Lighter!", each closed with A; the island waits until they are read.
@@ -209,7 +210,7 @@ static void game_update(u32 down, u32 held)
 		cp_lock = true;
 		if (sh.shakes >= SHAKES_NEEDED) { sh.on = false; sh.taught = true; a_press = true; } /* drop it (items.c) */
 	} else if (a_press && items_action(pc.x, pc.y, pc.z) == ITEM_ACT_SHAKE && !climb_active()) {
-		sh.on = true; sh.shakes = 0; sh.dir = 0; sh.sway = 0;
+		sh.on = true; sh.shakes = 0; sh.dir = 0; sh.sway = 0; sh.kind = items_shake_kind(pc.x, pc.y, pc.z);
 		a_press = false;
 	}
 	if (a_press && (climb_active() || (climb_action(pc.x, pc.y, pc.z, pc.yaw) != CLIMB_NONE && items_action(pc.x, pc.y, pc.z) == ITEM_ACT_NONE))) {
@@ -427,7 +428,7 @@ static void game_draw(void)
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
-	if (sh.on) hud_shake_draw(sh.sway, (float)sh.shakes / SHAKES_NEEDED);
+	if (sh.on) hud_shake_draw(sh.sway, (float)sh.shakes / SHAKES_NEEDED, sh.kind == KIND_TWIGS);
 	else hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
 	if (!sh.on) hud_menu_button(menu_pressed);
 	ui_say_draw(false);

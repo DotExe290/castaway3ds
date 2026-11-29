@@ -913,6 +913,12 @@ def palm_bark():
     png = os.path.join(TMP, "bark.png")
     tpl.write_png(png, cw, ch, crop)
     tex3ds(["-f", "rgba8888", "-z", "auto", png], os.path.join(OUT, "ui", "bark.t3x"))
+    # ui/bark1.t3x: the broadleaf tree's trunk trmiki01.tga (tree01 = entry 29, TPL entry 57 image 1), for the trees
+    # that drop twigs
+    w, h, fmt, px = list(tpl.images(a, e[57][1]))[1]
+    png = os.path.join(TMP, "bark1.png")
+    tpl.write_png(png, w, h, px)
+    tex3ds(["-f", "rgba8888", "-z", "auto", png], os.path.join(OUT, "ui", "bark1.t3x"))
     return cw, ch
 
 def noclimb_zones():
