@@ -19,6 +19,8 @@
 #define ITEM_R    14.0f  /* icon half size on screen */
 #define REVEAL    0.6f   /* share of the sand over an item brushed away before it can be taken */
 #define BGM_CH    23     /* the music channel (BGM) */
+#define BAG_X     250.0f /* drop an item past here (the bag art in the bottom-right corner) */
+#define BAG_Y     170.0f
 
 typedef struct { float x, y, z; u32 n; u32 kind[9]; u8 ch[9]; u8 pad[3]; } Spot;
 static Spot spot[DIG_MAX];
@@ -27,7 +29,7 @@ static bool dug[DIG_MAX];
 static C2D_SpriteSheet art, icons;
 static Mesh pile; /* the spot's model in the world (item Z_002, event 25001) */
 static bool pile_ok;
-static struct { bool on; int s, left; struct { int kind; float x, y; bool taken; } it[ITEMS]; } dg;
+static struct { bool on; int s, left, held; struct { int kind; float x, y; bool taken; } it[ITEMS]; } dg; /* held: item being dragged, -1 none */
 static u8 *sand_rgba;          /* romfs:/ui/dig_sand.bin, 320 x 240 RGBA8 */
 static u8 alpha[240][320];     /* sand left per pixel (255 = untouched) */
 static C3D_Tex sand_tex;       /* the top sand, its alpha rubbed away */
@@ -96,7 +98,7 @@ bool dig_start(int i)
 	memset(alpha, 255, sizeof(alpha));
 	for (int y = 0; y < 240; y++) for (int x = 0; x < 320; x++) put(x, y);
 	GSPGPU_FlushDataCache(sand_tex.data, sand_tex.size);
-	dg.on = true; dg.s = i; dg.left = ITEMS;
+	dg.on = true; dg.s = i; dg.left = ITEMS; dg.held = -1;
 	for (int k = 0; k < ITEMS; k++) { /* spread out, clear of the bag corner and each other */
 		dg.it[k].kind = pick_kind(&spot[i]); dg.it[k].taken = false;
 		dg.it[k].x = 40 + (k * 90) + rand() % 50; dg.it[k].y = 40 + rand() % 120;
@@ -145,15 +147,24 @@ int dig_update(u32 down, u32 held)
 		else { int k = ((f - 240) / 20) % ITEMS; tp.px = (u16)dg.it[k].x; tp.py = (u16)dg.it[k].y; if ((f - 240) % 20 == 0) down |= KEY_TOUCH; }
 	}
 #endif
-	if (!(held & KEY_TOUCH)) return DIG_EV_NONE;
-	if (down & KEY_TOUCH) /* a tap on an uncovered item takes it */
-		for (int k = 0; k < ITEMS; k++) {
-			float dx = tp.px - dg.it[k].x, dy = tp.py - dg.it[k].y;
-			if (dg.it[k].taken || dx * dx + dy * dy > ITEM_R * ITEM_R || uncovered(dg.it[k].x, dg.it[k].y) < REVEAL) continue;
-			if (!inv_add(dg.it[k].kind)) return DIG_EV_FULL;
+	if (!(held & KEY_TOUCH)) { /* let go: over the bag it goes in, anywhere else it drops back on the sand */
+		int k = dg.held;
+		dg.held = -1;
+		if (k >= 0 && dg.it[k].x > BAG_X && dg.it[k].y > BAG_Y) {
+			if (!inv_add(dg.it[k].kind)) { dg.it[k].x = BAG_X - ITEM_R; return DIG_EV_FULL; }
 			dg.it[k].taken = true;
 			if (--dg.left == 0) { dig_end(); return DIG_EV_DONE_TAKEN; }
 			return DIG_EV_TAKEN;
+		}
+		return DIG_EV_NONE;
+	}
+	if (dg.held >= 0) { dg.it[dg.held].x = tp.px; dg.it[dg.held].y = tp.py; return DIG_EV_NONE; } /* dragging it */
+	if (down & KEY_TOUCH) /* touching an uncovered item picks it up */
+		for (int k = 0; k < ITEMS; k++) {
+			float dx = tp.px - dg.it[k].x, dy = tp.py - dg.it[k].y;
+			if (dg.it[k].taken || dx * dx + dy * dy > ITEM_R * ITEM_R || uncovered(dg.it[k].x, dg.it[k].y) < REVEAL) continue;
+			dg.held = k;
+			return DIG_EV_NONE;
 		}
 	/* digging: the Wii's dig stamp (MG_Search image 0, ragged blobs) turned at random wears the sand under the stylus,
 	 * and the sand it lifts is thrown out round the hole, so dug ground fills back in at the edges */
@@ -197,12 +208,16 @@ void dig_draw(void)
 	C2D_Image under = C2D_SpriteSheetGetImage(art, 1);
 	tile(under, 0.1f);
 	for (int k = 0; k < ITEMS; k++)
-		if (!dg.it[k].taken && dg.it[k].kind >= 0 && dg.it[k].kind < (int)C2D_SpriteSheetCount(icons)) {
+		if (!dg.it[k].taken && k != dg.held && dg.it[k].kind >= 0 && dg.it[k].kind < (int)C2D_SpriteSheetCount(icons)) {
 			C2D_Image ic = C2D_SpriteSheetGetImage(icons, dg.it[k].kind);
 			C2D_DrawImageAt(ic, dg.it[k].x - ITEM_R, dg.it[k].y - ITEM_R, 0.2f, NULL, 2 * ITEM_R / ic.subtex->width, 2 * ITEM_R / ic.subtex->height);
 		}
 	C2D_Image sand = { &sand_tex, &sand_sub }; /* the top sand, rubbed thin where the stylus went */
 	C2D_DrawImageAt(sand, 0, 0, 0.3f, NULL, 1.0f, 1.0f);
+	if (dg.held >= 0) { /* carried above the sand */
+		C2D_Image ic = C2D_SpriteSheetGetImage(icons, dg.it[dg.held].kind);
+		C2D_DrawImageAt(ic, dg.it[dg.held].x - ITEM_R * 1.2f, dg.it[dg.held].y - ITEM_R * 1.2f, 0.5f, NULL, 2.4f * ITEM_R / ic.subtex->width, 2.4f * ITEM_R / ic.subtex->height);
+	}
 	C2D_Image bag = C2D_SpriteSheetGetImage(art, 3);
 	C2D_DrawImageAt(bag, 320 - bag.subtex->width * 0.5f, 240 - bag.subtex->height * 0.5f, 0.4f, NULL, 0.5f, 0.5f);
 }
