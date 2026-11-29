@@ -102,7 +102,6 @@ void log_debug(char *out, int n)
 bool log_cut(float x, float z, float out[6])
 {
 	if (!down || !up_ok || x < up_box[0] || x > up_box[3] || z < up_box[2] || z > up_box[5]) return false;
-	if (box_ok && x >= box[0] && x <= box[3] && z >= box[2] && z <= box[5]) return false; /* over the fallen log: its top rules */
 	memcpy(out, up_box, sizeof(up_box));
 	return true;
 }

@@ -105,11 +105,13 @@ static bool ground_query(float x, float z, float from_y, float *out_y, u32 *out_
 	return hit;
 }
 
+static float cliff_of_log = -1e9f; /* the cliff-top level beside where the log stood */
 #define LOG_SUNK 8.0f /* the standing log sat up to ~6 units into the cliff top (bounds y 19..31, top ~25) */
 bool ground_height(float x, float z, float from_y, float *out_y)
 {
 	float b[6];
-	if (log_cut(x, z, b)) { /* the rolled-away log's place: flat at the cliff top beside it */
+	bool cut = log_cut(x, z, b);
+	if (cut) { /* the rolled-away log's place: the cliff top beside it, never the baked log */
 		static float cliff;
 		static bool have;
 		if (!have) {
@@ -120,15 +122,13 @@ bool ground_height(float x, float z, float from_y, float *out_y)
 			log_center(lc); /* the side level with where the log stood (the other may be the rock face or the beach) */
 			cliff = fabsf(y1 - lc[1]) < fabsf(y2 - lc[1]) ? y1 : y2;
 			have = true;
+			cliff_of_log = cliff;
 		}
-		/* under the baked log: cliff level where it was sunk into the cliff top (solid ground just below), the real
-		 * ground (the beach) where it hung out past the edge */
-		if (from_y >= cliff - 1.0f && ground_query(x, z, cliff + 1.0f, out_y, NULL)) {
-			if (*out_y > cliff - LOG_SUNK) *out_y = cliff;
-			return true;
-		}
+		if (from_y >= cliff - 1.0f) from_y = cliff + 1.0f; /* skip the baked log above the cliff top */
 	}
 	bool ok = ground_query(x, z, from_y, out_y, NULL);
+	/* where it was sunk into the cliff top (solid just below): cliff level; where it hung over the edge: the real ground */
+	if (cut && ok && *out_y < cliff_of_log && *out_y > cliff_of_log - LOG_SUNK) *out_y = cliff_of_log;
 	float ly;
 	if (log_ground(x, z, from_y, &ly) && (!ok || ly > *out_y)) { *out_y = ly; ok = true; } /* the fallen log's top */
 	return ok;

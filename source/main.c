@@ -66,6 +66,7 @@ enum { PU_OFF, PU_START, PU_WAIT, PU_PUSH, PU_END, PU_FALL };
 #define LOG_PUSHED_FRAME 105.0f /* roll motion (stage entry 68): slides forward until here, then rolls off and falls */
 #define LOG_REST_FRAME   198.0f
 static struct { int phase, n; float t; bool taught; } pu;
+#define SCENE5_AWAY 60.0f /* shortcut: distance from where the log stood, by eye (Wii event trigger not traced) */
 static bool scene5_pending; /* pushed: scene 0005 plays once Aidan is down on the beach */
 
 /* Picking something up: Aidan's crouch set from Character/chr_mot_12.bin, motions 9 / 10 / 11 (down, hold, up),
@@ -884,7 +885,9 @@ int main(void)
 				if (scene5_pending) { /* the log scene starts on the beach: wait until Aidan is down there too */
 					float lc[3];
 					log_center(lc);
-					if (pc.y < lc[1] - 12.0f && !climb_active()) { scene5_pending = false; want_scene = 5; }
+					float dx = pc.x - lc[0], dz = pc.z - lc[2];
+					/* user: out on the beach, a few steps from the log, so dropping onto it can be tried first */
+					if (pc.y < lc[1] - 12.0f && !climb_active() && dx * dx + dz * dz > SCENE5_AWAY * SCENE5_AWAY) { scene5_pending = false; want_scene = 5; }
 				}
 				if (want_scene && !ui_start_reading() && pick_t < 0.0f) {
 					if (scene_load(want_scene == 1 ? "0001" : want_scene == 2 ? "0002" : "0005")) { scene_ingame = want_scene; st = ST_SCENE; }
