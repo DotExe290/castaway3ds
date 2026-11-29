@@ -90,7 +90,7 @@ void log_set_down(bool d);
 void log_center(float out[3]);
 void log_draw(const C3D_Mtx *view);
 bool log_ground(float x, float z, float from_y, float *y);
-bool log_cut(float x, float z, float *cut);
+bool log_cut(float x, float z, float out[6]);
 void log_set_frame(float f);
 float log_frame(void);
 void log_offset(float out[3]);

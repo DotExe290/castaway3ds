@@ -97,11 +97,12 @@ void log_debug(char *out, int n)
 }
 #endif
 
-/* The standing log is also baked into the island's ground mesh (COL_base01). Once it has rolled away, ground queries
- * over its old place start just under its bottom, so the baked log is skipped (cut = the height to query from). */
-bool log_cut(float x, float z, float *cut)
+/* The standing log is also baked into the island's ground mesh (COL_base01) as a bump with only the log's own surfaces
+ * under it, so once it has rolled away its old place needs the cliff top's level instead (out = that place's bounds). */
+bool log_cut(float x, float z, float out[6])
 {
 	if (!down || !up_ok || x < up_box[0] || x > up_box[3] || z < up_box[2] || z > up_box[5]) return false;
-	*cut = up_box[1] + 0.5f;
+	if (box_ok && x >= box[0] && x <= box[3] && z >= box[2] && z <= box[5]) return false; /* over the fallen log: its top rules */
+	memcpy(out, up_box, sizeof(up_box));
 	return true;
 }
