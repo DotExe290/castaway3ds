@@ -810,6 +810,10 @@ int main(void)
 		hobo_start(pc.x, pc.y, pc.z, pc.yaw);
 	}
 #endif
+#ifdef AUTOSTART_SHORE /* debug: at the spawn facing the shore, no tutorials or scenes (wave checks) */
+	ui_start_reset(ui_start_count());
+	scene1_done = scene2_done = true;
+#endif
 #ifdef AUTOSTART_LOADGAME /* debug: start by loading the save */
 	game_load();
 #endif
