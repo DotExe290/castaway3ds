@@ -9,8 +9,9 @@
 
 /* GPU (linear) memory: the default 32 MB ran out once the stage, trees, items, Hobo and a cutscene were all resident
  * (cutscene models and sea textures failed to load: black scenes, white water). The app region has ~96 MB and the
- * regular heap used little of its share, so the linear heap gets 64 MB (libctru reads this at startup). */
-u32 __ctru_linear_heap_size = 64 * 1024 * 1024;
+ * regular heap used little of its share, so the linear heap gets 72 MB (libctru reads this at startup; 64 MB ran out
+ * again for the pause menu art once the window art, the log and more motions were resident). */
+u32 __ctru_linear_heap_size = 72 * 1024 * 1024;
 
 /* CmaChara movement, FUN_8004d3dc / ctor FUN_8004bf40 (60 Hz video mode => 30 fps logic step) */
 #define PC_STEP          2.5f        /* r2-0x7ac4: units per logic frame */
