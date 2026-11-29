@@ -97,6 +97,14 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-01
+- **Pause menu as on the Wii:** the island map under drifting clouds, Current Location / Aidan's Island, Day and clock, the status block (faces, Life bar, Water / Food / Stamina), the button-hint bar and the menu music.
+- **Save / Survival:** ten save slots on a wheel; the selected slot shows Aidan, the time, the day, his stats and the location; "OK to save / overwrite data?" and the "Saving." window. Continue loads the newest slot.
+- **Cutscenes in play fade** to and from black, and use the island's time of day for sky and light.
+- **After the log falls:** the clock jumps 4 hours (as the game does), scene 0005 plays at nightfall, then scene 0006 at the campfire under the rock, and play resumes there with the sleeping tutorial.
+- The low shot of Aidan's face in scene 0005 no longer shows the sand from below.
+- Aidan holds the coconut in scene 0002.
+
 ### 2026-11-30
 - **Buried-item digging** on the touch screen (Lost in Blue 2 style): the island's four dig spots and their clam chances from the Wii item tables, the Wii's sand, dig stamp, bag art and dig music. Rub to shove the sand aside (it piles up and sprays), drag clams into the bag; Aidan kneels while digging.
 - **Log push**: mash A with Aidan's two-hand push clips, the log slides with each push, rolls off the cliff, and the log scene plays once you're on the beach; the cliff opens for climbing and it's saved.
