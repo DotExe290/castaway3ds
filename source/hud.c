@@ -42,7 +42,7 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
 #define MM_MASK 112.0f
 #define MM_SCALE (MM_MASK / (MAP_WINDOW * MAP_PX))
 
-static C2D_SpriteSheet hud, map, icons, mask, frame, badge, items_btn, ctx;
+static C2D_SpriteSheet hud, map, icons, mask, frame, badge, items_btn, ctx, bark;
 /* 3DS touch-screen layout (after the user's sketch): status display at 80% top-left with room below for the second
  * character's, the round map top-right with a brown rim and drop shadow, and a Menu button bottom-left: the pause
  * menu's own "Menu" title bar (romfs:/ui/btn_menu.t3x), which opens the pause menu. */
@@ -225,12 +225,33 @@ void hud_context_draw(int icon, bool mash)
 
 /* Tree-shaking minigame screen (3DS, whole touch screen): the game's palm icon, big, swaying with the stylus, the
  * shakes so far as a bar (the dialogue set's bars), and the instruction in the game font. */
+/* Tree-shaking minigame, touch screen: a close-up of the palm's base (its own bark, ui/bark.t3x) rooted in the sand
+ * under the dark of the canopy; the trunk bends with each swipe, most at the top, the base stays put.
+ * shortcut: the close-up and the bend are a 3DS presentation (the Wii shakes the tree in the 3D view). */
+#define BARK_W    118.0f
+#define BARK_BASE 178.0f
+#define BARK_STEP 6.0f
 void hud_shake_draw(float sway, float progress)
 {
 	ui_sand(320, 240);
-	C2D_Image ic = C2D_SpriteSheetGetImage(ctx, CTX_PALM);
-	const float sc = 3.0f;
-	C2D_DrawImageAtRotated(ic, 160 + sway * 18, 104, 0.5f, sway * 0.18f, NULL, sc, sc);
+	u32 shade = C2D_Color32(0x0e, 0x22, 0x10, 235), clear = C2D_Color32(0x0e, 0x22, 0x10, 0);
+	C2D_DrawRectangle(0, 0, 0.2f, 320, 190, shade, shade, clear, clear); /* canopy shadow over the sand */
+	C2D_DrawEllipseSolid(160 - 95, BARK_BASE - 14, 0.3f, 190, 30, C2D_Color32(0, 0, 0, 90)); /* trunk's ground shadow */
+	if (!bark && !(bark = C2D_SpriteSheetLoad("romfs:/ui/bark.t3x"))) return;
+	C2D_Image bk = C2D_SpriteSheetGetImage(bark, 0);
+	const Tex3DS_SubTexture *st = bk.subtex;
+	for (float y = -BARK_STEP; y < BARK_BASE; y += BARK_STEP) {
+		float k = (BARK_BASE - y) / (BARK_BASE + BARK_STEP);  /* 1 at the top edge, 0 at the base */
+		float w = BARK_W * (1.0f + 0.3f * (1.0f - k) * (1.0f - k)); /* flares out at the roots */
+		float x = 160 + sway * 46.0f * k * k - w / 2;
+		float f0 = fmodf((y + 600.0f) / BARK_W, 1.0f), f1 = f0 + BARK_STEP / BARK_W;
+		Tex3DS_SubTexture sub = *st;
+		sub.top = st->top + (st->bottom - st->top) * f0;
+		sub.bottom = st->top + (st->bottom - st->top) * (f1 > 1.0f ? 1.0f : f1);
+		sub.height = (u16)(BARK_STEP + 1);
+		C2D_Image img = { bk.tex, &sub };
+		C2D_DrawImageAt(img, x, y, 0.4f, NULL, w / st->width, (BARK_STEP + 0.5f) / (BARK_STEP + 1));
+	}
 	ui_bar(60, 176, 200, 18, false);
 	if (progress > 0) ui_bar(60, 176, 200 * (progress > 1 ? 1 : progress), 18, true);
 	static const char *t = "Swipe left and right!", *b = "B: stop";

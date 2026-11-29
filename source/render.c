@@ -57,6 +57,44 @@ static float draw_alpha = 1.0f;
 /* Whole-draw alpha tint (sky crossfade weights). */
 void render_set_alpha(float a) { draw_alpha = a; }
 
+/* Stage texture flipbooks (romfs:/stage/area00.tanm, tools/convert.py; free-running like the Wii's FUN_801ccee8):
+ * while enabled, batches drawn with a flipbook's first texture show its current frame instead. */
+#define TEX_REMAP 64
+static u16 remap[TEX_REMAP];
+static bool remap_on;
+static u8 *tanm;
+static size_t tanm_n;
+
+bool render_texanim_load(const char *path)
+{
+	tanm = read_file(path, &tanm_n);
+	return tanm && tanm_n >= 8 && !memcmp(tanm, "CTAN", 4);
+}
+
+/* ms: a free-running clock; picks each flipbook's frame and enables the remap for the next render_mesh calls */
+void render_texanim(u64 ms, bool on)
+{
+	remap_on = on && tanm;
+	if (!remap_on) return;
+	for (int i = 0; i < TEX_REMAP; i++) remap[i] = i;
+	u32 n, tick = (u32)(ms * 60 / 1000);
+	memcpy(&n, tanm + 4, 4);
+	size_t o = 8;
+	for (u32 k = 0; k < n && o + 4 <= tanm_n; k++) {
+		u32 nf;
+		memcpy(&nf, tanm + o, 4);
+		if (o + 4 + nf * 8 > tanm_n || nf == 0) break;
+		const u8 *fr = tanm + o + 4, *ks = fr + nf * 4;
+		u32 first, last, t, f = 0;
+		memcpy(&first, fr, 4); memcpy(&last, ks + (nf - 1) * 4, 4);
+		t = last ? tick % last : 0;
+		for (u32 i = 0; i < nf; i++) { u32 e; memcpy(&e, ks + i * 4, 4); if (t < e) { f = i; break; } }
+		u32 tex; memcpy(&tex, fr + f * 4, 4);
+		if (first < TEX_REMAP) remap[first] = tex;
+		o += 4 + nf * 8;
+	}
+}
+
 void render_mesh(const Mesh *m, const C3D_Mtx *modelview)
 {
 	C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uLoc_modelView, modelview);
@@ -65,8 +103,9 @@ void render_mesh(const Mesh *m, const C3D_Mtx *modelview)
 	for (int i = 0; i < m->nbatch; i++) {
 		const Batch *b = &m->batch[i];
 		C3D_TexEnvInit(env);
-		if (b->tex < (u32)m->ntex && m->tex_ok[b->tex]) {
-			C3D_TexBind(0, &m->tex[b->tex]);
+		u32 tx = remap_on && b->tex < TEX_REMAP ? remap[b->tex] : b->tex;
+		if (tx < (u32)m->ntex && m->tex_ok[tx]) {
+			C3D_TexBind(0, &m->tex[tx]);
 			C3D_TexEnvSrc(env, C3D_Both, GPU_TEXTURE0, GPU_PRIMARY_COLOR, 0);
 			C3D_TexEnvFunc(env, C3D_Both, GPU_MODULATE);
 		} else {

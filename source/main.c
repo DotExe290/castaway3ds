@@ -41,6 +41,12 @@ u32 __ctru_linear_heap_size = 64 * 1024 * 1024;
 typedef enum { ST_TITLE, ST_SCENE, ST_GAME } State;
 
 /* Story chapter 0 step 0, mode 0 (FUN_801922b0): 7100-7105 on the ship, then Area00 whose event 0 plays 0000. */
+/* Scene 0001 (Aidan is hungry) plays once the start messages are read and Aidan has walked off from the start point,
+ * then the tree-shaking tutorial. shortcut: the walk distance stands in for the Wii's area event trigger (event list
+ * 0x802d4d18, not traced yet). */
+#define SCENE1_WALK 40.0f
+static float spawn_x, spawn_z;
+static bool scene1_done, scene_ingame;
 static const char *const opening[] = { "7100", "7101", "7102", "7103", "7104", "7105", "0000" };
 #define OPENING_COUNT (int)(sizeof(opening) / sizeof(opening[0]))
 
@@ -72,6 +78,7 @@ enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
 static struct { float x, y, z, yaw, anim_t; bool moving; Expr expr; } pc;
 #define STEP_VOLUME 0.25f
 #define STEP_UP     5.0f  /* largest ground rise per movement step (higher = a ledge to climb with A) */
+#define CAM_FOLLOW  0.35f /* shortcut: per-frame ease of the camera onto Aidan's body, by eye (smooths the climb clips) */
 #define CAM_LOCK_BLEND 0.12f /* shortcut: per-frame swing behind Aidan while climbing, by eye (3DS-only aid) */
 #define STEP_DOWN   6.0f  /* largest drop walked off (deeper = climb down with A) */
 #define STEP_DELAY  0.15f /* s of running before the first step sound */
@@ -100,7 +107,7 @@ static bool menu_pressed; /* touch Menu button held */
  * shortcut: fade length by eye; the Wii fade and message window timing are not traced. */
 #define START_FADE_SECONDS 1.0f
 static float start_fade;
-static int start_msg; /* fp_blend 0 = third person, 1 = first person */
+/* fp_blend 0 = third person, 1 = first person */
 #define FP_ZOOM_SECONDS 0.5f /* camera glide into/out of Aidan's head (3DS presentation) */
 
 static float wrap_angle(float a)
@@ -120,6 +127,7 @@ static void game_start(void)
 	if (d && n == sizeof(sp)) memcpy(&sp, d, sizeof(sp));
 	free(d);
 	pc.x = sp.x; pc.y = sp.y; pc.z = sp.z; pc.yaw = sp.yaw;
+	spawn_x = pc.x; spawn_z = pc.z; scene1_done = false;
 	ground_height(pc.x, pc.z, pc.y + 50.0f, &pc.y);
 	cam_yaw = pc.yaw + TWO_PI / 2; /* camera behind the player */
 	pc.anim_t = 0.0f;
@@ -128,7 +136,7 @@ static void game_start(void)
 	fp_blend = 0.0f;
 	paused = false;
 	start_fade = 1.0f;
-	start_msg = 0;
+	ui_start_reset(0);
 	items_reset();
 	hobo_start(pc.x, pc.y, pc.z, pc.yaw);
 	survival_start();
@@ -147,9 +155,9 @@ static void game_update(u32 down, u32 held)
 	{ static int f; if (++f % 45 == 0) down |= KEY_A; }
 #endif
 	if (start_fade > 0.0f) start_fade -= 1.0f / (30.0f * START_FADE_SECONDS);
-	bool reading = start_msg < ui_start_count();
+	bool reading = ui_start_reading();
 	if (reading) { /* got-item / tutorial lines: A goes to the next one; Aidan stands still meanwhile */
-		if (down & KEY_A) { start_msg++; ui_sound(0); }
+		ui_start_update(down & KEY_A);
 		down = held = 0;
 	}
 	circlePosition cp;
@@ -157,7 +165,7 @@ static void game_update(u32 down, u32 held)
 	hidCircleRead(&cp);
 	if (reading) cp.dx = cp.dy = 0;
 	float dx = 0, dz = 0;
-	bool cam_lock = climb_cam_lock(); /* climbing a wall / high ledge: camera behind him, no first person */
+	int cam_lock = climb_cam_lock(); /* climbing a wall / high ledge: camera swings round, no first person */
 	if (cam_lock) fp = false;
 	if ((down & KEY_ZL) && !cam_lock) {
 		fp = !fp;
@@ -237,7 +245,7 @@ static void game_update(u32 down, u32 held)
 		float target = atan2f(dx, dz);
 		pc.yaw += wrap_angle(target - pc.yaw) * PC_TURN_BLEND;
 	}
-	if (cam_lock) cam_yaw += wrap_angle(pc.yaw + TWO_PI / 2 - cam_yaw) * CAM_LOCK_BLEND; /* smooth swing behind him */
+	if (cam_lock) cam_yaw += wrap_angle(pc.yaw + (cam_lock > 0 ? TWO_PI / 2 : 0.0f) - cam_yaw) * CAM_LOCK_BLEND; /* smooth swing */
 	else if (down & KEY_L) cam_yaw = pc.yaw + TWO_PI / 2; /* recentre behind the player */
 	if (fp) cam_yaw = fp_yaw + TWO_PI / 2; /* third person resumes behind the view direction */
 	circlePosition cs;
@@ -298,18 +306,27 @@ static void game_draw(void)
 	Mtx_PerspTilt(&proj, C3D_AngleFromDegrees(CAM_FOVY_DEG), C3D_AspectRatioTop, CAM_NEAR, CAM_FAR, false);
 	/* shortcut: the Wii camera collision is not traced; the boom shortens to the last point where the ground under
 	 * the boom (at the eye's height above Aidan) stays below it (cliffs) and exists (map edge). */
+	/* the camera follows Aidan's body, eased: during a climb clip the pose carries him away from his position */
+	static float fx_, fy_, fz_;
+	static bool f_init;
+	float off[3];
+	climb_cam_offset(off);
+	float tx = pc.x + off[0], ty = pc.y + off[1], tz = pc.z + off[2];
+	if (!f_init || fp_blend > 0.0f || (fabsf(tx - fx_) + fabsf(tz - fz_)) > 30.0f) { fx_ = tx; fy_ = ty; fz_ = tz; f_init = true; } /* teleports snap */
+	fx_ += (tx - fx_) * CAM_FOLLOW; fy_ += (ty - fy_) * CAM_FOLLOW; fz_ += (tz - fz_) * CAM_FOLLOW;
+	const struct { float x, y, z; } fc = { fx_, fy_, fz_ };
 	float boom = 0.0f;
 	for (int i = 1; i <= CAM_PROBES; i++) {
 		float f = (float)i / CAM_PROBES, d = -CAM_OFS_Z * f + CAM_PAD, gy;
-		float gx = pc.x + sinf(cam_yaw) * d, gz = pc.z + cosf(cam_yaw) * d;
-		if (!ground_height(gx, gz, pc.y + 1000.0f, &gy) || gy > pc.y + CAM_OFS_Y - CAM_CLEAR) break;
+		float gx = fc.x + sinf(cam_yaw) * d, gz = fc.z + cosf(cam_yaw) * d;
+		if (!ground_height(gx, gz, fc.y + 1000.0f, &gy) || gy > fc.y + CAM_OFS_Y - CAM_CLEAR) break;
 		boom = f;
 	}
 	if (boom < CAM_MIN_BOOM) boom = CAM_MIN_BOOM;
 	float pc_alpha = (boom - CAM_FADE_TO) / (CAM_FADE_FROM - CAM_FADE_TO);
 	pc_alpha = pc_alpha < 0.0f ? 0.0f : pc_alpha > 1.0f ? 1.0f : pc_alpha;
-	C3D_FVec eye = FVec3_New(pc.x + sinf(cam_yaw) * -CAM_OFS_Z * boom, pc.y + CAM_OFS_Y, pc.z + cosf(cam_yaw) * -CAM_OFS_Z * boom);
-	float hx = pc.x - eye.x, hz = pc.z - eye.z, hl = sqrtf(hx * hx + hz * hz);
+	C3D_FVec eye = FVec3_New(fc.x + sinf(cam_yaw) * -CAM_OFS_Z * boom, fc.y + CAM_OFS_Y, fc.z + cosf(cam_yaw) * -CAM_OFS_Z * boom);
+	float hx = fc.x - eye.x, hz = fc.z - eye.z, hl = sqrtf(hx * hx + hz * hz);
 	C3D_FVec at = FVec3_New(eye.x + hx / hl * cosf(CAM_PITCH), eye.y + sinf(CAM_PITCH), eye.z + hz / hl * cosf(CAM_PITCH));
 
 	if (fp_blend > 0.0f) { /* eye at the head bone, posed with Aidan's position and facing; eased glide */
@@ -333,7 +350,9 @@ static void game_draw(void)
 	float sky_w[4];
 	survival_sky_weights(sky_w);
 	sky_draw(&view, eye.x, eye.y, eye.z, sky_w);
+	render_texanim(osGetTime(), true); /* beach whitewash flipbook */
 	render_mesh(&stage, &view);
+	render_texanim(0, false);
 	render_mesh(&stage_objs, &view);
 	sunshadow_draw(&view, sky_w);
 	items_draw(&view);
@@ -373,8 +392,8 @@ static void game_draw(void)
 	if (paused) pause_draw();
 	else {
 		hud_badge_draw(fp, zl_held);
-		if (sh.on && !sh.taught && ui_tree_tutorial()[0]) ui_note(ui_tree_tutorial(), 40, 128); /* first time: how to shake */
-		if (!fp && !sh.on && start_msg >= ui_start_count()) {
+		if (sh.on && !sh.taught && ui_tree_tutorial()[0]) ui_tutorial(ui_tree_tutorial()); /* first time: how to shake */
+		if (!fp && !sh.on && !ui_start_reading()) {
 			int ia = items_action(pc.x, pc.y, pc.z), ca = climb_action(pc.x, pc.y, pc.z, pc.yaw);
 			bool on_wall = climb_active() && ca == CLIMB_UP;
 			hud_context_draw(on_wall ? CTX_CLIMB : ia == ITEM_ACT_PICK ? CTX_HAND : ia == ITEM_ACT_SHAKE ? CTX_PALM : ca != CLIMB_NONE ? CTX_CLIMB : CTX_NONE, on_wall);
@@ -388,7 +407,7 @@ static void game_draw(void)
 		  char m2[160]; snprintf(m2, sizeof(m2), "%s pc=%.0f,%.1f,%.0f", m, pc.x, pc.y, pc.z); font_draw(m2, 4, 220, 0.95f, 0.5f, C2D_Color32(0, 255, 0, 255)); }
 #endif
 	}
-	if (!paused && start_msg < ui_start_count()) ui_note(ui_start_line(start_msg), 40, 128); /* top screen, lower half */
+	if (!paused) ui_start_draw(); /* tutorial window / got-item banner, top screen */
 	ui_say_draw(true);
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
@@ -477,7 +496,8 @@ bool game_save_exists(void)
 static bool game_load(void)
 {
 	game_start();
-	start_msg = ui_start_count(); /* no start tutorials when continuing */
+	ui_start_reset(ui_start_count()); /* no start tutorials when continuing */
+	scene1_done = true; /* shortcut: not in the save yet; a loaded game is past scene 0001 */
 	FILE *f = fopen(SAVE_PATH, "rb");
 	if (!f) return false;
 	u32 hdr[2];
@@ -559,7 +579,7 @@ int main(void)
 	audio_init();
 	settings_load();
 	settings_apply();
-	bool ok = font_load() && menu_load() && ui_load() && hud_load() && items_load() && hobo_load() && pause_load() && sunshadow_load()
+	bool ok = font_load() && menu_load() && ui_load() && ui_win_load() && hud_load() && items_load() && hobo_load() && pause_load() && sunshadow_load() && render_texanim_load("romfs:/stage/area00.tanm")
 	       && mesh_load_static(&stage, "romfs:/stage/area00.cmsh", "romfs:/stage/area00")
 	       && mesh_load_static(&shadow, "romfs:/chr/shadow.cmsh", "romfs:/chr/shadow")
 	       && mesh_load_static(&stage_objs, "romfs:/stage/area00_obj.cmsh", "romfs:/stage/area00_obj")
@@ -620,7 +640,7 @@ int main(void)
 #endif
 #endif
 #ifdef AUTOSTART_CLIMB /* debug: skip the start messages and stand at the foot of the UPDNBOX_00 cliff */
-	start_msg = ui_start_count();
+	ui_start_reset(ui_start_count());
 	pc.x = 1032.0f; pc.z = 34.0f; pc.yaw = (float)M_PI;
 	ground_height(pc.x, pc.z, pc.y + 80.0f, &pc.y);
 	cam_yaw = pc.yaw + TWO_PI / 2;
@@ -629,7 +649,7 @@ int main(void)
 	game_load();
 #endif
 #ifdef AUTOSTART_NEAR_ITEM /* debug: skip the start messages and stand next to the beach water bottle (26, -2) */
-	start_msg = ui_start_count();
+	ui_start_reset(ui_start_count());
 	pc.x = 32.0f; pc.z = -2.0f;
 	ground_height(pc.x, pc.z, pc.y + 50.0f, &pc.y);
 #endif
@@ -665,13 +685,15 @@ int main(void)
 			if (down & KEY_START) break;
 		} else if (st == ST_SCENE) {
 			/* START skips the current scene (3DS convenience; the Wii skip input is not ported yet) */
-			if (skip_pressed(down)) { game_start(); st = ST_GAME; } /* 3DS: skip the whole opening */
+			if (scene_ingame && skip_pressed(down)) { scene_ingame = false; st = ST_GAME; ui_start_tree(); }
+			else if (skip_pressed(down)) { game_start(); st = ST_GAME; } /* 3DS: skip the whole opening */
 #ifdef AUTOSTART_FREEZE
 			else if (!scene_update(0.0f)) {
 #else
 			else if (!scene_update(real_dt)) {
 #endif
-				if (++scene_idx < OPENING_COUNT && scene_load(opening[scene_idx])) {}
+				if (scene_ingame) { scene_ingame = false; st = ST_GAME; ui_start_tree(); } /* back to play, then the tutorial */
+				else if (++scene_idx < OPENING_COUNT && scene_load(opening[scene_idx])) {}
 				else { game_start(); st = ST_GAME; }
 			}
 		} else {
@@ -681,13 +703,18 @@ int main(void)
 				if (r == PAUSE_QUIT) { sound_stop(CH_AMB_BEACH); sound_stop(CH_AMB_WAVES); menu_start(); st = ST_TITLE; }
 			} else {
 				game_update(down, held);
+				float wx = pc.x - spawn_x, wz = pc.z - spawn_z;
+				if (!scene1_done && !ui_start_reading() && wx * wx + wz * wz > SCENE1_WALK * SCENE1_WALK) {
+					scene1_done = true;
+					if (scene_load("0001")) { scene_ingame = true; st = ST_SCENE; }
+				}
 				if (down & KEY_START) paused = pause_open(); /* 3DS: START = the Wii pause button */
 				menu_pressed = false;
 				if (held & KEY_TOUCH) {
 					touchPosition tp;
 					hidTouchRead(&tp);
 					menu_pressed = hud_menu_hit(tp.px, tp.py);
-					if ((down & KEY_TOUCH) && menu_pressed && start_msg >= ui_start_count()) paused = pause_open();
+					if ((down & KEY_TOUCH) && menu_pressed && !ui_start_reading()) paused = pause_open();
 				}
 			}
 		}
@@ -695,7 +722,7 @@ int main(void)
 		audio_update();
 		C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 		if (st == ST_TITLE) menu_draw(top, bottom);
-		else if (st == ST_SCENE) scene_frame(strcmp(opening[scene_idx], "0000") == 0);
+		else if (st == ST_SCENE) scene_frame(scene_ingame || strcmp(opening[scene_idx], "0000") == 0);
 		else game_draw();
 #ifdef DEBUG_HUD /* make EXTRA_CFLAGS=-DDEBUG_HUD: CPU/GPU ms of the previous frame, top-left of the touch screen */
 		{

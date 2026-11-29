@@ -130,11 +130,22 @@ int climb_action(float px, float py, float pz, float yaw)
 }
 
 bool climb_active(void) { return c.st != ST_NONE; }
-/* the wall climb and the high ledges: the camera swings behind Aidan and stays there (main.c) */
-bool climb_cam_lock(void)
+/* the wall climb and the high ledges: the camera swings round and stays (main.c). 1 = behind Aidan, -1 = in front
+ * (high drops: from behind, the cliff top would block the view as he goes over) */
+int climb_cam_lock(void)
 {
-	return c.st == ST_GRAB || c.st == ST_WALL || c.st == ST_STROKE || c.st == ST_TOP
-	       || ((c.st == ST_LEDGE || c.st == ST_DROP) && (c.m == &k_up[1] || c.m == &k_down[1]));
+	if (c.st == ST_DROP && c.m == &k_down[1]) return -1;
+	return c.st == ST_GRAB || c.st == ST_WALL || c.st == ST_STROKE || c.st == ST_TOP || (c.st == ST_LEDGE && c.m == &k_up[1]);
+}
+
+/* How far the pose has carried him from his (still) position so far this clip, so the camera can follow the body. */
+void climb_cam_offset(float o[3])
+{
+	o[0] = o[1] = o[2] = 0.0f;
+	if (c.st == ST_NONE || c.st == ST_WALL || !c.m) return;
+	float k = c.t / anim_length(c.m->a);
+	k = k > 1.0f ? 1.0f : k;
+	o[0] = sinf(c.yaw) * c.m->d[2] * k; o[1] = c.m->d[1] * k; o[2] = cosf(c.yaw) * c.m->d[2] * k;
 }
 
 static void face(const Box *b, float dir) /* dir: +1 = towards +axis */

@@ -25,6 +25,8 @@ void render_init(void);
 void render_begin3d(const C3D_Mtx *proj);
 void render_mesh(const Mesh *m, const C3D_Mtx *modelview);
 void render_set_alpha(float a);
+bool render_texanim_load(const char *path);
+void render_texanim(u64 ms, bool on);
 bool mesh_load_static(Mesh *m, const char *path, const char *tex_prefix);
 bool mesh_load_textures(Mesh *m, const char *tex_prefix, int ntex);
 void mesh_free(Mesh *m);
@@ -82,7 +84,8 @@ enum { CLIMB_NONE, CLIMB_UP, CLIMB_DOWN };
 bool climb_load(Skel *player);
 int climb_action(float px, float py, float pz, float yaw);
 bool climb_active(void);
-bool climb_cam_lock(void);
+int climb_cam_lock(void);
+void climb_cam_offset(float o[3]);
 int climb_press(float px, float py, float pz, float yaw);
 bool climb_update(float *x, float *y, float *z, float *yaw, const Anim **anim, float *t); /* kind picked up or -1; event = what happened */
 void items_draw(const C3D_Mtx *view);
@@ -190,6 +193,13 @@ void ui_say(int msg);
 void ui_say_text(const char *t);
 int ui_start_count(void);          /* romfs:/ui/start.txt: got-bag, got-lighter, first tutorials */
 const char *ui_start_line(int i);
+bool ui_win_load(void);             /* tutorial window / got-item banner art (romfs:/ui/win.t3x) */
+void ui_start_reset(int msg);       /* show start message msg next (ui_start_count() = none) */
+bool ui_start_reading(void);
+void ui_start_tree(void);           /* the tree-shaking tutorial window (after scene 0001) */
+bool ui_start_update(bool a_pressed);
+void ui_start_draw(void);
+void ui_tutorial(const char *text);
 void ui_say_draw(bool top);
 /* font.c: the game's own text font */
 bool font_load(void);

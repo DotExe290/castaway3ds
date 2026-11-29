@@ -288,6 +288,7 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              "item_get": "SYS_ITEMGET", "tree_shake": "PC_ACT_TREE", "item_fall": "G_ITEM_FALL_GROUND",
              "item_land": "G_ITEM_HIT_GROUND", "txt_one": "UI_TXTONE",
              **{"walk%02d" % i: "PC_ACT_WALK%02d" % i for i in range(1, 11)},
+             "win_open": "UI_WINDOW_OPEN",
              "climb01": "PC_ACT_CLIMB01", "climb02": "PC_ACT_CLIMB02", "jumpdown": "PC_ACT_JUMPDOWN"}
 # Aidan's item lines, Text/ENG/TextLink.bin section 1 by index: bag full, can't eat raw, empty bottle
 ITEM_MESSAGES = (65, 73, 74)
@@ -360,6 +361,8 @@ def main():
 
     print("title sprites:", title_sheet())
     print("common sheet water/dialog:", common_sheet())
+    print("tutorial window / item banner:", window_assets())
+    print("palm bark:", palm_bark())
     title_scene()
     sky()
     print("hud images/elements:", hud_assets())
@@ -371,6 +374,15 @@ def main():
     a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
     nv, nb, tex = zmb.convert(a[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "stage", "area00.cmsh"))
     nt = tpl_to_t3x(a, e[1][1], os.path.join(OUT, "stage", "area00"))
+    # Free-running texture flipbooks of the stage materials (channel 0 with keys, FUN_801ccee8), e.g. the beach
+    # whitewash (material 35: textures 20-31, a frame every 4 ticks at 60/s). 'CTAN', u32 n; n x {u32 frames,
+    # u32 tex[frames], u32 end_tick[frames]}: the batch drawn with tex[0] shows tex[i] until end_tick[i].
+    zs = zmb.Zmb(a[e[0][1]:e[0][1] + e[0][2]])
+    flips = [(fr, keys) for ch, fr, keys in zs.mat_anim.values() if ch == 0 and len(fr) > 1 and len(keys) == len(fr)]
+    with open(os.path.join(OUT, "stage", "area00.tanm"), "wb") as f:
+        f.write(b"CTAN" + struct.pack("<I", len(flips)))
+        for fr, keys in flips:
+            f.write(struct.pack("<I%dI%dI" % (len(fr), len(fr)), len(fr), *fr, *keys))
     print("area00: %d tris, %d batches, %d textures" % (nv // 3, nb, nt))
     # stage entry 3 + TPL entry 4: sea-surface layers (ZDRAW_zat*, animated wave/sun textures), first sub-model of
     # stage init FUN_80036014; exported as a rigid model so its texture animation runs
@@ -675,6 +687,19 @@ def item_kind(d, iid):
             return base + j
     return base
 
+def text_pages(section, entry):
+    """Every page of one TextLink entry: the ZMS keeps one offset table per page (table offsets at +0x40, 8 bytes
+    apart; entry k at table + k * 8). item_names() reads page 0 of the same entries (its numbering is entry + 4)."""
+    b = read("Text/ENG/TextLink.bin")
+    _, o, _ = wiiarc.parse(b)[section]
+    pages = []
+    for j in range(4):
+        tb = o + 0x20 + struct.unpack_from(">I", b, o + 0x40 + j * 8)[0]
+        so = o + 0x20 + struct.unpack_from(">I", b, tb + entry * 8)[0]
+        t = b[so:b.index(b"\0", so)].decode("latin1")
+        if t.strip(): pages.append(t)
+    return pages
+
 def item_names(section=5):
     """Text/ENG/TextLink.bin section 5: u32 count at 0x28, then (offset, 0) pairs at 0x60, offsets from 0x20."""
     b = read("Text/ENG/TextLink.bin")
@@ -753,9 +778,12 @@ def stage_items(a, e, lz, world):
         t = t.replace("#cf", chr(1)).replace("#cz", chr(2))  # highlight on / off (source/font.c draws it green)
         t = re.sub(r"#c.", "", t)  # other colour codes are not used by these lines
         return t.strip("\n").replace("\n", "|")
-    out = [tut[i] for i in START_TUTORIALS] + [got[21], got[0].replace("%s", names[KIND_LIGHTER])]  # tutorials first, as in the original
+    # one line per message: tutorial pages joined by chr(12) (window with Next / Confirm), got-item lines start with
+    # chr(3) (the blue banner, Cmn2D group 3, with the SYS_ITEMGET jingle)
+    out = [chr(12).join(clean(p) for p in text_pages(0, i - 4)) for i in START_TUTORIALS]
+    out += [chr(3) + clean(t) for t in (got[21], got[0].replace("%s", names[KIND_LIGHTER]))]  # tutorials first, as in the original
     with open(os.path.join(OUT, "ui", "start.txt"), "w", encoding="latin1") as f:
-        f.write("\n".join(clean(t) for t in out) + "\n")
+        f.write("\n".join(out) + "\n")
     # Tree-shaking tutorial (section 0 #5), its Wii controller swing rewritten for the 3DS touch-screen minigame
     tt = tut[5].replace("swing #bl and #bk back and\nforth, as if pushing,", "swipe the stylus left and\nright on the touch screen")
     with open(os.path.join(OUT, "ui", "tut_tree.txt"), "w", encoding="latin1") as f:
@@ -828,7 +856,59 @@ def stage_objects(a, e, lz, world):
     return len(verts) // zmb.VERT.size // 3, len(batches)
 
 # Story chapter 0 step 0, mode 0 (FUN_801922b0): 7100-7105 on the ship, then Area00 whose event 0 plays 0000.
-OPENING_SCENES = ["7100", "7101", "7102", "7103", "7104", "7105", "0000"]
+OPENING_SCENES = ["7100", "7101", "7102", "7103", "7104", "7105", "0000",
+                  "0001"]  # 0001: the first in-game scene (Aidan finds he is hungry), played after the start messages
+
+def window_assets():
+    """ui/win.t3x: 0-2 = the tutorial window's 9-slice (Game2D/ENG/Cond2D.bin 0/10 com_serif_select: fill, edge, corner;
+    the CAE grows it from scale 0 to 1 over its 11 keys), 3-4 = the got-item banner (Cmn2D.bin group 3 P_WAKU01_OFF_01
+    fade end / _02 middle: slides in from x 1200 to 320 while its height scale goes 0 -> 2 over 21 keys).
+    5 = the speech window box (Cond2D 0/5 COM_BER_SERIF).
+    ui/buttons.txt: "Next", "Confirm" (the Cmn2D.bin string list after the speaker names)."""
+    ims = []
+    for path, grp in (("Game2D/ENG/Cond2D.bin", (0, 10)), ("Game2D/ENG/Cmn2D.bin", (3,))):
+        d = read(path)
+        o = 0
+        for i in grp:
+            o = wiiarc.parse(d, o)[i][1]
+        for e in wiiarc.parse(d, o):
+            if d[e[1]:e[1] + 4] == b"WII\0":
+                ims += [im for _, to, _ in wiiarc.parse(d, e[1]) if d[to:to + 4] == b"\x00\x20\xaf\x30" for im in tpl.images(d, to)]
+    # 5 = the speech window box (Cond2D.bin 0/5 COM_BER_SERIF, 1024 x 128: lines with a speaker name tab)
+    d = read("Game2D/ENG/Cond2D.bin")
+    for e in wiiarc.parse(d, wiiarc.parse(d, wiiarc.parse(d)[0][1])[5][1]):
+        if d[e[1]:e[1] + 4] == b"WII\0":
+            ims += [im for _, to, _ in wiiarc.parse(d, e[1]) if d[to:to + 4] == b"\x00\x20\xaf\x30" for im in tpl.images(d, to)][1:2]
+    w, h, f, px = ims[5]
+    nw, nh, npx = tpl.resize(w, h, px, w // 2, h // 2)
+    ims[5] = (nw, nh, f, npx)  # 512 x 64: fits the atlas, drawn ~320 wide
+    assert len(ims) == 6, len(ims)
+    t3s = os.path.join(TMP, "win.t3s")
+    with open(t3s, "w") as f:
+        f.write("--atlas -f rgba8888 -z auto --border edge\n")
+        for i, (w, h, _, px) in enumerate(ims):
+            png = os.path.join(TMP, "win_%02d.png" % i)
+            tpl.write_png(png, w, h, px)
+            f.write(os.path.basename(png) + "\n")
+    tex3ds(["-i", t3s], os.path.join(OUT, "ui", "win.t3x"))
+    c = read("Game2D/ENG/Cmn2D.bin")
+    p = c.index(b"Gorilla\0Yes\0No\0\0Next\0\0Confirm\0") + len(b"Gorilla\0Yes\0No\0\0")
+    words = [w for w in c[p:p + 16].split(b"\0") if w][:2]  # "Next", "Confirm"
+    with open(os.path.join(OUT, "ui", "buttons.txt"), "w", encoding="latin1") as f:
+        f.write("\n".join(w.decode("latin1") for w in words) + "\n")
+    return len(ims)
+
+def palm_bark():
+    """ui/bark.t3x: the palm trunk bark, the top-right quarter of the palm texture yashi.tga (Stage/Area00.bin entry
+    59, the TPL of yashi01 = entry 31), for the tree-shaking minigame's close-up of the trunk on the touch screen."""
+    a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
+    w, h, fmt, px = next(tpl.images(a, e[59][1]))
+    x0, y0, cw, ch = w // 2, 0, w // 2, h // 2
+    crop = b"".join(bytes(px[((y0 + y) * w + x0) * 4:((y0 + y) * w + x0 + cw) * 4]) for y in range(ch))
+    png = os.path.join(TMP, "bark.png")
+    tpl.write_png(png, cw, ch, crop)
+    tex3ds(["-f", "rgba8888", "-z", "auto", png], os.path.join(OUT, "ui", "bark.t3x"))
+    return cw, ch
 
 if __name__ == "__main__":
     main()

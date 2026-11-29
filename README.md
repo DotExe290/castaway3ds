@@ -97,6 +97,16 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-11-29 (evening)
+- **Tutorials** open in the Wii's brown window, type out, and show an animated **Next / Confirm** button; the first tutorial now has all four of its pages (moving, picking up, food going bad, hydration / fullness).
+- **"You got a bag!" / Lighter** use the Wii's blue banner sliding in, with the item jingle.
+- **Scene 0001** (Aidan is hungry) plays after you walk off from the start, then the **tree-shaking tutorial**.
+- **Tree shaking** shows a close-up of the palm's base on the touch screen; the trunk bends as you swipe.
+- **Climbing** follows each Wii motion's own root movement: no more floating over the vine top or sinking through the map on small drops; small and high ledges use their own climb / drop motions.
+- **Camera** swings behind Aidan and locks while climbing walls and high ledges, follows him smoothly through the pull-over, and watches from the front on high drops.
+- **Beach whitewash** animates (the stage's 12-frame texture flipbook).
+- Spoken lines use the Wii's rounded speech window; "Game saved." shows on the top screen; save / load verified.
+
 ### 2026-11-29 (later)
 - **Konami splash** at startup (skip with A); the intro fades in from black, START skips it, bigger skip hint, quicker typing tick.
 - **Saving and loading:** Save in the pause menu, **Load Game** on the title menu (one save slot on the SD card).

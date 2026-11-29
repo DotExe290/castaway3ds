@@ -309,7 +309,9 @@ void scene_draw(C3D_RenderTarget *top, const Mesh *stage, const Mesh *objs)
 		/* shortcut: scene lighting/time is not ported; the beach scene uses the clear-day sky (entry 1) */
 		static const float day[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
 		if (cam) sky_draw(&view, cam->world.m[0][3], cam->world.m[1][3], cam->world.m[2][3], day);
+		render_texanim(osGetTime(), true);
 		render_mesh(stage, &view);
+		render_texanim(0, false);
 		if (objs) render_mesh(objs, &view);
 		sea_draw(&view);
 	}
