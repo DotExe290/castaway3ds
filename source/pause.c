@@ -4,7 +4,13 @@
  * ITEM: the 3 x 7 bag slots (group 30) with each item's icon (group 35 TPL 0, by kind) and stack count.
  * MAKE: the ten make categories (group 44); a category lists its recipes (0x802b5f08) in the list frame (group 46)
  *       with the selected recipe's ingredients beside it; MAKE (group 49) crafts it.
- * shortcut: Break / Save / Treasure are not ported yet (they answer with the locked sound), the per-screen element
+ * Every screen sits on the island map under its clouds (group 0 P_BG TPL 0 + group 3 P_CLOUD01/02, at their layout
+ * keys); MENU adds Current Location + area name (group 8) and Day / time (group 7) and the status block (group 69).
+ * SAVE: Save / Survival (groups 62-68): ten slots on a wheel (the selected one opened up with its day, time, stats
+ * and location), "OK to save / overwrite data?" Yes / No, then the "Saving." window. Music B_MENU01 while open.
+ * shortcut: the status block's offsets on MENU / in a slot are read off the reference video (the CysPause* code
+ * placing them is not traced); the Saving window shows for SAVING_FRAMES before writing.
+ * shortcut: Break / Treasure are not ported yet (they answer with the locked sound), the per-screen element
  * choice (which groups show together) and the cursor placement are read off the layouts, not from the Cys* code. */
 #include "common.h"
 #include <math.h>
@@ -12,19 +18,27 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct { char name[16]; s32 image; u16 frames, visible, group, pad; float x, y, px, py, sx, sy, a, rot; } El;
+typedef struct { char name[16]; s32 image; u16 frames, visible, group, keys; float x, y, px, py, sx, sy, a, rot, x0; } El;
 typedef struct { C2D_SpriteSheet sheet; El *el; int n; } Lay;
 
 #define OX 40.0f /* (400 - 640 / 2) / 2: canvas centred on the top screen */
-enum { SCR_MAIN, SCR_ITEM, SCR_MAKE_CAT, SCR_MAKE_LIST };
+enum { SCR_MAIN, SCR_ITEM, SCR_MAKE_CAT, SCR_MAKE_LIST, SCR_SAVE, SCR_SAVE_ASK, SCR_SAVING };
+#define SAVING_FRAMES 45
+#define BGM_CH 23
+#define WHITE C2D_Color32(255, 255, 255, 255)
 enum { TAB_ITEM, TAB_MAKE, TAB_BREAK, TAB_SAVE, TAB_TREASURE, TAB_RETURN, TAB_COUNT };
 #define MAKE_CATS 10 /* + Return */
 #define LIST_ROWS 5
 #define INK     C2D_Color32(0x4a, 0x30, 0x18, 255) /* page text */
 #define INK_DIM C2D_Color32(0x4a, 0x30, 0x18, 110)  /* PI_IWAKU_USUALL frames in group 46 */
 
-static Lay lmain, litem, lmake;
-static C2D_SpriteSheet bg, icons;
+static Lay lmain, litem, lmake, lbg, lsave;
+static Sound *bgm;
+static int sslot, ask_yes, saving_t; /* save list: selected slot 0..9, Yes highlighted, Saving window timer */
+static struct { bool has; u32 ms; int day; float st[4]; } info[SAVE_SLOTS];
+static char stext[13][64]; /* ui/save.txt */
+enum { ST_NODATA, ST_DAY, ST_SELECT, ST_SLOTFMT, ST_AIDAN, ST_ASK_SAVE, ST_ASK_OVER, ST_SAVING, ST_YES, ST_NO, ST_OK, ST_BACK, ST_CLOSE };
+static C2D_SpriteSheet icons;
 static int scr, tab, slot, cat, row, top_row;
 static float depth;
 static const El *slot_el[32];
@@ -62,7 +76,7 @@ static C2D_SpriteSheet sheet_load(const char *base)
 
 static void sheets_free(void)
 {
-	C2D_SpriteSheet *all[] = { &lmain.sheet, &litem.sheet, &lmake.sheet, &bg, &icons };
+	C2D_SpriteSheet *all[] = { &lmain.sheet, &litem.sheet, &lmake.sheet, &lbg.sheet, &lsave.sheet, &icons };
 	for (unsigned i = 0; i < sizeof(all) / sizeof(all[0]); i++) if (*all[i]) { C2D_SpriteSheetFree(*all[i]); *all[i] = NULL; }
 }
 
@@ -103,7 +117,13 @@ static void draw_groups(const Lay *l, const int *groups, int ng)
 {
 	for (int i = 0; i < l->n; i++)
 		for (int g = 0; g < ng; g++)
-			if (l->el[i].group == groups[g] && l->el[i].visible) draw_el(l, &l->el[i], 0, 1.0f);
+			if (l->el[i].group == groups[g] && l->el[i].visible) {
+				const El *e = &l->el[i];
+				if (e->keys > 60 && e->x0 != e->x) { /* a long track (the drifting clouds): one key per 60 Hz frame, looping */
+					float t = (float)(osGetTime() * 60 / 1000 % e->keys) / (e->keys - 1);
+					draw_img(l->sheet, e->image, e->x0 + (e->x - e->x0) * t, e->y, e->px, e->py, e->sx, e->sy, e->rot, e->a / 255.0f);
+				} else draw_el(l, e, 0, 1.0f);
+			}
 }
 
 /* text on the book page (dark ink, no shadow) */
@@ -120,7 +140,16 @@ static void icon(int kind, float x, float y, float alpha, float scale) /* item i
 
 bool pause_load(void)
 {
-	if (!lay_load(&lmain, "p_main") || !lay_load(&litem, "p_item") || !lay_load(&lmake, "p_make")) return false;
+	if (!lay_load(&lmain, "p_main") || !lay_load(&litem, "p_item") || !lay_load(&lmake, "p_make") ||
+	    !lay_load(&lbg, "p_bg") || !lay_load(&lsave, "p_save")) return false;
+	FILE *f = fopen("romfs:/ui/save.txt", "r");
+	if (f) {
+		for (int i = 0; i < 13 && fgets(stext[i], sizeof(stext[i]), f); i++) {
+			stext[i][strcspn(stext[i], "\r\n")] = 0;
+			for (char *c = stext[i]; *c; c++) if (*c == '|') *c = '\n';
+		}
+		fclose(f);
+	}
 	/* bag slots in reading order (rows top to bottom, left to right) */
 	for (int i = 0; i < litem.n && n_slots < 32; i++)
 		if (litem.el[i].group == 30 && !strcmp(litem.el[i].name, "PI_IWAKU_NON")) slot_el[n_slots++] = &litem.el[i];
@@ -135,14 +164,22 @@ bool pause_load(void)
 bool pause_open(void)
 {
 	lmain.sheet = sheet_load("p_main"); litem.sheet = sheet_load("p_item"); lmake.sheet = sheet_load("p_make");
-	bg = sheet_load("p_bg"); icons = sheet_load("p_icons");
-	if (!lmain.sheet || !litem.sheet || !lmake.sheet || !bg || !icons) { sheets_free(); ui_sound(3); return false; }
+	lbg.sheet = sheet_load("p_bg"); lsave.sheet = sheet_load("p_save"); icons = sheet_load("p_icons");
+	if (!lmain.sheet || !litem.sheet || !lmake.sheet || !lbg.sheet || !lsave.sheet || !icons) { sheets_free(); ui_sound(3); return false; }
 	scr = SCR_MAIN; tab = TAB_ITEM; ui_sound(0);
+	if (!bgm) bgm = sound_load("romfs:/bgm/b_menu01.cpcm"); /* B_MENU01, the menu music */
+	if (bgm) sound_play(bgm, BGM_CH, true, 0.6f);
 	return true;
 }
+
+static void slots_read(void)
+{
+	for (int i = 0; i < SAVE_SLOTS; i++) info[i].has = game_slot_info(i + 1, &info[i].ms, &info[i].day, info[i].st);
+}
+static void save_open(void) { slots_read(); sslot = game_save_slot() - 1; scr = SCR_SAVE; ui_sound(0); }
 bool pause_open_items(void) { if (!pause_open()) return false; scr = SCR_ITEM; slot = 0; return true; }
 bool pause_open_make(void) { if (!pause_open()) return false; scr = SCR_MAKE_CAT; cat = 0; return true; }
-bool pause_open_save(void) { if (!pause_open()) return false; tab = TAB_SAVE; return true; }
+bool pause_open_save(void) { if (!pause_open()) return false; tab = TAB_SAVE; save_open(); return true; }
 void pause_debug_screen(int s) { scr = s; tab = s ? TAB_MAKE : TAB_ITEM; cat = 3; row = top_row = 0; slot = 0; } /* AUTOSTART_PAUSE */
 
 static int dir(u32 down, u32 neg, u32 pos) { return (down & pos) ? 1 : (down & neg) ? -1 : 0; }
@@ -150,6 +187,7 @@ static int dir(u32 down, u32 neg, u32 pos) { return (down & pos) ? 1 : (down & n
 static int input(u32 down)
 {
 	int dy = dir(down, KEY_UP, KEY_DOWN), dx = dir(down, KEY_LEFT, KEY_RIGHT);
+	if ((down & KEY_START) && scr != SCR_SAVING) { ui_sound(1); return PAUSE_CLOSED; } /* hint bar: START Close */
 	if (scr == SCR_MAIN) {
 		if (dy) { tab = (tab + dy + TAB_COUNT) % TAB_COUNT; ui_sound(2); }
 		if (down & KEY_B) { ui_sound(1); return PAUSE_CLOSED; }
@@ -158,12 +196,27 @@ static int input(u32 down)
 			if (tab == TAB_ITEM) { scr = SCR_ITEM; slot = 0; ui_sound(0); }
 			else if (tab == TAB_MAKE) { scr = SCR_MAKE_CAT; cat = 0; ui_sound(0); }
 			else if (tab == TAB_RETURN) { ui_sound(1); return PAUSE_CLOSED; }
-			else if (tab == TAB_SAVE) { /* 3DS: one save slot on the SD card; a short note says how it went */
-				bool ok = game_save();
-				ui_sound(ok ? 0 : 3);
-				ui_say_text(ok ? "Game saved." : "Couldn't save to the SD card.");
-			}
+			else if (tab == TAB_SAVE) save_open();
 			else ui_sound(3);
+		}
+	} else if (scr == SCR_SAVE) {
+		if (dy) { sslot = (sslot + dy + SAVE_SLOTS) % SAVE_SLOTS; ui_sound(2); }
+		if (down & KEY_B) { scr = SCR_MAIN; ui_sound(1); }
+		if (down & KEY_A) { scr = SCR_SAVE_ASK; ask_yes = 1; ui_sound(0); }
+	} else if (scr == SCR_SAVE_ASK) {
+		if (dx || dy) { ask_yes ^= 1; ui_sound(2); }
+		if (down & KEY_B) { scr = SCR_SAVE; ui_sound(1); }
+		if (down & KEY_A) {
+			if (ask_yes) { scr = SCR_SAVING; saving_t = 0; ui_sound(0); }
+			else { scr = SCR_SAVE; ui_sound(1); }
+		}
+	} else if (scr == SCR_SAVING) {
+		if (++saving_t == SAVING_FRAMES) {
+			bool ok = game_save(sslot + 1);
+			ui_sound(ok ? 0 : 3);
+			if (!ok) ui_say_text("Couldn't save to the SD card.");
+			slots_read();
+			scr = SCR_SAVE;
 		}
 	} else if (scr == SCR_ITEM) {
 		int s = slot + dx + dy * 7;
@@ -202,7 +255,11 @@ int pause_update(u32 down)
 		hidTouchRead(&tp);
 		if (hud_menu_hit(tp.px, tp.py)) { ui_sound(1); r = PAUSE_CLOSED; }
 	}
-	if (r != PAUSE_OPEN) sheets_free();
+	if (r != PAUSE_OPEN) {
+		sheets_free();
+		sound_stop(BGM_CH);
+		if (bgm) { sound_free(bgm); bgm = NULL; }
+	}
 	return r;
 }
 
@@ -295,13 +352,152 @@ static void draw_make_list(void)
 	}
 }
 
+static void draw_el_at(const Lay *l, const El *e, int frame, float dx, float dy)
+{
+	if (e) draw_img(l->sheet, e->image + frame, e->x + dx, e->y + dy, e->px, e->py, e->sx, e->sy, e->rot, e->a / 255.0f);
+}
+
+/* up to 3 digit elements named prefix (x < xmax, sorted left to right) show v, leading zeros hidden */
+static void digits(const Lay *l, int group, const char *prefix, int v, float dx, float dy, float xmin, float xmax)
+{
+	const El *d[3];
+	int n = 0;
+	for (int k = 0; n < 3; k++) {
+		const El *e = find(l, group, prefix, k);
+		if (!e) break;
+		if (e->frames == 10 && e->x >= xmin && e->x < xmax) d[n++] = e;
+	}
+	for (int i = 1; i < n; i++) for (int j = i; j > 0 && d[j]->x < d[j - 1]->x; j--) { const El *t = d[j]; d[j] = d[j - 1]; d[j - 1] = t; }
+	v = v < 0 ? 0 : v > 999 ? 999 : v;
+	static const int div[3] = { 100, 10, 1 };
+	for (int i = 0; i < n; i++) {
+		int dv = div[i + 3 - n];
+		if (v >= dv || i == n - 1) draw_el_at(l, d[i], v / dv % 10, dx, dy);
+	}
+}
+
+/* Status block (group 69, Aidan's half: x < 150): faces, Life bar, Water / Food / Stamina with their percentages */
+static void draw_status(float dx, float dy, const float st[4])
+{
+	static const char *const once[] = { "COM_P_FRAME01", "COM_P_FRAME02", "COM_P_FRAME03", "COM_P_FACE_S", "COM_P_FACE_M",
+		"COM_P_HP01", "COM_P_DRINK01", "COM_P_EAT01", "COM_P_VITALITY0", "COM_N_DRINK_P", "COM_N_EAT_P", "COM_N_HP_P" };
+	for (unsigned i = 0; i < sizeof(once) / sizeof(once[0]); i++) draw_el_at(&lsave, find(&lsave, 69, once[i], 0), 0, dx, dy);
+	for (int k = 0; k < 8; k++) { /* the stamina % sign: the 1-frame COM_N_VITALITY_ */
+		const El *e = find(&lsave, 69, "COM_N_VITALITY_", k);
+		if (!e) break;
+		if (e->frames == 1 && e->x < 150) { draw_el_at(&lsave, e, 0, dx, dy); break; }
+	}
+	const El *hp = find(&lsave, 69, "COM_P_HP02", 0);
+	float f = st[STAT_STRENGTH] / 100.0f;
+	if (hp && f > 0) draw_img(lsave.sheet, hp->image, hp->x - hp->px + dx, hp->y + dy, 0, hp->py, f, 1, 0, 1); /* fill from the left */
+	digits(&lsave, 69, "COM_N_HP_0", (int)st[STAT_STRENGTH], dx, dy, 0, 150);
+	digits(&lsave, 69, "COM_N_DRINK_0", (int)st[STAT_HYDRATION], dx, dy, 0, 150);
+	digits(&lsave, 69, "COM_N_EAT_0", (int)st[STAT_FULLNESS], dx, dy, 0, 150);
+	digits(&lsave, 69, "COM_N_VITALITY_", (int)st[STAT_STAMINA], dx, dy, 0, 150);
+}
+
+static void draw_bg(void)
+{
+	static const int g[] = { 0, 3, 4, 5 };
+	draw_groups(&lbg, g, 4);
+}
+
+/* Button-hint bar (group 2 P_T_WAKU): A (COM_B_A frame 0) OK, then the 3DS buttons for Back / Close as text */
+static void draw_hints(void)
+{
+	draw_el(&lbg, find(&lbg, 2, "P_T_WAKU", 0), 0, 1);
+	const El *a = find(&lbg, 2, "COM_B_A", 0);
+	char b[160];
+	snprintf(b, sizeof(b), "B %s   START %s", stext[ST_BACK], stext[ST_CLOSE]);
+	float wb = font_width(b, 0.42f * 1.2f), x = 300 - wb;
+	text(b, x, 207, 0.42f, WHITE);
+	x -= font_width(stext[ST_OK], 0.42f * 1.2f) + 14;
+	text(stext[ST_OK], x, 207, 0.42f, WHITE);
+	if (a) draw_img(lbg.sheet, a->image, x - 8, 214, a->px, a->py, 1, 1, 0, 1);
+}
+
+/* MENU's info: Current Location + area name (frame 0 Aidan's Island), Day and the clock, the status block */
+static void draw_info(void)
+{
+	static const int g[] = { 8 };
+	draw_groups(&lbg, g, 1);
+	draw_el(&lbg, find(&lbg, 7, "P_DATE", 0), 0, 1);
+	draw_el(&lbg, find(&lbg, 7, "P_COLON", 0), 0, 1);
+	digits(&lbg, 7, "P_TIME_0", survival_day(), 0, 0, 0, 70); /* day digits: canvas x 99..131 */
+	u32 m = survival_time_ms() / 60000;
+	int hh = m / 60 % 24, mm = m % 60;
+	digits(&lbg, 7, "P_TIME_0", hh, 0, 0, 70, 90);            /* hours: 156, 172 */
+	const El *t[2];
+	int n = 0;
+	for (int k = 0; n < 2; k++) {
+		const El *e = find(&lbg, 7, "P_TIME_0", k);
+		if (!e) break;
+		if (e->x >= 95) t[n++] = e;                           /* minutes: 196, 212 (two digits, zero kept) */
+	}
+	if (n == 2) {
+		if (t[0]->x > t[1]->x) { const El *x = t[0]; t[0] = t[1]; t[1] = x; }
+		draw_el(&lbg, t[0], mm / 10, 1);
+		draw_el(&lbg, t[1], mm % 10, 1);
+	}
+	float st[4];
+	for (int i = 0; i < 4; i++) st[i] = survival_stat(i);
+	draw_status(7.5f, -74.5f, st);
+}
+
+static void slot_line(int i, float y, bool open)
+{
+	char b[32];
+	snprintf(b, sizeof(b), "%02d", i + 1);
+	text(b, 60, y, 0.5f, WHITE);
+	if (!info[i].has) { text(stext[ST_NODATA], 84, y, 0.5f, WHITE); return; }
+	text(stext[ST_AIDAN], 84, y, 0.5f, WHITE);
+	if (!open) return;
+	u32 m = info[i].ms / 60000;
+	snprintf(b, sizeof(b), "%d:%02d", (int)(m / 60 % 24), (int)(m % 60));
+	text(b, 146, y, 0.5f, WHITE);
+	snprintf(b, sizeof(b), stext[ST_DAY], info[i].day);
+	text(b, 196, y, 0.5f, WHITE);
+}
+
+static void draw_save(void)
+{
+	static const int g[] = { 62, 67, 68, 66, 64, 63 };
+	draw_groups(&lsave, g, 6);
+	draw_el(&lsave, find(&lsave, 65, NULL, 0), 0, 1);
+	int up = (sslot + SAVE_SLOTS - 1) % SAVE_SLOTS, dn = (sslot + 1) % SAVE_SLOTS;
+	slot_line(up, 55, false);
+	slot_line(sslot, 84, true);
+	slot_line(dn, 166, false);
+	if (info[sslot].has) {
+		draw_status(27, 3, info[sslot].st);
+		const El *map = find(&lbg, 8, "P_T_MAP01", 0); /* area name, right-aligned on the panel's lower bar */
+		if (map) draw_img(lbg.sheet, map->image, 224.5f, 144, map->px * 2, map->py, 1, 1, 0, 1);
+	}
+	float w = font_width(stext[ST_SELECT], 0.5f * 1.2f);
+	text(stext[ST_SELECT], 137 - w / 2, 187, 0.5f, WHITE);
+	if (scr == SCR_SAVE_ASK || scr == SCR_SAVING) {
+		depth += 0.01f;
+		ui_window_box(80, 70, 240, 100, depth);
+		depth += 0.01f;
+		if (scr == SCR_SAVING) text(stext[ST_SAVING], 60, 84, 0.45f, WHITE);
+		else {
+			const char *q = stext[info[sslot].has ? ST_ASK_OVER : ST_ASK_SAVE];
+			text(q, 160 - font_width(q, 0.5f * 1.2f) / 2, 92, 0.5f, WHITE);
+			u32 on = C2D_Color32(0xff, 0xd8, 0x40, 255);
+			text(stext[ST_YES], 110, 128, 0.5f, ask_yes ? on : WHITE);
+			text(stext[ST_NO], 180, 128, 0.5f, ask_yes ? WHITE : on);
+		}
+	}
+}
+
 void pause_draw(void)
 {
 	depth = 0.5f;
-	C2D_Image b = C2D_SpriteSheetGetImage(bg, 0);
-	C2D_DrawImageAt(b, (400.0f - b.subtex->width) / 2.0f, 0, depth, NULL, 1.0f, 1.0f);
-	if (scr == SCR_MAIN) draw_main();
+	draw_bg();
+	if (scr == SCR_MAIN) { draw_info(); draw_main(); }
+	else if (scr >= SCR_SAVE) draw_save();
 	else if (scr == SCR_ITEM) draw_item();
 	else if (scr == SCR_MAKE_CAT) draw_make_cat();
 	else draw_make_list();
+	if (scr != SCR_SAVE_ASK && scr != SCR_SAVING) draw_hints();
 }

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 /* GPU (linear) memory: the default 32 MB ran out once the stage, trees, items, Hobo and a cutscene were all resident
  * (cutscene models and sea textures failed to load: black scenes, white water). The app region has ~96 MB and the
@@ -184,7 +185,7 @@ static bool near_log(void)
 static void game_update(u32 down, u32 held)
 {
 #ifdef AUTOSTART_SAVE /* debug: save 2 s in */
-	{ static int f; if (++f == 60) ui_say_text(game_save() ? "Game saved." : "Couldn't save to the SD card."); }
+	{ static int f; if (++f == 60) ui_say_text(game_save(1) ? "Game saved." : "Couldn't save to the SD card."); }
 #endif
 #ifdef AUTOSTART_CLIMB_AUTO /* debug: press A every 1.5 s */
 	{ static int f; if (++f % 45 == 0) down |= KEY_A; }
@@ -622,16 +623,24 @@ static void konami_splash(void)
 	C2D_SpriteSheetFree(s);
 }
 
-/* Save file (3DS: one slot on the SD card; the Wii save layout is not ported): 'CSAV', u32 version, then Aidan's
- * position / facing, the clock and stats (survival.c) and the items and bag (items.c) as raw bytes. */
+/* Save files (3DS: ten slots on the SD card, as the Wii's Save / Survival list; the Wii save layout is not ported):
+ * 'CSAV', u32 version, then Aidan's position / facing, the clock and stats (survival.c) and the items and bag
+ * (items.c) as raw bytes. Slot 1 keeps the old single-slot name save.bin. */
 #define SAVE_DIR  "sdmc:/3ds/castaway3ds"
-#define SAVE_PATH SAVE_DIR "/save.bin"
 #define SAVE_VER  1
-bool game_save(void)
+static int save_last = 1; /* slot last saved / loaded: Continue on the title screen loads the newest slot */
+static void slot_path(char *out, size_t n, int slot)
 {
+	if (slot == 1) snprintf(out, n, SAVE_DIR "/save.bin");
+	else snprintf(out, n, SAVE_DIR "/save%02d.bin", slot);
+}
+bool game_save(int slot)
+{
+	char path[64];
+	slot_path(path, sizeof(path), slot);
 	mkdir("sdmc:/3ds", 0777);
 	mkdir(SAVE_DIR, 0777);
-	FILE *f = fopen(SAVE_PATH, "wb");
+	FILE *f = fopen(path, "wb");
 	if (!f) return false;
 	u32 hdr[2] = { 0x56415343u, SAVE_VER }; /* "CSAV" little-endian */
 	float pos[4] = { pc.x, pc.y, pc.z, pc.yaw };
@@ -649,14 +658,49 @@ bool game_save(void)
 	}
 	free(buf);
 	fclose(f);
+	if (ok) save_last = slot;
 	return ok;
 }
 
-bool game_save_exists(void)
+/* Newest slot on the card (0 = none) */
+static int newest_slot(void)
 {
-	FILE *f = fopen(SAVE_PATH, "rb");
-	if (f) fclose(f);
-	return f != NULL;
+	int best = 0;
+	time_t bt = 0;
+	for (int i = 1; i <= SAVE_SLOTS; i++) {
+		char path[64];
+		struct stat st;
+		slot_path(path, sizeof(path), i);
+		if (stat(path, &st) == 0 && (!best || st.st_mtime > bt)) { best = i; bt = st.st_mtime; }
+	}
+	return best;
+}
+bool game_save_exists(void) { return newest_slot() != 0; }
+int game_save_slot(void) { return save_last; }
+
+/* What a slot holds, for the save list: game clock (ms of the day), day and the four stats. False = No Data. */
+bool game_slot_info(int slot, u32 *ms, int *day, float st[STAT_COUNT])
+{
+	char path[64];
+	slot_path(path, sizeof(path), slot);
+	FILE *f = fopen(path, "rb");
+	if (!f) return false;
+	u32 hdr[2];
+	float pos[4];
+	size_t ns = survival_state(NULL);
+	u8 *buf = malloc(ns), *cur = malloc(ns);
+	bool ok = buf && cur && fread(hdr, sizeof(hdr), 1, f) == 1 && hdr[0] == 0x56415343u && hdr[1] == SAVE_VER
+	          && fread(pos, sizeof(pos), 1, f) == 1 && fread(buf, ns, 1, f) == 1;
+	fclose(f);
+	if (ok) { /* read it through survival.c: swap the saved state in, read it, swap the running one back */
+		survival_state(cur);
+		survival_restore(buf);
+		*ms = survival_time_ms(); *day = survival_day();
+		for (int i = 0; i < STAT_COUNT; i++) st[i] = survival_stat(i);
+		survival_restore(cur);
+	}
+	free(buf); free(cur);
+	return ok;
 }
 
 /* New game state, then the saved one on top. False (and a fresh game) if the file is missing or doesn't match. */
@@ -665,7 +709,12 @@ static bool game_load(void)
 	game_start();
 	ui_start_reset(ui_start_count()); /* no start tutorials when continuing */
 	scene1_done = scene2_done = true; /* shortcut: not in the save yet; a loaded game is past scenes 0001 / 0002 */
-	FILE *f = fopen(SAVE_PATH, "rb");
+	int slot = newest_slot();
+	char path[64];
+	if (!slot) return false;
+	save_last = slot;
+	slot_path(path, sizeof(path), slot);
+	FILE *f = fopen(path, "rb");
 	if (!f) return false;
 	u32 hdr[2];
 	float pos[4];

@@ -139,7 +139,10 @@ bool recipe_make(int r);
 size_t items_state(void *out);
 void items_restore(const void *in);
 /* main.c: save / load the running game (sdmc:/3ds/castaway3ds/save.bin) */
-bool game_save(void);
+#define SAVE_SLOTS 10
+bool game_save(int slot); /* slot 1..SAVE_SLOTS */
+bool game_slot_info(int slot, u32 *ms, int *day, float st[4]);
+int game_save_slot(void); /* last saved / loaded slot */
 bool game_save_exists(void);
 int item_use(int slot); /* eat / drink the item in a bag slot: 1 done, 0 not edible raw, 2 empty bottle */
 /* pause.c */

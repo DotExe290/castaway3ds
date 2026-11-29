@@ -490,13 +490,15 @@ CHR01_BAG = {52: 1}
 # CAE keys (resting key = last): 8/9 position, 6/7 pivot inside the image, 14/15 scale (negative = mirrored),
 # 12 draw priority (lower in front), 16 rotation in degrees about the pivot, 24 alpha. Element texture id t = first image of the group's t-th TPL.
 PAUSE_SCREENS = {  # sheet name -> groups drawn together
+    "p_save": [62, 63, 64, 65, 66, 67, 68, 69],  # Save / Survival: title, message bar, arrows, Back, slot frames, stats
+    "p_bg": [0, 3, 4, 5, 8, 7, 2],  # island map (P_BG TPL 0) under its clouds (4, 5 drift across), Current Location +
+                                    # area name, Day / time, the button-hint bar
     "p_main": [6, 9, 10, 11, 12, 13, 14],          # MENU title bar + Item/Make/Break/Save/Treasure/Return tabs
     "p_item": [29, 30, 32, 33, 35],                 # ITEM title, bag slots, slot highlight, cursor, icon/count parts
     "p_make": [42, 43, 44, 46, 47, 48, 49],         # MAKE title, category tabs, recipe frames, bag rows, MAKE button
 }
 PAUSE_MAKE_TITLE = 15  # group 6 TPL index of PM_TITLE_MAKE02 ("Make Tools")
 CONTEXT_ICONS = (0, 13, 19, 11, 17)  # A button, grab hand (pick up), palm (shake), monkey (Hobo), figure (climb)
-PAUSE_BG = (0, 2)  # group 0 P_BG, TPL image 2 = the 854x480 widescreen background
 HUD_BUTTON_GROUPS = (9, 10, 12)  # touch buttons: Items, Make Tools, Save
 PAUSE_TITLE_KEEP = {"P_TITLE_DODAI_1", "P_TITLE_DODAI_2", "P_TITLE_MENU", "P_WAKU01_OFF_01", "P_WAKU01_OFF_02"}
 DOL_RECIPES = 0x802b5f08  # 0x20-byte records: u32 category, sub + 1, result kind, s32 ingredient kinds[5] (-1 ends)
@@ -561,8 +563,9 @@ def _half(w, h, px):
 def pause_assets():
     """ui/<screen>.t3x + ui/<screen>.lay per PAUSE_SCREENS, ui/p_bg.t3x, ui/p_icons.t3x (item icon per kind, group 35
     TPL 0, 32x32) and item/recipes.bin.
-    .lay 'CLAY': u32 n; n x {name[16], s32 image (-1 none), u16 frames, u16 visible, u16 group, u16 pad,
-                             f32 x, y, pivot x, pivot y, scale x, scale y, alpha, rotation degrees (key 16)} in canvas/2 units,
+    .lay 'CLAY': u32 n; n x {name[16], s32 image (-1 none), u16 frames, u16 visible, u16 group, u16 key count,
+                             f32 x, y, pivot x, pivot y, scale x, scale y, alpha, rotation degrees (key 16),
+                             first key's x} (x = last key; one key per 60 Hz frame) in canvas/2 units,
                              drawn in order.
     recipes.bin 'CRCP': u32 n tabs; per tab u32 count, u32 recipe[count]; u32 n recipes; n x {s32 result kind,
                         s32 ingredient[5]}; then u8 stack[414] (item row field 4 >> 24),
@@ -586,7 +589,7 @@ def pause_assets():
             tpls = [o for _, o, _ in g if d[o:o + 4] == b"WII\0"][0]
             first = []
             for _, to, _ in wiiarc.parse(d, tpls):
-                ims = list(tpl.images(d, to)) if gi != 35 else list(tpl.images(d, to))[:1]  # icons: own sheet
+                ims = list(tpl.images(d, to)) if gi not in (0, 35) else list(tpl.images(d, to))[:1]  # icons: own sheet; P_BG: the island
                 first.append((len(images), len(ims)))
                 images += [_half(w, h, px) for w, h, _, px in ims]
             for e in cae.parse(d, [o for _, o, _ in g if d[o:o + 4] == b"CAE_"][0]):
@@ -595,7 +598,8 @@ def pause_assets():
                 k = e["keys"][-1] if e["keys"] else {}
                 img, nf = first[e["tex"]] if e["tex"] < len(first) else (-1, 0)
                 els.append((k.get(12, 0), e["name"], img, nf, bool(k), gi, k.get(8, 0) / 2, k.get(9, 0) / 2,
-                            k.get(6, 0) / 2, k.get(7, 0) / 2, k.get(14, 1), k.get(15, 1), k.get(24, 255), k.get(16, 0)))
+                            k.get(6, 0) / 2, k.get(7, 0) / 2, k.get(14, 1), k.get(15, 1), k.get(24, 255), k.get(16, 0),
+                            e["keys"][0].get(8, 0) / 2 if e["keys"] else 0, len(e["keys"])))
         if name == "p_make":  # group 42's own title frame 0 is untranslated: the ENG title is group 6 PM_TITLE_MAKE02
             g6 = wiiarc.parse(d, gs[6][1])
             t6 = wiiarc.parse(d, [o for _, o, _ in g6 if d[o:o + 4] == b"WII\0"][0])
@@ -608,12 +612,7 @@ def pause_assets():
         with open(os.path.join(OUT, "ui", name + ".lay"), "wb") as f:
             f.write(b"CLAY" + struct.pack("<I", len(els)))
             for _, n, img, nf, vis, gi, *v in els:
-                f.write(n.encode("ascii")[:15].ljust(16, b"\0") + struct.pack("<iHHHH8f", img, nf, vis, gi, 0, *v))
-    g = wiiarc.parse(d, gs[PAUSE_BG[0]][1])
-    to = wiiarc.parse(d, [o for _, o, _ in g if d[o:o + 4] == b"WII\0"][0])[0][1]
-    w, h, _, px = list(tpl.images(d, to))[PAUSE_BG[1]]
-    w, h, px = _half(w, h, px)
-    sheet("p_bg", [(w, h, px)], "rgb565")
+                f.write(n.encode("ascii")[:15].ljust(16, b"\0") + struct.pack("<iHHHH9f", img, nf, vis, gi, min(v[9], 65535), *v[:9]))
     g = wiiarc.parse(d, gs[35][1])
     to = wiiarc.parse(d, [o for _, o, _ in g if d[o:o + 4] == b"WII\0"][0])[0][1]
     icons = [_half(w, h, px) for w, h, _, px in tpl.images(d, to)]
@@ -660,6 +659,15 @@ def pause_assets():
     for f in (8, 9, 11):
         out += bytes(min(max(dd.u32(DOL_ITEM_ROWS + k * 0x34 + f * 4)[0], 0), 255) for k in range(414))
     open(os.path.join(OUT, "item", "recipes.bin"), "wb").write(out)
+    # ui/save.txt: the save screen's strings from the Cmn2D.bin string lists, one per line ('|' = line break):
+    # No Data, Day %3d, Select data., %02d %s, Aidan, OK to save data?, OK to overwrite data?, Saving..., Yes, No
+    def cstr(anchor, n):
+        p = c.index(anchor)
+        return [w.decode("latin1") for w in c[p:p + 400].split(b"\0") if w][:n]
+    words = cstr(b"No Data\0Day %3d\0", 4) + cstr(b"Aidan\0Lucy\0", 1) + [cstr(b"OK to save data?\0", 4)[i] for i in (0, 1, 3)] + cstr(b"Gorilla\0Yes\0", 3)[1:] \
+            + cstr(b"Back\0\0OK\0\0Arrange\0", 2)[::-1] + cstr(b"Shelf\0Close\0", 2)[1:]  # hint bar: OK, Back, Close
+    with open(os.path.join(OUT, "ui", "save.txt"), "w", encoding="latin1") as f:
+        f.write("\n".join(w.replace("\n", "|") for w in words) + "\n")
     return {n: len(g) for n, g in PAUSE_SCREENS.items()}, RECIPE_COUNT, len(icons)
 
 # Stage OBJSET_<name>_NN markers (layout entry 2) -> stage model entry holding that object. Entries 11-38 are the
