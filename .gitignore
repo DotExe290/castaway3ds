@@ -17,3 +17,7 @@ build/
 # Local
 .claude/settings.local.json
 __pycache__/
+
+# Ghidra decompile dump (tools/ghidra/run_dump.bat), local only
+decomp/
+decomp_log.txt
