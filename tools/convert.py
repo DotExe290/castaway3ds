@@ -299,8 +299,8 @@ CLIMB_CLIPS = {# ledges by height (root trans keys): up 10 = 3, up 20 = 5, down 
                "climb_grab": 12, "climb_l": 13, "climb_r": 14, "climb_top": 15,
                # crouch set played for player states 38-40 by the movement dispatcher FUN_8004e66c: down, hold, up
                "pick_down": 9, "pick_hold": 10, "pick_up": 11,
-               # log push, player motions 0x49 / 0x4a / 0x4b (FUN_80043348 sub-states 0x60-0x64, 5 pushes)
-               "push_start": 74, "push": 75, "push_end": 76}
+               # log push (FUN_80043348 sub-states 0x60-0x64, 5 pushes): the two-hand push struggle, clips 28-30
+               "push_start": 28, "push": 29, "push_end": 30}  # found with the clip viewer (user)
 KIND_LIGHTER = 341
 START_TUTORIALS = (4,)  # game start: moving / picking up / food / hydration (reference video 6:00)
 ZL_TUTORIAL = 6  # first-person view + Hobo coconut, shown after scene 0002 (reference video 8:00)

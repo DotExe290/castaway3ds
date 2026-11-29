@@ -56,7 +56,7 @@ static Mesh stage, stage_objs, shadow; /* stage_objs: OBJSET trees, bushes, palm
 static Skel *player;
 static Anim *anim_stand, *anim_run, *anim_pick[3], *anim_push[3];
 /* Log push (FUN_80043348 sub-states 0x60-0x64): start (motion 0x49), one push per gesture (0x4a), after the 5th
- * (counter +0x3d4 = 5) the final shove (0x4b); then scene 0005 shows the log rolling down. 3DS: one A press = one
+ * (counter +0x3d4 = 5) the final shove (0x4b), Aidan clips 28 / 29 / 30; then scene 0005 shows the log rolling down. 3DS: one A press = one
  * push gesture (user). shortcut: the reach to start a push is a 3DS stand-in (the Wii trigger is not traced). */
 #define PUSHES_NEEDED 5
 #define PUSH_REACH    24.0f
