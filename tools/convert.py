@@ -293,7 +293,7 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
 ITEM_MESSAGES = (65, 73, 74)
 CLIMB_CLIPS = {"climb_drop": 6, "ledge_up": 3,
                # wall: motions the movement dispatcher FUN_8004e66c groups for states 29 / 27: grab (12), the two
-               # alternating strokes (13, 14: the Wii swings left and right controller), pull over the top (15)
+               # alternating strokes (13, 14: the Wii swings left and right controller), pull over the top (15, state 25 -> motion 0xe)
                "climb_grab": 12, "climb_l": 13, "climb_r": 14, "climb_top": 15,
                # crouch set played for player states 38-40 by the movement dispatcher FUN_8004e66c: down, hold, up
                "pick_down": 9, "pick_hold": 10, "pick_up": 11}

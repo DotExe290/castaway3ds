@@ -3,8 +3,10 @@
  *    swings the left and right controller in turn), pull over at the top; on the top edge A climbs back down;
  *  - Aidan-height ledges anywhere (a ground step between LEDGE_MIN and LEDGE_MAX ahead of him): A climbs up onto it,
  *    or, standing on one, drops down off it.
- * Motions, Character/chr_mot_12.bin set 0: wall grab 12, strokes 13 / 14, pull over 15 (the set the movement dispatcher
- * FUN_8004e66c plays for states 29 / 27), ledge climb-up 3, drop down from a ledge 6.
+ * Motions, Character/chr_mot_12.bin set 0 (clip = motion id + 1). FUN_8004e66c: player states 28-30 play motions
+ * 0xb-0xd (clips 12-14: grab, strokes), state 25 plays 0xe (clip 15: pull over the vine top; it starts from the
+ * stroke pose and its root stays level, so the code lifts him). Clip 3 (root rises 10, forward 8.5) is the
+ * Aidan-height ledge climb; clip 6 drops down from a ledge.
  * shortcut: rise per stroke, the ledge heights, the 3DS one-press-per-stroke control and the reach distances are by eye;
  * the Wii climb state code (which sets those states) is not traced yet. */
 #include "common.h"
@@ -144,8 +146,7 @@ int climb_press(float px, float py, float pz, float yaw)
 		float top = gy(tx, tz, b->max[1] + 50.0f);
 		if (top < b->bottom) top = b->top;
 		if (c.y + STROKE_DY + HANG_REACH >= top) { /* hands at the edge: pull up over it (clip 3's own lift) */
-			c.y = top - ledge_dy; /* the motion raises him exactly onto the top */
-			begin(ST_TOP, c.y, tx, tz);
+			begin(ST_TOP, top, tx, tz); /* clip 15 keeps its root level: the code lifts him (see climb_update) */
 			return 2;
 		}
 		c.side ^= 1;
@@ -182,7 +183,7 @@ int climb_press(float px, float py, float pz, float yaw)
 bool climb_update(float *x, float *y, float *z, float *yaw, const Anim **anim, float *t)
 {
 	if (c.st == ST_NONE) return false;
-	const Anim *a = c.st == ST_GRAB ? a_grab : c.st == ST_STROKE ? a_stroke[c.side] : c.st == ST_TOP ? a_ledge
+	const Anim *a = c.st == ST_GRAB ? a_grab : c.st == ST_STROKE ? a_stroke[c.side] : c.st == ST_TOP ? a_top
 	              : c.st == ST_DROP ? a_drop : c.st == ST_LEDGE ? a_ledge : a_stroke[c.side];
 	if (c.st == ST_WALL) { *anim = a; *t = anim_length(a) * 0.999f; } /* hang in the last stroke's end pose */
 	else {
@@ -190,9 +191,10 @@ bool climb_update(float *x, float *y, float *z, float *yaw, const Anim **anim, f
 		float len = anim_length(a), k = c.t / len < 1.0f ? c.t / len : 1.0f;
 		*anim = a; *t = c.t < len ? c.t : len * 0.999f;
 		/* move along with the motion: height first half for drops (over the edge), whole clip otherwise */
-		float kh = c.st == ST_DROP ? (k < 0.5f ? 0.0f : (k - 0.5f) * 2.0f) : k;
+		float kh = c.st == ST_DROP ? (k < 0.5f ? 0.0f : (k - 0.5f) * 2.0f) : c.st == ST_TOP ? (k < 0.6f ? k / 0.6f : 1.0f) : k;
 		float py = c.y0 + (c.y1 - c.y0) * kh;
-		float slide = c.st == ST_DROP ? k : (c.st == ST_TOP || c.st == ST_LEDGE) && c.t >= len ? 1.0f : 0.0f; /* pull-ups: root moves him */
+		/* the ledge climb (clip 3) carries him forward in its root; the vine pull-over (15) doesn't, so slide him over the edge */
+		float slide = c.st == ST_DROP ? k : c.st == ST_TOP ? (k < 0.4f ? 0.0f : (k - 0.4f) / 0.6f) : c.st == ST_LEDGE && c.t >= len ? 1.0f : 0.0f;
 		float px = c.x + (c.x1 - c.x) * slide;
 		float pz = c.z + (c.z1 - c.z) * slide;
 		if (c.t >= len) {
@@ -201,9 +203,10 @@ bool climb_update(float *x, float *y, float *z, float *yaw, const Anim **anim, f
 				c.st = ST_WALL;
 				if (c.queued) { c.queued = false; climb_press(c.x, c.y, c.z, c.yaw); }
 			} else {
-				if (c.st == ST_TOP || c.st == ST_LEDGE) c.y += ledge_dy; /* the clip ended standing ledge_dy higher */
+				if (c.st == ST_LEDGE) c.y += ledge_dy; /* the clip ended standing ledge_dy higher */
 				c.st = ST_NONE;
 				ground_height(c.x, c.z, c.y + LEDGE_MAX, &c.y); /* land on the surface even if it rises past the edge */
+				px = c.x; py = c.y; pz = c.z; /* hand back the landed spot, not this frame's mid-motion height */
 			}
 		}
 		*x = px; *y = py; *z = pz; *yaw = c.yaw;
