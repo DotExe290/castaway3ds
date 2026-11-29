@@ -162,8 +162,8 @@ static void game_update(u32 down, u32 held)
 	int ev;
 	/* A: climbing first (on the wall, or at a scalable wall / ledge with nothing to pick up), else items */
 	bool a_press = (down & KEY_A) && !fp;
-	if (a_press && (climb_active() || (climb_action(pc.x, pc.y, pc.z) != CLIMB_NONE && items_action(pc.x, pc.y, pc.z) == ITEM_ACT_NONE))) {
-		int cs = climb_press(pc.x, pc.y, pc.z);
+	if (a_press && (climb_active() || (climb_action(pc.x, pc.y, pc.z, pc.yaw) != CLIMB_NONE && items_action(pc.x, pc.y, pc.z) == ITEM_ACT_NONE))) {
+		int cs = climb_press(pc.x, pc.y, pc.z, pc.yaw);
 		if (cs) sound_play(snd_climb[cs], CH_ITEM, false, STEP_VOLUME * 2);
 		a_press = false;
 	}
@@ -191,7 +191,10 @@ static void game_update(u32 down, u32 held)
 		float nx = pc.x + dx * PC_STEP * PC_STEP_SCALE, nz = pc.z + dz * PC_STEP * PC_STEP_SCALE, ny;
 		objcol_push(&nx, &nz, pc.y, PC_RADIUS);
 		/* no walking up or off cliffs: those are climbed (climb.c). shortcut: step limit by eye, Wii value not traced */
-		if (ground_height(nx, nz, pc.y + 50.0f, &ny) && ny <= pc.y + STEP_UP && ny >= pc.y - STEP_UP) { pc.x = nx; pc.z = nz; pc.y = ny; }
+		/* the ground a body-width ahead must be walkable too, so Aidan stops before his body enters a wall */
+		float wy, wx = nx + dx * PC_RADIUS * 1.5f, wz = nz + dz * PC_RADIUS * 1.5f;
+		bool front_ok = ground_height(wx, wz, pc.y + 50.0f, &wy) && wy <= pc.y + STEP_UP && wy >= pc.y - STEP_UP;
+		if (front_ok && ground_height(nx, nz, pc.y + 50.0f, &ny) && ny <= pc.y + STEP_UP && ny >= pc.y - STEP_UP) { pc.x = nx; pc.z = nz; pc.y = ny; }
 		float target = atan2f(dx, dz);
 		pc.yaw += wrap_angle(target - pc.yaw) * PC_TURN_BLEND;
 	}
@@ -329,7 +332,7 @@ static void game_draw(void)
 	else {
 		hud_badge_draw(fp, zl_held);
 		if (!fp && start_msg >= ui_start_count()) {
-			int ia = items_action(pc.x, pc.y, pc.z), ca = climb_action(pc.x, pc.y, pc.z);
+			int ia = items_action(pc.x, pc.y, pc.z), ca = climb_action(pc.x, pc.y, pc.z, pc.yaw);
 			hud_context_draw(ia == ITEM_ACT_PICK ? CTX_HAND : ia == ITEM_ACT_SHAKE ? CTX_PALM : ca != CLIMB_NONE ? CTX_CLIMB : CTX_NONE);
 		}
 #ifdef DEBUG_CLIMB
