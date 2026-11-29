@@ -1058,6 +1058,11 @@ def dig_assets():
             raw[(y * 320 + x) * 4:(y * 320 + x) * 4 + 4] = px[o:o + 4]
     with open(os.path.join(OUT, "ui", "dig_sand.bin"), "wb") as f:
         f.write(raw)
+    # romfs:/ui/dig_brush.bin: the dig stamp (MG_Search image 0: dark blobs on white) as 48 x 48 u8, 255 = full stroke
+    bw, bh, bf, bpx = ims[0]
+    bw2, bh2, bpx = tpl.resize(bw, bh, bpx, 48, 48)
+    with open(os.path.join(OUT, "ui", "dig_brush.bin"), "wb") as f:
+        f.write(bytes(255 - bpx[i * 4] for i in range(48 * 48)))
     # the dig spot's own model: event item 25001 (category 25 = 'Z', sub 1 -> Z_002), item/item.bin entries 398 / 399
     it = read("item/item.bin"); ie = wiiarc.parse(it)
     zmb.convert(it[ie[398][1]:ie[398][1] + ie[398][2]], os.path.join(OUT, "item", "dig.cmsh"))
