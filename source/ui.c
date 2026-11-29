@@ -80,12 +80,25 @@ bool ui_load(void)
 }
 
 /* Tiled beach sand behind the title menu (3DS layout; the texture is the title beach's own sand). */
+static u32 sand_tint = 0xffffffff;
+void ui_sand_tint(u32 rgba) { sand_tint = rgba; } /* the island's time-of-day light, so the touch screen follows night */
+const C2D_ImageTint *ui_sand_tint_get(C2D_ImageTint *t)
+{
+	if (sand_tint == 0xffffffff) return NULL;
+	C2D_PlainImageTint(t, sand_tint, 1.0f);
+	return t;
+}
+
 void ui_sand(float w, float h)
 {
 	C2D_Image img = C2D_SpriteSheetGetImage(sheet, SPR_SAND);
+	C2D_ImageTint t;
+	const C2D_ImageTint *tp = ui_sand_tint_get(&t);
+	if (tp) C2D_SetTintMode(C2D_TintMult);
 	for (float y = 0; y < h; y += img.subtex->height)
 		for (float x = 0; x < w; x += img.subtex->width)
-			C2D_DrawImageAt(img, x, y, 0.15f, NULL, 1.0f, 1.0f);
+			C2D_DrawImageAt(img, x, y, 0.15f, tp, 1.0f, 1.0f);
+	if (tp) C2D_SetTintMode(C2D_TintSolid);
 }
 
 /* Dialogue banner (p_ber_serif01/02/03 stacked as in its CAE layout: caps 32 px, middle 64 px on the 640x480 canvas)
@@ -227,7 +240,8 @@ static void tutorial_draw(const char *page, int shown, float open, float btn, bo
 	font_draw(buf, 200 - tw / 2, WIN_Y + 14, 0.85f, WIN_TXT, C2D_Color32(255, 255, 255, 255));
 	if (btn <= 0.0f) return;
 	float bw = 308 * CV, bh = 48 * CV, by = WIN_Y + WIN_H - bh - 10;
-	ui_bar(200 - bw * btn / 2, by, bw * btn, bh, true);
+	C2D_Image bar = C2D_SpriteSheetGetImage(sheet, SPR_BAR_ON); /* p_t_waku_on, in front of the window (was hidden behind it) */
+	C2D_DrawImageAt(bar, 200 - bw * btn / 2, by, 0.84f, NULL, bw * btn / bar.subtex->width, bh / bar.subtex->height);
 	const char *label = btn_text[last ? 1 : 0];
 	if (btn >= 1.0f && label[0]) {
 		float lw = font_width(label, 0.6f);

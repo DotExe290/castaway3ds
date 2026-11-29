@@ -197,6 +197,11 @@ static int input(u32 down)
 int pause_update(u32 down)
 {
 	int r = input(down);
+	if (r == PAUSE_OPEN && (down & KEY_TOUCH)) { /* 3DS: tapping the Menu button again goes back to the game */
+		touchPosition tp;
+		hidTouchRead(&tp);
+		if (hud_menu_hit(tp.px, tp.py)) { ui_sound(1); r = PAUSE_CLOSED; }
+	}
 	if (r != PAUSE_OPEN) sheets_free();
 	return r;
 }

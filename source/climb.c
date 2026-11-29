@@ -41,6 +41,19 @@ static struct {
 	bool queued;
 } c;
 
+/* Pushable logs (romfs:/stage/area00_noclimb.bin): the cliff under a log is reached by pushing it down, so no
+ * climbing near one. shortcut: the 20-unit margin around the log is by eye. */
+#define NOCLIMB_PAD 20.0f
+static float nocl[4][6];
+static int nnocl;
+static bool no_climb(float x, float y, float z)
+{
+	for (int i = 0; i < nnocl; i++)
+		if (x > nocl[i][0] - NOCLIMB_PAD && x < nocl[i][3] + NOCLIMB_PAD && z > nocl[i][2] - NOCLIMB_PAD
+		    && z < nocl[i][5] + NOCLIMB_PAD && y < nocl[i][4] + 10.0f) return true;
+	return false;
+}
+
 static float gy(float x, float z, float from) { float y = -1e9f; ground_height(x, z, from, &y); return y; }
 
 /* Root (Bip01, under 'trans') travel of a clip from its first to its last frame, in the posed model's space. */
@@ -69,6 +82,12 @@ bool climb_load(Skel *player)
 	    || !clip_load(&k_down[0], player, "romfs:/anim/ledge_down.canm") || !clip_load(&k_down[1], player, "romfs:/anim/climb_drop.canm"))
 		return false;
 	size_t n;
+	u8 *nf = read_file("romfs:/stage/area00_noclimb.bin", &n);
+	if (nf && n >= 8 && !memcmp(nf, "CNCL", 4)) {
+		u32 k; memcpy(&k, nf + 4, 4);
+		for (u32 i = 0; i < k && nnocl < 4 && 8 + (i + 1) * 24 <= n; i++) memcpy(nocl[nnocl++], nf + 8 + i * 24, 24);
+	}
+	free(nf);
 	u8 *f = read_file("romfs:/stage/area00_climb.bin", &n);
 	if (!f || n < 8 || memcmp(f, "CCLB", 4)) { free(f); return false; }
 	u32 cnt;
@@ -112,17 +131,21 @@ static int find_box(float px, float py, float pz, bool want_bottom)
 /* Ledge ahead (in the facing direction): >0 = climb up to that height, <0 = drop down to it, 0 = none */
 static float ledge_ahead(float px, float py, float pz, float yaw, float *tx, float *tz)
 {
-	*tx = px + sinf(yaw) * LEDGE_PROBE;
-	*tz = pz + cosf(yaw) * LEDGE_PROBE;
-	float up = gy(*tx, *tz, py + LEDGE_MAX + 2.0f) - py, down = gy(*tx, *tz, py + 2.0f) - py;
-	if (up > LEDGE_MIN && up <= LEDGE_MAX) return up;
-	if (down < -DROP_MIN && down >= -LEDGE_MAX) return down;
+	/* a few distances ahead, nearest first, so the prompt still shows right up against (or over) the edge */
+	for (float d = LEDGE_PROBE * 0.5f; d <= LEDGE_PROBE * 1.5f; d += LEDGE_PROBE * 0.5f) {
+		*tx = px + sinf(yaw) * d;
+		*tz = pz + cosf(yaw) * d;
+		float up = gy(*tx, *tz, py + LEDGE_MAX + 2.0f) - py, down = gy(*tx, *tz, py + 2.0f) - py;
+		if (up > LEDGE_MIN && up <= LEDGE_MAX) return up;
+		if (down < -DROP_MIN && down >= -LEDGE_MAX) return down;
+	}
 	return 0.0f;
 }
 
 int climb_action(float px, float py, float pz, float yaw)
 {
 	if (c.st != ST_NONE) return (c.st == ST_WALL || c.st == ST_STROKE) ? CLIMB_UP : CLIMB_NONE;
+	if (no_climb(px, py, pz)) return CLIMB_NONE;
 	if (find_box(px, py, pz, true) >= 0) return CLIMB_UP;
 	if (find_box(px, py, pz, false) >= 0) return CLIMB_DOWN;
 	float tx, tz, h = ledge_ahead(px, py, pz, yaw, &tx, &tz);
@@ -134,7 +157,7 @@ bool climb_active(void) { return c.st != ST_NONE; }
  * (high drops: from behind, the cliff top would block the view as he goes over) */
 int climb_cam_lock(void)
 {
-	if (c.st == ST_DROP && c.m == &k_down[1]) return -1;
+	if (c.st == ST_DROP) return 0; /* user: no swing round on drops (it turned to face him) */
 	return c.st == ST_GRAB || c.st == ST_WALL || c.st == ST_STROKE || c.st == ST_TOP || (c.st == ST_LEDGE && c.m == &k_up[1]);
 }
 
@@ -177,7 +200,7 @@ int climb_press(float px, float py, float pz, float yaw)
 		begin(ST_STROKE, &k_stroke[c.side], 0.0f);
 		return 1;
 	}
-	if (c.st != ST_NONE) return 0;
+	if (c.st != ST_NONE || no_climb(px, py, pz)) return 0;
 	c.x = px; c.y = py; c.z = pz; c.yaw = yaw;
 	int i = find_box(px, py, pz, true);
 	if (i >= 0) { /* grab on at the foot of the wall, facing it */

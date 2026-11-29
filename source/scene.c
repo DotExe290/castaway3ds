@@ -66,7 +66,7 @@ static void parse_transform(Track *tr, const u8 **p, bool mdl)
 	}
 }
 
-static void scene_unload(void)
+void scene_unload(void)
 {
 	for (u32 c = 0; c < ncuts; c++) {
 		for (u32 i = 0; i < cuts[c].n; i++) { free(cuts[c].t[i].seg); free(cuts[c].t[i].ent); free(cuts[c].t[i].line); }

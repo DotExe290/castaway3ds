@@ -79,6 +79,7 @@ enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
 static struct { float x, y, z, yaw, anim_t; bool moving; Expr expr; } pc;
 #define STEP_VOLUME 0.25f
 #define STEP_UP     5.0f  /* largest ground rise per movement step (higher = a ledge to climb with A) */
+#define RUN_BLEND_FRAMES 6 /* shortcut: stand/run crossfade length, by eye (3DS polish the user asked for) */
 #define CAM_FOLLOW  0.35f /* shortcut: per-frame ease of the camera onto Aidan's body, by eye (smooths the climb clips) */
 #define CAM_LOCK_BLEND 0.12f /* shortcut: per-frame swing behind Aidan while climbing, by eye (3DS-only aid) */
 #define STEP_DOWN   6.0f  /* largest drop walked off (deeper = climb down with A) */
@@ -168,8 +169,9 @@ static void game_update(u32 down, u32 held)
 	float dx = 0, dz = 0;
 	int cam_lock = climb_cam_lock(); /* climbing a wall / high ledge: camera swings round, no first person */
 	if (cam_lock) fp = false;
-	if ((down & KEY_ZL) && !cam_lock) {
-		fp = !fp;
+	bool want_fp = (held & KEY_ZL) && !cam_lock; /* hold ZL for Aidan's view, as the Wii's "press and hold Z" */
+	if (want_fp != fp) {
+		fp = want_fp;
 		if (fp) { fp_yaw = pc.yaw; fp_pitch = 0.0f; }
 		sound_play(fp ? snd_fp_on : snd_fp_off, CH_FP, false, 1.0f);
 	}
@@ -273,6 +275,10 @@ static void game_update(u32 down, u32 held)
 		if (k < 3) { a = anim_pick[k]; at = t; loop = false; }
 		else pick_t = -1.0f;
 	}
+	static const Anim *last_a;
+	if (a != last_a && (a == anim_run || a == anim_stand) && (last_a == anim_run || last_a == anim_stand))
+		skel_crossfade(player, RUN_BLEND_FRAMES); /* stand <-> run without the one-frame snap (user) */
+	last_a = a;
 	skel_pose(player, a, at, loop);
 	/* Footsteps: PC_ACT_WALK09 each time a foot bone reaches the bottom of its stride in the run motion.
 	 * shortcut: contact read from the posed feet and the volume set by ear; the Wii's own PC_ACT_WALK* trigger
@@ -355,6 +361,7 @@ static void game_draw(void)
 	float lit[3];
 	light_mix(0, sky_w, lit); /* time-of-day light on the island (dark blue at night) */
 	render_set_light(lit);
+	ui_sand_tint(C2D_Color32f(lit[0], lit[1], lit[2], 1.0f)); /* touch-screen sand follows it (user) */
 	render_texanim(osGetTime(), true); /* beach whitewash flipbook */
 	render_mesh(&stage, &view);
 	render_texanim(0, false);
@@ -696,21 +703,21 @@ int main(void)
 			if (down & KEY_START) break;
 		} else if (st == ST_SCENE) {
 			/* START skips the current scene (3DS convenience; the Wii skip input is not ported yet) */
-			if (!scene_ingame && skip_pressed(down)) { game_start(); st = ST_GAME; } /* 3DS: skip the whole opening */
+			if (!scene_ingame && skip_pressed(down)) { scene_unload(); game_start(); st = ST_GAME; } /* 3DS: skip the whole opening */
 #ifdef AUTOSTART_FREEZE
 			else if (!scene_update(0.0f)) {
 #else
 			else if (!scene_update(real_dt)) {
 #endif
-				if (scene_ingame) { if (scene_ingame == 1) { ui_start_tree(); sh.taught = true; } else ui_start_zl(); scene_ingame = 0; st = ST_GAME; } /* back to play, then its tutorial */
+				if (scene_ingame) { scene_unload(); if (scene_ingame == 1) { ui_start_tree(); sh.taught = true; } else ui_start_zl(); scene_ingame = 0; st = ST_GAME; } /* back to play, then its tutorial */
 				else if (++scene_idx < OPENING_COUNT && scene_load(opening[scene_idx])) {}
-				else { game_start(); st = ST_GAME; }
+				else { scene_unload(); game_start(); st = ST_GAME; }
 			}
 		} else {
 			if (paused) { /* the world is frozen while the pause menu is up */
 				int r = pause_update(down);
 				if (r) paused = false;
-				if (r == PAUSE_QUIT) { sound_stop(CH_AMB_BEACH); sound_stop(CH_AMB_WAVES); menu_start(); st = ST_TITLE; }
+				if (r == PAUSE_QUIT) { sound_stop(CH_AMB_BEACH); sound_stop(CH_AMB_WAVES); ui_sand_tint(0xffffffff); menu_start(); st = ST_TITLE; }
 			} else {
 				game_update(down, held);
 				float wx = pc.x - spawn_x, wz = pc.z - spawn_z;

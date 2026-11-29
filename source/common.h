@@ -135,6 +135,7 @@ Skel *skel_load(const char *path, const char *tex_prefix);
 Anim *anim_load(const char *path);
 float anim_length(const Anim *a);
 void skel_pose(Skel *s, const Anim *a, float t, bool loop);
+void skel_crossfade(Skel *s, int frames);
 const Mesh *skel_mesh(const Skel *s);
 void skel_free(Skel *s);
 void anim_free(Anim *a);
@@ -170,6 +171,7 @@ void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom);
 
 /* scene.c */
 bool scene_load(const char *id);
+void scene_unload(void); /* frees the scene's models (call when play resumes: the pause art needs the memory) */
 bool scene_update(float dt);
 void scene_draw(C3D_RenderTarget *top, const Mesh *stage, const Mesh *objs); /* objs: placed trees and shadows, may be NULL */
 const char *scene_subtitle(void);
@@ -189,6 +191,8 @@ void ui_bar(float x, float y, float w, float h, bool selected);
 void ui_panel(float x, float y, float w, float h, float depth);
 void ui_dialog(const char *text, float x, float y, int speaker); /* 320 px wide banner at (x, y) */
 void ui_note(const char *text, float x, float y);
+void ui_sand_tint(u32 rgba);
+const C2D_ImageTint *ui_sand_tint_get(C2D_ImageTint *t);
 void ui_dialog_fit(const char *full);
 const char *ui_tree_tutorial(void); /* romfs:/ui/tut_tree.txt */ /* same banner, text centred */
 enum { MSG_BAG_FULL, MSG_CANT_EAT, MSG_EMPTY, MSG_COUNT }; /* romfs:/ui/msgs.txt, TextLink section 1 */

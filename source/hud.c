@@ -36,10 +36,10 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
 #define MARKER_DIV  5.0f
 /* 3DS circle in the bottom-right corner (tools/convert.py MM_*): the Wii's 128-map-px window is shown scaled
  * into the MM_MASK square, so markers scale by MM_MASK / 128 too */
-#define MM_CX 263.0f /* top-right, without the wreath (3DS layout) */
-#define MM_CY 58.0f
-#define MM_R  54.0f
-#define MM_MASK 112.0f
+#define MM_CX 254.0f /* top-right, without the wreath (3DS layout) */
+#define MM_CY 62.0f
+#define MM_R  58.0f
+#define MM_MASK 120.0f
 #define MM_SCALE (MM_MASK / (MAP_WINDOW * MAP_PX))
 
 static C2D_SpriteSheet hud, map, icons, mask, frame, badge, items_btn, ctx, bark;
@@ -169,7 +169,11 @@ static void draw_minimap(float px, float pz, float yaw)
 	if (v0 + MAP_WINDOW > 1.0f) { oy = MAP_PX * (v0 + MAP_WINDOW - 1.0f); v0 = 1.0f - MAP_WINDOW; }
 	draw_sub(C2D_SpriteSheetGetImage(map, 0), u0, v0, u0 + MAP_WINDOW, v0 + MAP_WINDOW,
 	         MM_CX - MM_MASK / 2, MM_CY - MM_MASK / 2, MM_MASK, MM_MASK, 0.40f);
-	C2D_DrawImageAt(C2D_SpriteSheetGetImage(mask, 0), MM_CX - MM_MASK / 2, MM_CY - MM_MASK / 2, 0.42f, NULL, 1.0f, 1.0f);
+	C2D_ImageTint st;
+	const C2D_ImageTint *stp = ui_sand_tint_get(&st); /* the mask is sand too: same night tint */
+	if (stp) C2D_SetTintMode(C2D_TintMult);
+	C2D_DrawImageAt(C2D_SpriteSheetGetImage(mask, 0), MM_CX - MM_MASK / 2, MM_CY - MM_MASK / 2, 0.42f, stp, 1.0f, 1.0f);
+	if (stp) C2D_SetTintMode(C2D_TintSolid);
 	/* player marker: arrow at the centre (plus the edge offset), pointing where Aidan faces */
 	C2D_Image mk = C2D_SpriteSheetGetImage(icons, 0);
 	C2D_DrawImageAtRotated(mk, MM_CX + ox * MM_SCALE, MM_CY + oy * MM_SCALE, 0.45f, (float)M_PI - yaw, NULL, 1.0f, 1.0f);
@@ -212,7 +216,7 @@ void hud_context_draw(int icon, bool mash)
 	const float sc = 0.75f, pad = 3.0f, gap = 3.0f;
 	float aw = a.subtex->width * sc, iw = ic.subtex->width * sc, h = ic.subtex->height * sc;
 	float w = aw + gap + iw, x = 200.0f - w / 2.0f, y = 8.0f;
-	u32 back = C2D_Color32(0x1c, 0x14, 0x0c, 170);
+	u32 back = C2D_Color32(0x1c, 0x14, 0x0c, 255); /* solid: half-alpha pieces darkened where they overlap (user) */
 	C2D_DrawRectSolid(x - pad + h / 2, y - pad, 0.89f, w + 2 * pad - h, h + 2 * pad, back);
 	C2D_DrawEllipseSolid(x - pad, y - pad, 0.89f, h + 2 * pad, h + 2 * pad, back);
 	C2D_DrawEllipseSolid(x + w + pad - h - 2 * pad, y - pad, 0.89f, h + 2 * pad, h + 2 * pad, back);
@@ -253,16 +257,16 @@ void hud_shake_draw(float sway, float progress)
 		C2D_DrawImageAt(img, x, y, 0.4f, NULL, w / st->width, (BARK_STEP + 0.5f) / (BARK_STEP + 1));
 		/* round trunk: darker towards both sides, lit a little left of centre */
 		u32 dk = C2D_Color32(0x10, 0x0c, 0x04, 170), lt = C2D_Color32(0x10, 0x0c, 0x04, 0), hi = C2D_Color32(255, 240, 200, 40);
-		float h = BARK_STEP + 0.5f;
+		float h = BARK_STEP; /* exact: overlapping see-through shading drew lines across the trunk (user) */
 		C2D_DrawRectangle(x, y, 0.41f, w * 0.3f, h, dk, lt, dk, lt);
 		C2D_DrawRectangle(x + w * 0.3f, y, 0.41f, w * 0.15f, h, lt, hi, lt, hi);
 		C2D_DrawRectangle(x + w * 0.45f, y, 0.41f, w * 0.2f, h, hi, lt, hi, lt);
 		C2D_DrawRectangle(x + w * 0.6f, y, 0.41f, w * 0.4f, h, lt, dk, lt, dk);
 	}
-	ui_bar(60, 8, 200, 14, false); /* shake progress, along the top */
-	if (progress > 0) ui_bar(60, 8, 200 * (progress > 1 ? 1 : progress), 14, true);
+	ui_bar(60, 182, 200, 14, false); /* shake progress, under the trunk (it hid the bar at the top) */
+	if (progress > 0) ui_bar(60, 182, 200 * (progress > 1 ? 1 : progress), 14, true);
 	static const char *t = "Swipe left and right!", *b = "B: stop";
-	font_draw(t, 160 - font_width(t, 0.8f) / 2, 200, 0.6f, 0.8f, C2D_Color32(0x3a, 0x2c, 0x1e, 255));
+	font_draw(t, 160 - font_width(t, 0.8f) / 2, 202, 0.6f, 0.8f, C2D_Color32(0x3a, 0x2c, 0x1e, 255));
 	font_draw(b, 312 - font_width(b, 0.5f), 226, 0.6f, 0.5f, C2D_Color32(0x3a, 0x2c, 0x1e, 200));
 }
 

@@ -181,7 +181,7 @@ HUD_ELEMENTS = 29  # first character's set (the second, for two players, follows
 # Bottom-screen minimap circle (3DS layout choice); the sand mask is cut to match the tiled sand background.
 # Round minimap filling the bottom-right corner under the status display: the vine wreath (COM_P_FRAME01) at 1.75x as the base, a clean bevelled rim covering its inner vines, the map inside (tools/mapart.py).
 BADGE_W, BADGE_H = 48, 20  # first-person hint tab, top-left of the top screen (3DS layout)
-MM_CX, MM_CY, MM_R, MM_MASK, MM_FSCALE, MM_RIM = 263, 58, 54, 112, 1.75, 5  # top-right, no wreath (3DS layout)
+MM_CX, MM_CY, MM_R, MM_MASK, MM_FSCALE, MM_RIM = 254, 62, 58, 120, 1.75, 5  # top-right, no wreath (3DS layout)
 
 def hud_assets():
     """ui/hud.t3x (every status image, sprite = TPL image index) + ui/hud.lay ('CHUD': u32 n, n x {u32 image,
@@ -364,6 +364,7 @@ def main():
     print("common sheet water/dialog:", common_sheet())
     print("tutorial window / item banner:", window_assets())
     print("palm bark:", palm_bark())
+    print("no-climb zones:", noclimb_zones())
     title_scene()
     sky()
     print("hud images/elements:", hud_assets())
@@ -913,6 +914,22 @@ def palm_bark():
     tpl.write_png(png, cw, ch, crop)
     tex3ds(["-f", "rgba8888", "-z", "auto", png], os.path.join(OUT, "ui", "bark.t3x"))
     return cw, ch
+
+def noclimb_zones():
+    """romfs:/stage/area00_noclimb.bin: 'CNCL', u32 n, n x f32 {min xyz, max xyz}: the world bounds of each pushable
+    log (OBJSET_rolltree01_*, model entry 26; its push animation is ZAB entry 68). The cliff under it is reached by
+    pushing the log down, not by climbing."""
+    a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
+    lz = zmb.Zmb(a[e[2][1]:e[2][1] + e[2][2]]); w = lz.world_matrices()
+    z = zmb.Zmb(a[e[26][1]:e[26][1] + e[26][2]]); mw = z.world_matrices()
+    boxes = []
+    for nm, i in lz.node_index.items():
+        if nm.startswith("OBJSET_rolltree01_"):
+            pts = [zmb.xform(zmb.mat_mul(w[i], mw[ni]), v[2]) for ni, _, tri in z.corners() for v in tri]
+            boxes.append([min(p[c] for p in pts) for c in range(3)] + [max(p[c] for p in pts) for c in range(3)])
+    with open(os.path.join(OUT, "stage", "area00_noclimb.bin"), "wb") as f:
+        f.write(b"CNCL" + struct.pack("<I", len(boxes)) + b"".join(struct.pack("<6f", *b) for b in boxes))
+    return len(boxes)
 
 if __name__ == "__main__":
     main()

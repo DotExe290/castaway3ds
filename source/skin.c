@@ -11,6 +11,8 @@ struct Skel {
 	int nbones, nvert, nidx;
 	BoneFile *bones;
 	Mtx34 *inv_bind, *local, *world, *prev_skin; /* prev_skin: last frame's skin matrices (change detection) */
+	Mtx34 *last_local; /* last frame's posed locals, for crossfades */
+	float fade, fade_step; /* crossfade weight of last_local, falling to 0 */
 	u8 *changed;
 	bool posed;
 	SkinVert *src;
@@ -124,6 +126,7 @@ Skel *skel_load(const char *path, const char *tex_prefix)
 	s->world = malloc(s->nbones * sizeof(Mtx34));
 	s->inv_bind = malloc(s->nbones * sizeof(Mtx34));
 	s->prev_skin = malloc(s->nbones * sizeof(Mtx34));
+	s->last_local = calloc(s->nbones ? s->nbones : 1, sizeof(Mtx34));
 	s->changed = malloc(s->nbones ? s->nbones : 1);
 	/* bind pose world, inverted once: FUN_801ccc88 captures it with PSMTXInverse on first calc */
 	for (int i = 0; i < s->nbones; i++) {
@@ -190,6 +193,13 @@ void skel_pose(Skel *s, const Anim *a, float t, bool loop)
 			}
 		}
 	}
+	if (s->fade > 0.0f) { /* crossfade from the last pose (component lerp: fine for the short blend) */
+		for (int i = 0; i < s->nbones; i++)
+			for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++)
+				s->local[i].m[r][c] += (s->last_local[i].m[r][c] - s->local[i].m[r][c]) * s->fade;
+		s->fade -= s->fade_step;
+	}
+	memcpy(s->last_local, s->local, s->nbones * sizeof(Mtx34));
 	for (int i = 0; i < s->nbones; i++) {
 		if (s->bones[i].parent >= 0) mtx_mul(&s->world[i], &s->world[s->bones[i].parent], &s->local[i]);
 		else s->world[i] = s->local[i];
@@ -247,7 +257,7 @@ void skel_free(Skel *s)
 	free(s->mesh.tex); free(s->mesh.tex_ok); free(s->mesh.batch);
 	linearFree(s->mesh.idx);
 	linearFree(s->vbo[0]); linearFree(s->vbo[1]);
-	free(s->bones); free(s->src); free(s->local); free(s->world); free(s->inv_bind); free(s->expr); free(s->prev_skin); free(s->changed);
+	free(s->bones); free(s->src); free(s->local); free(s->world); free(s->inv_bind); free(s->expr); free(s->prev_skin); free(s->last_local); free(s->changed);
 	free(s);
 }
 
@@ -342,4 +352,12 @@ void expr_update(Expr *e, const u8 *entries, int n, float t, float dt)
 			if (e->period[c] * e->count[c] <= e->timer[c] - e->delay[c]) e->timer[c] = 0.0f;
 		}
 	}
+}
+
+/* Blend the next poses in from the current one over 'frames' frames (motion changes without a pop). */
+void skel_crossfade(Skel *s, int frames)
+{
+	if (!s->posed || frames <= 0) return;
+	s->fade = 1.0f;
+	s->fade_step = 1.0f / frames;
 }
