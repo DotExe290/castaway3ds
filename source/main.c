@@ -70,6 +70,11 @@ enum { PU_OFF, PU_START, PU_WAIT, PU_PUSH, PU_END, PU_FALL };
 static struct { int phase, n; float t; bool taught; } pu;
 #define SCENE5_AWAY 60.0f /* shortcut: distance from where the log stood, by eye (Wii event trigger not traced) */
 static bool scene5_pending;
+/* Fade to black into and out of in-game scenes: xf_to > 0 = scene to start once black, -1 = back to play once black.
+ * shortcut: the fade length is read off the reference video (the event code's fade is not traced). */
+#define XFADE_SECONDS 0.5f
+static float xfade;
+static int xf_to;
 static bool dig_taught; /* digging tutorial shown */ /* pushed: scene 0005 plays once Aidan is down on the beach */
 
 /* Picking something up: Aidan's crouch set from Character/chr_mot_12.bin, motions 9 / 10 / 11 (down, hold, up),
@@ -738,8 +743,36 @@ static bool game_load(void)
 	return ok;
 }
 
+/* After an in-game scene (screen black): back to play and that scene's tutorial; 0005 (the log falls) goes straight
+ * on to 0006 (night, the camp under the rock), which leaves Aidan where it ends, by the fire, then the sleep tutorial
+ * (TextLink section 0 #15) as in the reference video. */
+static bool scene_finish(void) /* true = back to play */
+{
+	int was = scene_ingame;
+	if (was == 5 && scene_load("0006")) { scene_ingame = 6; return false; }
+	float p[3], yaw;
+	if (was == 6 && scene_actor_pos(0, p, &yaw)) {
+		float gy;
+		pc.x = p[0]; pc.z = p[2]; pc.yaw = yaw;
+		pc.y = ground_height(p[0], p[2], p[1] + 20.0f, &gy) ? gy : p[1];
+		cam_yaw = pc.yaw + TWO_PI / 2;
+		hobo_start(pc.x, pc.y, pc.z, pc.yaw);
+	}
+	scene_unload();
+	sound_play(amb_beach, CH_AMB_BEACH, true, AMB_GAME_VOL); /* the scene stopped its channels, ambience included */
+	sound_play(amb_waves, CH_AMB_WAVES, true, AMB_GAME_VOL);
+	if (was == 1) { ui_start_tree(); sh.taught = true; }
+	else if (was == 2) ui_start_zl();
+	else if (was == 6) ui_start_sleep();
+	scene_ingame = 0;
+	return true;
+}
+
 static void scene_frame(bool on_stage)
 {
+	float w[4] = { 0.0f, 1.0f, 0.0f, 0.0f }; /* the opening's beach: clear day */
+	if (scene_ingame) survival_sky_weights(w); /* in-game scenes: the island's time of day */
+	scene_set_sky(w);
 	scene_draw(top, on_stage ? &stage : NULL, &stage_objs);
 	if (intro_fade > 0.0f) {
 		C2D_Prepare();
@@ -942,11 +975,23 @@ int main(void)
 #ifdef AUTOSTART_FREEZE
 			else if (!scene_update(0.0f)) {
 #else
+			else if (xf_to < 0) { /* in-game scene over: fade to black on its last frame */
+				xfade += 1.0f / (30.0f * XFADE_SECONDS);
+				if (xfade >= 1.0f) { xfade = 1.0f; xf_to = 0; if (scene_finish()) st = ST_GAME; }
+			}
 			else if (!scene_update(real_dt)) {
 #endif
-				if (scene_ingame) { scene_unload(); sound_play(amb_beach, CH_AMB_BEACH, true, AMB_GAME_VOL); sound_play(amb_waves, CH_AMB_WAVES, true, AMB_GAME_VOL); /* the scene stopped its channels, ambience included */ if (scene_ingame == 1) { ui_start_tree(); sh.taught = true; } else if (scene_ingame == 2) ui_start_zl(); scene_ingame = 0; st = ST_GAME; } /* back to play, then its tutorial */
+				if (scene_ingame) xf_to = -1;
 				else if (++scene_idx < OPENING_COUNT && scene_load(opening[scene_idx])) {}
 				else { scene_unload(); game_start(); st = ST_GAME; }
+			}
+		} else if (xf_to > 0) { /* fading out of play into an in-game scene */
+			xfade += 1.0f / (30.0f * XFADE_SECONDS);
+			if (xfade >= 1.0f) {
+				static const char *const id[] = { "", "0001", "0002", "", "", "0005", "0006" };
+				xfade = 1.0f;
+				if (xf_to < 7 && scene_load(id[xf_to])) { scene_ingame = xf_to; st = ST_SCENE; }
+				xf_to = 0;
 			}
 		} else {
 			if (paused) { /* the world is frozen while the pause menu is up */
@@ -977,10 +1022,7 @@ int main(void)
 					/* user: out on the beach, a few steps from the log, so dropping onto it can be tried first */
 					if (pc.y < lc[1] - 12.0f && !climb_active() && dx * dx + dz * dz > SCENE5_AWAY * SCENE5_AWAY) { scene5_pending = false; want_scene = 5; }
 				}
-				if (want_scene && !ui_start_reading() && pick_t < 0.0f) {
-					if (scene_load(want_scene == 1 ? "0001" : want_scene == 2 ? "0002" : "0005")) { scene_ingame = want_scene; st = ST_SCENE; }
-					want_scene = 0;
-				}
+				if (want_scene && !ui_start_reading() && pick_t < 0.0f && !xf_to) { xf_to = want_scene; want_scene = 0; }
 				if ((down & KEY_START) && !dig_active() && !sh.on) paused = pause_open(); /* 3DS: START = the Wii pause button */
 				menu_pressed = false;
 				if (held & KEY_TOUCH) {
@@ -992,11 +1034,16 @@ int main(void)
 			}
 		}
 
+		if (!xf_to && xfade > 0.0f) xfade -= 1.0f / (30.0f * XFADE_SECONDS);
 		audio_update();
 		C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 		if (st == ST_TITLE) menu_draw(top, bottom);
 		else if (st == ST_SCENE) scene_frame(scene_ingame || strcmp(opening[scene_idx], "0000") == 0);
 		else game_draw();
+		if (xfade > 0.0f && st != ST_TITLE) {
+			C2D_SceneBegin(top);
+			C2D_DrawRectSolid(0, 0, 0.995f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * (xfade > 1.0f ? 1.0f : xfade))));
+		}
 #ifdef DEBUG_HUD /* make EXTRA_CFLAGS=-DDEBUG_HUD: CPU/GPU ms of the previous frame, top-left of the touch screen */
 		{
 			static C2D_TextBuf dbuf;

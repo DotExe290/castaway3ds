@@ -808,6 +808,8 @@ def stage_items(a, e, lz, world):
                              for p in text_pages(0, 12 - 4)) + "\n")  # 3DS: mash A instead of the two-hand swing
     with open(os.path.join(OUT, "ui", "tut_zl.txt"), "w", encoding="latin1") as f:
         f.write(chr(12).join(clean(p) for p in text_pages(0, ZL_TUTORIAL - 4)) + "\n")
+    with open(os.path.join(OUT, "ui", "tut_sleep.txt"), "w", encoding="latin1") as f:  # section 0 #15: sleeping (after 0006)
+        f.write(chr(12).join(clean(p) for p in text_pages(0, 15 - 4)) + "\n")
     # Tree-shaking tutorial (section 0 #5), its Wii controller swing rewritten for the 3DS touch-screen minigame
     tt = tut[5].replace("swing #bl and #bk back and\nforth, as if pushing,", "swipe the stylus left and\nright on the touch screen")
     with open(os.path.join(OUT, "ui", "tut_tree.txt"), "w", encoding="latin1") as f:

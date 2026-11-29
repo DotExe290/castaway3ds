@@ -43,6 +43,8 @@ static Slot slot[MAX_SLOTS];
 static Sound *snd[32];
 static int cut;
 static float t, fade, far_plane;
+static float sky_w[4] = { 0.0f, 1.0f, 0.0f, 0.0f }; /* in-game scenes: the island's time-of-day sky weights */
+void scene_set_sky(const float w[4]) { memcpy(sky_w, w, sizeof(sky_w)); }
 static bool fade_white, done;
 static const char *subtitle;
 static int subtitle_speaker = -1;
@@ -310,14 +312,27 @@ void scene_draw(C3D_RenderTarget *top, const Mesh *stage, const Mesh *objs)
 		sky_draw(&view, cam->world.m[0][3], cam->world.m[1][3], cam->world.m[2][3], night);
 	}
 	if (stage) {
-		/* shortcut: scene lighting/time is not ported; the beach scene uses the clear-day sky (entry 1) */
-		static const float day[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
-		if (cam) sky_draw(&view, cam->world.m[0][3], cam->world.m[1][3], cam->world.m[2][3], day);
+		/* in-game scenes play at the island's current time of day, as gameplay does (sky, stage light, character light)
+		 * shortcut: CttSceneLight tracks are not ported; the gameplay light mix (FUN_800c8958) is used */
+		float lit[3];
+		if (cam) sky_draw(&view, cam->world.m[0][3], cam->world.m[1][3], cam->world.m[2][3], sky_w);
+		light_mix(0, sky_w, lit);
+		render_set_light(lit);
 		render_texanim(osGetTime(), true);
+		/* A low shot from under the sand (0005 cut 5, camera 3 below the root, looking up at Aidan): the Wii culls the
+		 * terrain's back faces (GX front = clockwise, as the stage's winding vs its normals shows), so the ground is
+		 * see-through from below. shortcut: per-material GX cull mode is not ported; back faces are culled on the
+		 * whole stage, only while the camera is under the ground. */
+		float gy;
+		bool under = cam && ground_height(cam->world.m[0][3], cam->world.m[2][3], cam->world.m[1][3] + 200.0f, &gy) && cam->world.m[1][3] < gy;
+		if (under) C3D_CullFace(GPU_CULL_BACK_CCW);
 		render_mesh(stage, &view);
+		if (under) C3D_CullFace(GPU_CULL_NONE);
 		render_texanim(0, false);
 		if (objs) render_mesh(objs, &view);
 		sea_draw(&view);
+		light_mix(1, sky_w, lit);
+		render_set_light(lit);
 	}
 	for (u32 i = 0; i < ct->n; i++) {
 		const Track *tr = &ct->t[i];
@@ -348,6 +363,7 @@ void scene_draw(C3D_RenderTarget *top, const Mesh *stage, const Mesh *objs)
 		Mtx_Multiply(&mv, &view, &model);
 		render_mesh(skel_mesh(sl->model), &mv);
 	}
+	render_set_light((const float[3]){ 1.0f, 1.0f, 1.0f });
 	C2D_Prepare();
 	C2D_SceneBegin(top);
 	if (fade > 0.0f) {
@@ -358,3 +374,19 @@ void scene_draw(C3D_RenderTarget *top, const Mesh *stage, const Mesh *objs)
 
 const char *scene_subtitle(void) { return subtitle; }
 int scene_subtitle_speaker(void) { return subtitle_speaker; }
+
+/* Where a character (slot kind, 0 = Aidan, 2 = Hobo) stands in the last updated cut: world position and facing
+ * (atan2 of its model z axis, the player's yaw convention). The story places the player there after the scene. */
+bool scene_actor_pos(int kind, float out[3], float *yaw)
+{
+	if (!cuts) return false;
+	const Cut *ct = &cuts[cut];
+	for (u32 i = 0; i < ct->n; i++) {
+		const Track *tr = &ct->t[i];
+		if (tr->type != T_MDL || !tr->has_world || tr->slot < 0 || (u32)tr->slot >= nslots || slot[tr->slot].kind != kind) continue;
+		for (int c = 0; c < 3; c++) out[c] = tr->world.m[c][3];
+		*yaw = atan2f(tr->world.m[0][2], tr->world.m[2][2]);
+		return true;
+	}
+	return false;
+}

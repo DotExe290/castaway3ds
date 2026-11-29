@@ -210,6 +210,8 @@ void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom);
 bool scene_load(const char *id);
 void scene_unload(void); /* frees the scene's models (call when play resumes: the pause art needs the memory) */
 bool scene_update(float dt);
+void scene_set_sky(const float w[4]); /* time-of-day sky weights for in-game scenes */
+bool scene_actor_pos(int kind, float out[3], float *yaw); /* character kind 0 Aidan / 2 Hobo in the current cut */
 void scene_draw(C3D_RenderTarget *top, const Mesh *stage, const Mesh *objs); /* objs: placed trees and shadows, may be NULL */
 const char *scene_subtitle(void);
 int scene_subtitle_speaker(void);
@@ -243,6 +245,7 @@ bool ui_start_reading(void);
 void ui_start_tree(void);
 void ui_start_zl(void);
 void ui_start_push(void);
+void ui_start_sleep(void);
 void ui_start_dig(void);            /* the digging tutorial (first dig) */           /* the pushing tutorial (first push) */             /* the first-person / Hobo tutorial (after scene 0002) */           /* the tree-shaking tutorial window (after scene 0001) */
 bool ui_start_update(bool a_pressed);
 void ui_start_draw(void);
