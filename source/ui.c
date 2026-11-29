@@ -27,9 +27,9 @@ static C2D_SpriteSheet win;
 #define SAY_SECONDS 2.5f /* shortcut: on-screen time by eye; the Wii message timing is not traced */
 static char msgs[MSG_COUNT][64];
 #define START_MAX 8
-static char start[START_MAX][256];
+static char start[START_MAX][1024]; /* a whole multi-page tutorial per line */
 static int n_start;
-static char tut_tree[256];
+static char tut_tree[512];
 const char *ui_tree_tutorial(void) { return tut_tree; }
 int ui_start_count(void) { return n_start; }
 const char *ui_start_line(int i) { return start[i]; }

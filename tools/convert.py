@@ -772,7 +772,8 @@ def stage_items(a, e, lz, world):
     # with the Lighter's name; tutorials are (section 0 #4 moving / A actions, #6 first-person view), Wii button codes -> 3DS names
     got, tut, names = item_names(2), item_names(0), item_names()
     def clean(t):
-        t = t.replace("use #bj to look", "use the C-Stick to look")  # 3DS: first-person look is on the C-Stick
+        t = t.replace("use #bj to look", "use the C-Stick to look")
+        t = t.replace("Point the pointer at", "Point the camera at")  # 3DS: aim with the first-person view, no pointer  # 3DS: first-person look is on the C-Stick
         for code, btn in TUTORIAL_BUTTONS.items():
             t = t.replace(code, btn)
         t = t.replace("#cf", chr(1)).replace("#cz", chr(2))  # highlight on / off (source/font.c draws it green)
@@ -879,7 +880,7 @@ def window_assets():
     for e in wiiarc.parse(d, wiiarc.parse(d, wiiarc.parse(d)[0][1])[5][1]):
         if d[e[1]:e[1] + 4] == b"WII\0":
             ims += [im for _, to, _ in wiiarc.parse(d, e[1]) if d[to:to + 4] == b"\x00\x20\xaf\x30" for im in tpl.images(d, to)][1:2]
-    w, h, f, px = ims[5]
+    w, h, f, px = crop_alpha(*ims[5])  # the box sits in the middle of a transparent 1024 x 128 canvas
     nw, nh, npx = tpl.resize(w, h, px, w // 2, h // 2)
     ims[5] = (nw, nh, f, npx)  # 512 x 64: fits the atlas, drawn ~320 wide
     assert len(ims) == 6, len(ims)

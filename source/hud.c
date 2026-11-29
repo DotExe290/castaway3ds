@@ -228,8 +228,8 @@ void hud_context_draw(int icon, bool mash)
 /* Tree-shaking minigame, touch screen: a close-up of the palm's base (its own bark, ui/bark.t3x) rooted in the sand
  * under the dark of the canopy; the trunk bends with each swipe, most at the top, the base stays put.
  * shortcut: the close-up and the bend are a 3DS presentation (the Wii shakes the tree in the 3D view). */
-#define BARK_W    118.0f
-#define BARK_BASE 178.0f
+#define BARK_W    96.0f
+#define BARK_BASE 170.0f
 #define BARK_STEP 6.0f
 void hud_shake_draw(float sway, float progress)
 {
@@ -251,9 +251,16 @@ void hud_shake_draw(float sway, float progress)
 		sub.height = (u16)(BARK_STEP + 1);
 		C2D_Image img = { bk.tex, &sub };
 		C2D_DrawImageAt(img, x, y, 0.4f, NULL, w / st->width, (BARK_STEP + 0.5f) / (BARK_STEP + 1));
+		/* round trunk: darker towards both sides, lit a little left of centre */
+		u32 dk = C2D_Color32(0x10, 0x0c, 0x04, 170), lt = C2D_Color32(0x10, 0x0c, 0x04, 0), hi = C2D_Color32(255, 240, 200, 40);
+		float h = BARK_STEP + 0.5f;
+		C2D_DrawRectangle(x, y, 0.41f, w * 0.3f, h, dk, lt, dk, lt);
+		C2D_DrawRectangle(x + w * 0.3f, y, 0.41f, w * 0.15f, h, lt, hi, lt, hi);
+		C2D_DrawRectangle(x + w * 0.45f, y, 0.41f, w * 0.2f, h, hi, lt, hi, lt);
+		C2D_DrawRectangle(x + w * 0.6f, y, 0.41f, w * 0.4f, h, lt, dk, lt, dk);
 	}
-	ui_bar(60, 176, 200, 18, false);
-	if (progress > 0) ui_bar(60, 176, 200 * (progress > 1 ? 1 : progress), 18, true);
+	ui_bar(60, 8, 200, 14, false); /* shake progress, along the top */
+	if (progress > 0) ui_bar(60, 8, 200 * (progress > 1 ? 1 : progress), 14, true);
 	static const char *t = "Swipe left and right!", *b = "B: stop";
 	font_draw(t, 160 - font_width(t, 0.8f) / 2, 200, 0.6f, 0.8f, C2D_Color32(0x3a, 0x2c, 0x1e, 255));
 	font_draw(b, 312 - font_width(b, 0.5f), 226, 0.6f, 0.5f, C2D_Color32(0x3a, 0x2c, 0x1e, 200));
