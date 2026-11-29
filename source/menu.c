@@ -7,7 +7,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { LAYOUT_TITLE = 0, LAYOUT_ITEM_OFF = 1, LAYOUT_ITEM_ON = 5, MENU_ITEMS = 4, LAYOUT_COUNT = 9 };
+enum { LAYOUT_TITLE = 0, LAYOUT_ITEM_OFF = 1, LAYOUT_ITEM_ON = 5, MENU_ITEMS = 4, LAYOUT_SUB_OFF = 9, LAYOUT_SUB_ON = 13,
+       LAYOUT_COUNT = 17 };
+/* Survivor Mode submenu (select_ENG.bin groups 8/10/14/20 and their ON art): New as Aidan, New as Lucy, Load Game, Back */
+enum { SUB_AIDAN, SUB_LUCY, SUB_LOAD, SUB_BACK, SUB_ITEMS };
+static bool in_sub;
+static float t_sub; /* time since the submenu opened (its entries slide in like the main ones) */
+static int sub_sel, chosen;
 #define CAE_KEYS_PER_SEC 60.0f  /* CAE animation block field: 60 */
 #define FADE_STEP        8      /* FUN_8002d158: screen fade alpha +-8 per frame (short at +0x2204) */
 /* Bottom-screen placement of the menu column (3DS layout choice, not Wii data). */
@@ -26,10 +32,7 @@ static float t_title, t_on;
 static int sel, fade, state; /* state: 0 running, 1 fading out, 2 done */
 static bool in_options;
 static int opt_sel;
-#define LOAD_X 80.0f
-#define LOAD_Y 206.0f
-#define LOAD_W 160.0f
-#define LOAD_H 24.0f
+
 
 /* Title 3D backdrop (select_ENG.bin top entry 1; Wii main.dol: 0x8002e6c8 loads it, 0x8002eb30 draws it):
  * model 0 beach/sky/ocean, model 1 palm, model 2 camera rig; GXPerspective 45 deg, near 1, far 10000;
@@ -138,21 +141,26 @@ static float title_length(void)
 	return m / CAE_KEYS_PER_SEC;
 }
 
-/* Row centre of item i on the touch screen, from its unselected text element's resting key. */
-static float item_y(int i)
+/* Row centre of a menu entry's layout on the touch screen, from its unselected text element's resting key. */
+static float layout_y(int l)
 {
 	const Elem *best = NULL;
-	for (u32 k = 0; k < lay[LAYOUT_ITEM_OFF + i].n; k++) {
-		const Elem *e = &lay[LAYOUT_ITEM_OFF + i].e[k];
+	for (u32 k = 0; k < lay[l].n; k++) {
+		const Elem *e = &lay[l].e[k];
 		if (!best || e->prio < best->prio) best = e; /* the text sits in front of its bars */
 	}
 	return best->keys[best->nkeys - 1].cy * MENU_SCALE + MENU_OY;
 }
+static float item_y(int i) { return layout_y(LAYOUT_ITEM_OFF + i); }
 
 void menu_start(void)
 {
 	t_title = t_on = 0.0f;
 	sel = 0;
+	in_sub = false;
+#ifdef AUTOSTART_SUBMENU /* debug: open on the Survivor Mode submenu */
+	in_sub = true; t_title = 99.0f;
+#endif
 	fade = 0;
 	state = 0;
 	in_options = false;
@@ -257,7 +265,7 @@ int menu_update(u32 down, float dt)
 			sound_volume(CH_BGM, bgm_level() * (255 - fade) / 255.0f);
 			sound_volume(CH_AMB, amb_vol * (255 - fade) / 255.0f);
 		}
-		return state == 2 ? sel : -1;
+		return state == 2 ? chosen : -1;
 	}
 	t_bgm += dt;
 	if (sound_active(CH_BGM)) sound_volume(CH_BGM, bgm_level());
@@ -267,9 +275,29 @@ int menu_update(u32 down, float dt)
 	}
 	if (t_title < title_length()) return -1; /* menu slides in once the logo has faded up */
 	if (in_options) { options_update(down); return -1; }
+	if (in_sub) { /* Survivor Mode submenu */
+		t_sub += dt;
+		int prev = sub_sel;
+		if (down & (KEY_DUP | KEY_CPAD_UP)) sub_sel = (sub_sel + SUB_ITEMS - 1) % SUB_ITEMS;
+		if (down & (KEY_DDOWN | KEY_CPAD_DOWN)) sub_sel = (sub_sel + 1) % SUB_ITEMS;
+		bool ok = down & KEY_A;
+		if (down & KEY_TOUCH) {
+			touchPosition tp;
+			hidTouchRead(&tp);
+			float half = (layout_y(LAYOUT_SUB_OFF + 1) - layout_y(LAYOUT_SUB_OFF)) / 2.0f;
+			for (int i = 0; i < SUB_ITEMS; i++)
+				if (tp.py >= layout_y(LAYOUT_SUB_OFF + i) - half && tp.py < layout_y(LAYOUT_SUB_OFF + i) + half) { sub_sel = i; ok = true; }
+		}
+		if (sub_sel != prev) { t_on = 0.0f; ui_play(UI_SELECT); }
+		if ((down & KEY_B) || (ok && sub_sel == SUB_BACK)) { in_sub = false; t_on = 0.0f; ui_play(UI_CANCEL); return -1; }
+		if (ok && sub_sel == SUB_AIDAN) { chosen = 0; state = 1; ui_play(UI_OK); }
+		if (ok && sub_sel == SUB_LUCY) ui_play(UI_NO); /* Lucy's story is not ported yet */
+		if (ok && sub_sel == SUB_LOAD) { if (game_save_exists()) { chosen = MENU_LOAD; state = 1; ui_play(UI_OK); } else ui_play(UI_NO); }
+		return -1;
+	}
 	int prev = sel;
-	if (down & (KEY_DUP | KEY_CPAD_UP)) sel = (sel + MENU_ITEMS) % (MENU_ITEMS + 1); /* + Load Game */
-	if (down & (KEY_DDOWN | KEY_CPAD_DOWN)) sel = (sel + 1) % (MENU_ITEMS + 1);
+	if (down & (KEY_DUP | KEY_CPAD_UP)) sel = (sel + MENU_ITEMS - 1) % MENU_ITEMS;
+	if (down & (KEY_DDOWN | KEY_CPAD_DOWN)) sel = (sel + 1) % MENU_ITEMS;
 	bool confirm = down & KEY_A;
 	if (down & KEY_TOUCH) {
 		touchPosition tp;
@@ -277,13 +305,11 @@ int menu_update(u32 down, float dt)
 		float half = (item_y(1) - item_y(0)) / 2.0f;
 		for (int i = 0; i < MENU_ITEMS; i++)
 			if (tp.py >= item_y(i) - half && tp.py < item_y(i) + half) { sel = i; confirm = true; }
-		if (tp.px >= LOAD_X && tp.px < LOAD_X + LOAD_W && tp.py >= LOAD_Y && tp.py < LOAD_Y + LOAD_H) { sel = MENU_LOAD; confirm = true; }
 	}
 	if (sel != prev) { t_on = 0.0f; ui_play(UI_SELECT); }
-	if (confirm && sel == 0) { state = 1; ui_play(UI_OK); }
+	if (confirm && sel == 0) { in_sub = true; sub_sel = 0; t_sub = 0.0f; t_on = 0.0f; ui_play(UI_OK); } /* opens the Survivor Mode submenu */
 	if (confirm && (sel == 1 || sel == 2)) ui_play(UI_NO); /* modes not ported yet: locked-item sound */
 	if (confirm && sel == 3) { in_options = true; opt_sel = 0; ui_play(UI_OK); }
-	if (confirm && sel == MENU_LOAD) { if (game_save_exists()) { state = 1; ui_play(UI_OK); } else ui_play(UI_NO); }
 	return -1;
 }
 
@@ -318,17 +344,16 @@ void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 		font_draw(msg, 160 - font_width(msg, 0.5f) / 2, 225, 0.9f, 0.5f, C2D_Color32(255, 220, 120, 255));
 	}
 	if (in_options) options_draw();
+	else if (in_sub)
+		for (int i = 0; i < SUB_ITEMS; i++) {
+			if (i == sub_sel) layout_draw(LAYOUT_SUB_ON + i, t_on, MENU_SCALE, MENU_SCALE, MENU_OX, MENU_OY);
+			else layout_draw(LAYOUT_SUB_OFF + i, t_sub, MENU_SCALE, MENU_SCALE, MENU_OX, MENU_OY);
+		}
 	else if (tm >= 0.0f)
 		for (int i = 0; i < MENU_ITEMS; i++) {
 			if (i == sel) layout_draw(LAYOUT_ITEM_ON + i, t_on, MENU_SCALE, MENU_SCALE, MENU_OX, MENU_OY);
 			else layout_draw(LAYOUT_ITEM_OFF + i, tm, MENU_SCALE, MENU_SCALE, MENU_OX, MENU_OY);
 		}
-	if (!in_options && tm >= 0.0f) { /* 3DS Load Game entry under the original four (its own save slot) */
-		bool on = sel == MENU_LOAD, have = game_save_exists();
-		ui_bar(LOAD_X, LOAD_Y, LOAD_W, LOAD_H, on);
-		static const char *t = "Load Game";
-		u32 ink = on ? C2D_Color32(255, 255, 255, 255) : C2D_Color32(0x3a, 0x2c, 0x1e, have ? 255 : 110);
-		font_draw(t, LOAD_X + LOAD_W / 2 - font_width(t, 0.7f) / 2, LOAD_Y + 3, 0.5f, 0.7f, ink);
-	}
+
 	if (fade) C2D_DrawRectSolid(0, 0, 0.9f, 320, 240, C2D_Color32(0, 0, 0, fade));
 }

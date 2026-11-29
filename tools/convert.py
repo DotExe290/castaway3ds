@@ -88,6 +88,8 @@ TITLE_GROUPS = [
     36,           # TIT_C_KONAMI, TIT_LOGO, TIT_LIGHT
     0, 2, 4, 6,   # menu items, unselected: Survivor Mode, Treasure Hunt, Mini-Games, Options
     1, 3, 5, 7,   # the same items, selected ("ON" animation)
+    8, 10, 14, 20,  # Survivor Mode submenu, unselected: New as Aidan, New as Lucy, Load Game, Back
+    9, 11, 15, 21,  # the same, selected
 ]
 TITLE_MAX_W = 1024  # tex3ds atlas limit; TIT_LIGHT (854x480) is halved to fit
 
@@ -107,7 +109,7 @@ def title_sheet():
             if w > TITLE_MAX_W // 2:
                 w, h, px = tpl.resize(w, h, px, w // 2, h // 2)
             sprites.append((w, h, px))
-        elems = cae.parse(d, sub[1][1])
+        elems = [e for e in cae.parse(d, sub[1][1]) if e["keys"]]  # some submenu pieces have no keyframes (unused)
         lay += struct.pack("<I", len(elems))
         for e in elems:
             # CAE id 30 appears only on TIT_LIGHT (value 8): drawn additively over the scene behind the title

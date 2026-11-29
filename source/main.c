@@ -335,7 +335,9 @@ static void game_draw(void)
 	 * shortcut: radius and lift chosen to fit Aidan (~28 units tall, CAM_OFS_Y 25); the Wii character shadow draw is
 	 * not traced (makeShadow at 0x800d438c is a projected minigame shadow). Upgrade once its caller is found. */
 	Mtx_Identity(&model);
-	Mtx_Translate(&model, pc.x, pc.y + SHADOW_LIFT, pc.z, true);
+	float shadow_y = pc.y; /* on the ground under him, not up the wall with him while climbing */
+	ground_height(pc.x, pc.z, pc.y + 1.0f, &shadow_y);
+	Mtx_Translate(&model, pc.x, shadow_y + SHADOW_LIFT, pc.z, true);
 	Mtx_Scale(&model, SHADOW_R, 1.0f, SHADOW_R);
 	Mtx_Multiply(&mv, &view, &model);
 	render_set_alpha(SHADOW_ALPHA);
