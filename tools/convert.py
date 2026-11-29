@@ -291,7 +291,8 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              "climb01": "PC_ACT_CLIMB01", "climb02": "PC_ACT_CLIMB02", "jumpdown": "PC_ACT_JUMPDOWN"}
 # Aidan's item lines, Text/ENG/TextLink.bin section 1 by index: bag full, can't eat raw, empty bottle
 ITEM_MESSAGES = (65, 73, 74)
-CLIMB_CLIPS = {"climb_drop": 6, "ledge_up": 3,
+CLIMB_CLIPS = {# ledges by height (root trans keys): up 10 = 3, up 20 = 5, down 10 = 4, down 20 = 6
+               "ledge_up": 3, "ledge_up_high": 5, "ledge_down": 4, "climb_drop": 6,
                # wall: motions the movement dispatcher FUN_8004e66c groups for states 29 / 27: grab (12), the two
                # alternating strokes (13, 14: the Wii swings left and right controller), pull over the top (15, state 25 -> motion 0xe)
                "climb_grab": 12, "climb_l": 13, "climb_r": 14, "climb_top": 15,

@@ -72,6 +72,7 @@ enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
 static struct { float x, y, z, yaw, anim_t; bool moving; Expr expr; } pc;
 #define STEP_VOLUME 0.25f
 #define STEP_UP     5.0f  /* largest ground rise per movement step (higher = a ledge to climb with A) */
+#define CAM_LOCK_BLEND 0.12f /* shortcut: per-frame swing behind Aidan while climbing, by eye (3DS-only aid) */
 #define STEP_DOWN   6.0f  /* largest drop walked off (deeper = climb down with A) */
 #define STEP_DELAY  0.15f /* s of running before the first step sound */
 #define TYPE_SPEED  1.0f
@@ -156,7 +157,9 @@ static void game_update(u32 down, u32 held)
 	hidCircleRead(&cp);
 	if (reading) cp.dx = cp.dy = 0;
 	float dx = 0, dz = 0;
-	if (down & KEY_ZL) {
+	bool cam_lock = climb_cam_lock(); /* climbing a wall / high ledge: camera behind him, no first person */
+	if (cam_lock) fp = false;
+	if ((down & KEY_ZL) && !cam_lock) {
 		fp = !fp;
 		if (fp) { fp_yaw = pc.yaw; fp_pitch = 0.0f; }
 		sound_play(fp ? snd_fp_on : snd_fp_off, CH_FP, false, 1.0f);
@@ -234,11 +237,12 @@ static void game_update(u32 down, u32 held)
 		float target = atan2f(dx, dz);
 		pc.yaw += wrap_angle(target - pc.yaw) * PC_TURN_BLEND;
 	}
-	if (down & KEY_L) cam_yaw = pc.yaw + TWO_PI / 2; /* recentre behind the player */
+	if (cam_lock) cam_yaw += wrap_angle(pc.yaw + TWO_PI / 2 - cam_yaw) * CAM_LOCK_BLEND; /* smooth swing behind him */
+	else if (down & KEY_L) cam_yaw = pc.yaw + TWO_PI / 2; /* recentre behind the player */
 	if (fp) cam_yaw = fp_yaw + TWO_PI / 2; /* third person resumes behind the view direction */
 	circlePosition cs;
 	hidCstickRead(&cs);
-	if (abs(cs.dx) > PAD_DEADZONE) {
+	if (abs(cs.dx) > PAD_DEADZONE && !cam_lock) {
 		float turn = (cs.dx / 146.0f) * settings.cam_sens * CSTICK_DEG_PER_STEP * (TWO_PI / 360.0f);
 		cam_yaw -= settings.invert_x ? -turn : turn;
 	}

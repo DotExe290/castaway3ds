@@ -82,6 +82,7 @@ enum { CLIMB_NONE, CLIMB_UP, CLIMB_DOWN };
 bool climb_load(Skel *player);
 int climb_action(float px, float py, float pz, float yaw);
 bool climb_active(void);
+bool climb_cam_lock(void);
 int climb_press(float px, float py, float pz, float yaw);
 bool climb_update(float *x, float *y, float *z, float *yaw, const Anim **anim, float *t); /* kind picked up or -1; event = what happened */
 void items_draw(const C3D_Mtx *view);

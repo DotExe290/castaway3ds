@@ -5,7 +5,7 @@
  *    or, standing on one, drops down off it.
  * Motions, Character/chr_mot_12.bin set 0 (clip = motion id + 1). FUN_8004e66c: player states 28-30 play motions
  * 0xb-0xd (clips 12-14: grab, strokes), state 25 plays 0xe (clip 15: pull over the vine top; it starts from the
- * stroke pose and its root stays level, so the code lifts him). Clip 3 (root rises 10, forward 8.5) is the
+ * stroke pose; its 'trans' node lifts him 20 and carries him 8 in). Clip 3 (root rises 10, forward 8.5) is the
  * Aidan-height ledge climb; clip 6 drops down from a ledge.
  * shortcut: rise per stroke, the ledge heights, the 3DS one-press-per-stroke control and the reach distances are by eye;
  * the Wii climb state code (which sets those states) is not traced yet. */
@@ -19,8 +19,6 @@
 #define BACK_OFF    5.0f  /* wall: hanging distance from the wall line */
 #define TOP_IN      10.0f /* how far onto the top Aidan stands after climbing */
 #define WALL_DROP   10.0f /* ground drop that marks the wall inside a box */
-#define STROKE_DY   6.0f  /* height gained per stroke */
-#define HANG_REACH  18.0f /* hands above the feet while hanging: pull over once they clear the top */
 #define CLIMB_SPEED 1.8f  /* user: quicker; a press during a stroke queues the next */
 #define LEDGE_MIN   5.0f  /* up: = STEP_UP in main.c */
 #define DROP_MIN    6.0f  /* down: = STEP_DOWN in main.c */
@@ -30,18 +28,22 @@
 typedef struct { float min[3], max[3]; int axis; float wall, low_dir, top, bottom; } Box; /* low_dir: +1/-1 along axis */
 static Box box[MAX_BOX];
 static int nbox;
-static Anim *a_grab, *a_stroke[2], *a_top, *a_drop, *a_ledge;
-static float ledge_dy, ledge_dz; /* root travel of the pull-up (clip 3), posed model space */
+/* A motion and its root travel. The model's 'trans' node (clip 3: Bip01 itself) carries the move, so the pose already
+ * shows it: Aidan's position stays put during a clip and takes its travel when it ends. The clips come in two
+ * heights, about 10 and 20 (trans keys): up 3 / 5, down 4 / 6; the wall pull-over 15 lifts 20 and carries 8 in. */
+typedef struct { Anim *a; float d[3]; } Clip;
+static Clip k_grab, k_stroke[2], k_top, k_up[2], k_down[2];
 enum { ST_NONE, ST_GRAB, ST_WALL, ST_STROKE, ST_TOP, ST_DROP, ST_LEDGE };
 static struct {
 	int st, b, side;
-	float t, x, y, z, yaw, y0, y1, x1, z1; /* y0 -> y1 height and (x1, z1) end point of the current move */
+	float t, x, y, z, yaw, r; /* r: height the clip's travel misses, eased in over the clip */
+	const Clip *m;
 	bool queued;
 } c;
 
 static float gy(float x, float z, float from) { float y = -1e9f; ground_height(x, z, from, &y); return y; }
 
-/* Root (Bip01) travel of a clip from its first to its last frame, in the posed model's space. */
+/* Root (Bip01, under 'trans') travel of a clip from its first to its last frame, in the posed model's space. */
 static void root_travel(Skel *s, const Anim *a, float out[3])
 {
 	float p0[3] = {0}, p1[3] = {0};
@@ -52,15 +54,20 @@ static void root_travel(Skel *s, const Anim *a, float out[3])
 	for (int i = 0; i < 3; i++) out[i] = p1[i] - p0[i];
 }
 
+static bool clip_load(Clip *k, Skel *player, const char *path)
+{
+	if (!(k->a = anim_load(path))) return false;
+	root_travel(player, k->a, k->d);
+	return true;
+}
+
 bool climb_load(Skel *player)
 {
-	if (!(a_grab = anim_load("romfs:/anim/climb_grab.canm")) || !(a_stroke[0] = anim_load("romfs:/anim/climb_l.canm"))
-	    || !(a_stroke[1] = anim_load("romfs:/anim/climb_r.canm")) || !(a_top = anim_load("romfs:/anim/climb_top.canm"))
-	    || !(a_drop = anim_load("romfs:/anim/climb_drop.canm")) || !(a_ledge = anim_load("romfs:/anim/ledge_up.canm")))
+	if (!clip_load(&k_grab, player, "romfs:/anim/climb_grab.canm") || !clip_load(&k_stroke[0], player, "romfs:/anim/climb_l.canm")
+	    || !clip_load(&k_stroke[1], player, "romfs:/anim/climb_r.canm") || !clip_load(&k_top, player, "romfs:/anim/climb_top.canm")
+	    || !clip_load(&k_up[0], player, "romfs:/anim/ledge_up.canm") || !clip_load(&k_up[1], player, "romfs:/anim/ledge_up_high.canm")
+	    || !clip_load(&k_down[0], player, "romfs:/anim/ledge_down.canm") || !clip_load(&k_down[1], player, "romfs:/anim/climb_drop.canm"))
 		return false;
-	float d[3];
-	root_travel(player, a_ledge, d);
-	ledge_dy = d[1]; ledge_dz = d[2];
 	size_t n;
 	u8 *f = read_file("romfs:/stage/area00_climb.bin", &n);
 	if (!f || n < 8 || memcmp(f, "CCLB", 4)) { free(f); return false; }
@@ -123,16 +130,23 @@ int climb_action(float px, float py, float pz, float yaw)
 }
 
 bool climb_active(void) { return c.st != ST_NONE; }
+/* the wall climb and the high ledges: the camera swings behind Aidan and stays there (main.c) */
+bool climb_cam_lock(void)
+{
+	return c.st == ST_GRAB || c.st == ST_WALL || c.st == ST_STROKE || c.st == ST_TOP
+	       || ((c.st == ST_LEDGE || c.st == ST_DROP) && (c.m == &k_up[1] || c.m == &k_down[1]));
+}
 
 static void face(const Box *b, float dir) /* dir: +1 = towards +axis */
 {
 	c.yaw = b->axis == 0 ? (dir > 0 ? (float)M_PI / 2 : -(float)M_PI / 2) : (dir > 0 ? 0.0f : (float)M_PI);
 }
 
-static void begin(int st, float y1, float x1, float z1)
-{
-	c.st = st; c.t = 0; c.y0 = c.y; c.y1 = y1; c.x1 = x1; c.z1 = z1;
-}
+static void begin(int st, const Clip *m, float r) { c.st = st; c.m = m; c.t = 0; c.r = r; }
+
+/* the up / down clip nearer the height h (shortcut: split halfway between the clips' 10 and 20; the Wii's ledge
+ * height test is not traced) */
+static const Clip *pick(Clip k[2], float h) { return fabsf(h) <= 15.0f ? &k[0] : &k[1]; }
 
 /* A pressed. Returns the climb sound to play: 1 grab / stroke, 2 pull over, 3 drop, 0 none. */
 int climb_press(float px, float py, float pz, float yaw)
@@ -141,16 +155,15 @@ int climb_press(float px, float py, float pz, float yaw)
 	if (c.st == ST_WALL) {
 		const Box *b = &box[c.b];
 		/* the top where Aidan is, not the box's middle line: the cliff edge isn't level along the box */
-		float in = (ledge_dz > TOP_IN ? ledge_dz : TOP_IN) + BACK_OFF;
-		float tx = c.x - (b->axis == 0 ? b->low_dir * in : 0), tz = c.z - (b->axis == 2 ? b->low_dir * in : 0);
-		float top = gy(tx, tz, b->max[1] + 50.0f);
+		float in = k_top.d[2] > TOP_IN ? k_top.d[2] : TOP_IN;
+		float top = gy(c.x + sinf(c.yaw) * in, c.z + cosf(c.yaw) * in, b->max[1] + 50.0f);
 		if (top < b->bottom) top = b->top;
-		if (c.y + STROKE_DY + HANG_REACH >= top) { /* hands at the edge: pull up over it (clip 3's own lift) */
-			begin(ST_TOP, top, tx, tz); /* clip 15 keeps its root level: the code lifts him (see climb_update) */
+		if (c.y + k_stroke[0].d[1] + k_top.d[1] >= top) { /* close enough that the pull-over reaches the top */
+			begin(ST_TOP, &k_top, top - c.y - k_top.d[1]);
 			return 2;
 		}
 		c.side ^= 1;
-		begin(ST_STROKE, c.y + STROKE_DY, c.x, c.z);
+		begin(ST_STROKE, &k_stroke[c.side], 0.0f);
 		return 1;
 	}
 	if (c.st != ST_NONE) return 0;
@@ -162,20 +175,22 @@ int climb_press(float px, float py, float pz, float yaw)
 		float along = b->wall + b->low_dir * BACK_OFF;
 		if (b->axis == 0) c.x = along; else c.z = along;
 		c.y = b->bottom;
+		c.side = 1; /* the grab ends in clip 13's first pose, so the first stroke is clip 13 */
 		face(b, -b->low_dir);
-		begin(ST_GRAB, c.y, c.x, c.z);
+		begin(ST_GRAB, &k_grab, 0.0f);
 		return 1;
 	}
-	if ((i = find_box(px, py, pz, false)) >= 0) { /* climb down the wall: drop over the edge */
+	if ((i = find_box(px, py, pz, false)) >= 0) { /* down off the wall top: the high drop from just behind the edge */
 		const Box *b = &box[i];
-		float along = b->wall + b->low_dir * BACK_OFF * 2;
+		float along = b->wall - b->low_dir * 2.0f;
+		if (b->axis == 0) c.x = along; else c.z = along;
 		face(b, b->low_dir);
-		begin(ST_DROP, b->bottom, b->axis == 0 ? along : px, b->axis == 2 ? along : pz);
+		begin(ST_DROP, &k_down[1], b->bottom - c.y - k_down[1].d[1]);
 		return 3;
 	}
 	float tx, tz, h = ledge_ahead(px, py, pz, yaw, &tx, &tz);
-	if (h > 0) { begin(ST_LEDGE, py + h - ledge_dy, tx, tz); return 1; } /* the motion lifts ledge_dy; the rest is eased in */
-	if (h < 0) { begin(ST_DROP, py + h, tx, tz); return 3; }
+	if (h > 0) { const Clip *m = pick(k_up, h); begin(ST_LEDGE, m, h - m->d[1]); return 1; }
+	if (h < 0) { const Clip *m = pick(k_down, h); begin(ST_DROP, m, h - m->d[1]); return 3; }
 	return 0;
 }
 
@@ -183,35 +198,32 @@ int climb_press(float px, float py, float pz, float yaw)
 bool climb_update(float *x, float *y, float *z, float *yaw, const Anim **anim, float *t)
 {
 	if (c.st == ST_NONE) return false;
-	const Anim *a = c.st == ST_GRAB ? a_grab : c.st == ST_STROKE ? a_stroke[c.side] : c.st == ST_TOP ? a_top
-	              : c.st == ST_DROP ? a_drop : c.st == ST_LEDGE ? a_ledge : a_stroke[c.side];
-	if (c.st == ST_WALL) { *anim = a; *t = anim_length(a) * 0.999f; } /* hang in the last stroke's end pose */
-	else {
-		c.t += CLIMB_SPEED / 30.0f;
-		float len = anim_length(a), k = c.t / len < 1.0f ? c.t / len : 1.0f;
-		*anim = a; *t = c.t < len ? c.t : len * 0.999f;
-		/* move along with the motion: height first half for drops (over the edge), whole clip otherwise */
-		float kh = c.st == ST_DROP ? (k < 0.5f ? 0.0f : (k - 0.5f) * 2.0f) : c.st == ST_TOP ? (k < 0.6f ? k / 0.6f : 1.0f) : k;
-		float py = c.y0 + (c.y1 - c.y0) * kh;
-		/* the ledge climb (clip 3) carries him forward in its root; the vine pull-over (15) doesn't, so slide him over the edge */
-		float slide = c.st == ST_DROP ? k : c.st == ST_TOP ? (k < 0.4f ? 0.0f : (k - 0.4f) / 0.6f) : c.st == ST_LEDGE && c.t >= len ? 1.0f : 0.0f;
-		float px = c.x + (c.x1 - c.x) * slide;
-		float pz = c.z + (c.z1 - c.z) * slide;
-		if (c.t >= len) {
-			c.x = px; c.y = py; c.z = pz;
-			if (c.st == ST_GRAB || c.st == ST_STROKE) {
-				c.st = ST_WALL;
-				if (c.queued) { c.queued = false; climb_press(c.x, c.y, c.z, c.yaw); }
-			} else {
-				if (c.st == ST_LEDGE) c.y += ledge_dy; /* the clip ended standing ledge_dy higher */
-				c.st = ST_NONE;
-				ground_height(c.x, c.z, c.y + LEDGE_MAX, &c.y); /* land on the surface even if it rises past the edge */
-				px = c.x; py = c.y; pz = c.z; /* hand back the landed spot, not this frame's mid-motion height */
-			}
-		}
-		*x = px; *y = py; *z = pz; *yaw = c.yaw;
+	*yaw = c.yaw;
+	if (c.st == ST_WALL) { /* hang: the next stroke's first pose (no root travel yet) */
+		*anim = k_stroke[c.side ^ 1].a; *t = 0.0f;
+		*x = c.x; *y = c.y; *z = c.z;
 		return true;
 	}
-	*x = c.x; *y = c.y; *z = c.z; *yaw = c.yaw;
+	c.t += CLIMB_SPEED / 30.0f;
+	float len = anim_length(c.m->a);
+	if (c.t < len) {
+		*anim = c.m->a; *t = c.t;
+		*x = c.x; *y = c.y + c.r * (c.t / len); *z = c.z;
+		return true;
+	}
+	/* clip done: take its travel (forward = facing), then show the next pose rather than the end one again */
+	float fx = sinf(c.yaw), fz = cosf(c.yaw);
+	c.x += fx * c.m->d[2]; c.z += fz * c.m->d[2]; c.y += c.m->d[1] + c.r;
+	bool up = c.st != ST_DROP;
+	if (c.st == ST_GRAB || c.st == ST_STROKE) {
+		c.st = ST_WALL;
+		if (c.queued) { c.queued = false; climb_press(c.x, c.y, c.z, c.yaw); }
+	} else {
+		c.st = ST_NONE;
+		ground_height(c.x, c.z, c.y + (up ? LEDGE_MAX : DROP_MIN), &c.y); /* stand on the surface it landed on */
+	}
+	*x = c.x; *y = c.y; *z = c.z;
+	if (c.st == ST_NONE) return false;
+	*anim = c.st == ST_WALL ? k_stroke[c.side ^ 1].a : c.m->a; *t = 0.0f; /* a queued press may have started the next one */
 	return true;
 }
