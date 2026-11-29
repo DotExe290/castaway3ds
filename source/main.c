@@ -60,7 +60,9 @@ static Anim *anim_stand, *anim_run, *anim_pick[3], *anim_push[3];
  * push gesture (user). shortcut: the reach to start a push is a 3DS stand-in (the Wii trigger is not traced). */
 #define PUSHES_NEEDED 5
 #define PUSH_REACH    24.0f
-enum { PU_OFF, PU_START, PU_WAIT, PU_PUSH, PU_END };
+enum { PU_OFF, PU_START, PU_WAIT, PU_PUSH, PU_END, PU_FALL };
+#define LOG_PUSHED_FRAME 105.0f /* roll motion (stage entry 68): slides forward until here, then rolls off and falls */
+#define LOG_REST_FRAME   198.0f
 static struct { int phase, n; float t; bool taught; } pu;
 
 /* Picking something up: Aidan's crouch set from Character/chr_mot_12.bin, motions 9 / 10 / 11 (down, hold, up),
@@ -333,12 +335,36 @@ static void game_update(u32 down, u32 held)
 		const Anim *pa = pu.phase == PU_PUSH ? anim_push[1] : pu.phase == PU_END ? anim_push[2] : anim_push[0];
 		float len = anim_length(pa);
 		a = pa; at = pu.phase == PU_WAIT ? len * 0.999f : (pu.t < len ? pu.t : len * 0.999f); loop = false;
-		if (pu.phase != PU_WAIT && pu.t >= len) {
+		if (pu.phase == PU_PUSH) { /* this push carries the log its share of the slide; Aidan steps along behind it */
+			float o0[3], o1[3], k = pu.t / len;
+			log_offset(o0);
+			log_set_frame(LOG_PUSHED_FRAME * (pu.n + (k < 1.0f ? k : 1.0f)) / PUSHES_NEEDED);
+			log_offset(o1);
+			pc.x += o1[0] - o0[0]; pc.z += o1[2] - o0[2];
+		}
+		if (pu.phase == PU_FALL) { /* off the edge and down to the beach, watched from behind Aidan */
+			a = anim_stand; at = pc.anim_t; loop = true;
+			log_set_frame(log_frame() + 2.0f); /* 60 Hz motion frames at 30 fps */
+			if (log_frame() >= LOG_REST_FRAME) { pu.phase = PU_OFF; log_set_down(true); want_scene = 5; } /* scene 0005 */
+		} else if (pu.phase != PU_WAIT && pu.t >= len) {
 			if (pu.phase == PU_START) pu.phase = PU_WAIT;
 			else if (pu.phase == PU_PUSH) { pu.phase = ++pu.n >= PUSHES_NEEDED ? PU_END : PU_WAIT; pu.t = 0.0f; }
-			else { pu.phase = PU_OFF; log_set_down(true); want_scene = 5; } /* scene 0005: the log rolls down */
+			else { pu.phase = PU_FALL; log_set_frame(LOG_PUSHED_FRAME); }
 		}
 	}
+#ifdef DEBUG_PC_CLIPS /* debug: Aidan plays each of his 90 clips (chr_mot_12 set 0) for 2.5 s, number on screen */
+	{
+		static Anim *clip[90];
+		static float ct;
+		static int ck = -1;
+		if (ck < 0) { ck = 0; }
+		if (!clip[ck]) { char pth[40]; snprintf(pth, sizeof(pth), "romfs:/anim/pc_%02d.canm", ck); clip[ck] = anim_load(pth); } /* loaded as reached */
+		ct += 1.0f / 30.0f;
+		if (ct >= 2.5f) { ct = 0.0f; ck = (ck + 1) % 90; }
+		if (clip[ck]) { a = clip[ck]; at = ct; loop = true; }
+		dbg_hobo_clip = ck;
+	}
+#endif
 	skel_pose(player, a, at, loop);
 	/* Footsteps: PC_ACT_WALK09 each time a foot bone reaches the bottom of its stride in the run motion.
 	 * shortcut: contact read from the posed feet and the volume set by ear; the Wii's own PC_ACT_WALK* trigger
@@ -479,8 +505,11 @@ static void game_draw(void)
 	if (paused) pause_draw();
 	else {
 		hud_badge_draw(fp, zl_held);
+#ifdef AUTOSTART_LOG
+		{ extern void log_debug(char *, int); char m[96]; log_debug(m, sizeof(m)); font_draw(m, 4, 224, 0.95f, 0.45f, C2D_Color32(255, 255, 0, 255)); }
+#endif
 		if (fp && fp_blend >= 1.0f && fp_aim >= 0) hud_aim_draw(NULL); /* "Coconut Tree" */
-#ifdef DEBUG_HOBO_CLIPS
+#if defined(DEBUG_HOBO_CLIPS) || defined(DEBUG_PC_CLIPS)
 		{ char m[16]; snprintf(m, sizeof(m), "clip %02d", dbg_hobo_clip); font_draw(m, 300, 6, 0.95f, 0.9f, C2D_Color32(255, 255, 0, 255)); }
 #endif
 		if (sh.on && !sh.taught && ui_tree_tutorial()[0]) ui_tutorial(ui_tree_tutorial()); /* first time: how to shake */

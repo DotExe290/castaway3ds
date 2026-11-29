@@ -257,6 +257,7 @@ void skel_pose(Skel *s, const Anim *a, float t, bool loop)
 		memcpy(out[v].rgba, sv->rgba, 4);
 	}
 	GSPGPU_FlushDataCache(out, s->nvert * sizeof(Vertex));
+	s->mesh.vbo = out; /* CPU readers (ground lifts, bounds) see the pose just skinned */
 	BufInfo_Init(&s->mesh.buf);
 	BufInfo_Add(&s->mesh.buf, out, sizeof(Vertex), 4, 0x3210);
 }

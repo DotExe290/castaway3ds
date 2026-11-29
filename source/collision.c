@@ -107,6 +107,8 @@ static bool ground_query(float x, float z, float from_y, float *out_y, u32 *out_
 
 bool ground_height(float x, float z, float from_y, float *out_y)
 {
+	float cut;
+	if (log_cut(x, z, &cut) && from_y > cut) from_y = cut; /* the rolled-away log's spot: the floor under it */
 	bool ok = ground_query(x, z, from_y, out_y, NULL);
 	float ly;
 	if (log_ground(x, z, from_y, &ly) && (!ok || ly > *out_y)) { *out_y = ly; ok = true; } /* the fallen log's top */

@@ -5,12 +5,16 @@
 #include "common.h"
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 
 static Skel *lg;
 static Anim *roll;
 static float W[12];        /* layout world matrix, rows of 4 */
 static bool down, box_ok;
+static float frame;        /* 60 Hz frame into the roll motion: 0..105 pushed along, 105..150 falls, settles by 198 */
 static float box[6];       /* fallen log world bounds: min xyz, max xyz */
+static float up_box[6];    /* standing log world bounds (frame 0) */
+static bool up_ok;
 
 bool log_load(void)
 {
@@ -23,10 +27,25 @@ bool log_load(void)
 }
 
 bool log_is_down(void) { return down; }
-void log_set_down(bool d) { down = d; box_ok = false; }
+void log_set_down(bool d) { down = d; box_ok = false; frame = d ? 198.0f : 0.0f; }
+void log_set_frame(float f) { frame = f; }
+float log_frame(void) { return frame; }
 void log_center(float out[3]) { out[0] = W[3]; out[1] = W[7]; out[2] = W[11]; }
 
-static void pose(void) { skel_pose(lg, roll, down ? anim_length(roll) * 0.999f : 0.0f, false); }
+static void pose(void)
+{
+	float t = frame / 60.0f, len = anim_length(roll);
+	skel_pose(lg, roll, t < len ? t : len * 0.999f, false);
+}
+
+/* How far the log has moved from its layout place (world space), for Aidan to follow it while pushing. */
+void log_offset(float out[3])
+{
+	float p0[3] = {0}, p[3] = {0}, f = frame;
+	frame = 0.0f; pose(); skel_bone_pos(lg, "OBJ_M_rolltree01", p0);
+	frame = f; pose(); skel_bone_pos(lg, "OBJ_M_rolltree01", p);
+	for (int r = 0; r < 3; r++) out[r] = W[r * 4] * (p[0] - p0[0]) + W[r * 4 + 1] * (p[1] - p0[1]) + W[r * 4 + 2] * (p[2] - p0[2]);
+}
 
 static void world_box(void)
 {
@@ -46,6 +65,9 @@ static void world_box(void)
 
 void log_draw(const C3D_Mtx *view)
 {
+	if (!up_ok) { /* the standing log's bounds, once */
+		float f = frame; frame = 0.0f; pose(); world_box(); memcpy(up_box, box, sizeof(box)); up_ok = true; frame = f; box_ok = false;
+	}
 	pose();
 	if (down && !box_ok) world_box();
 	C3D_Mtx model, mv;
@@ -61,5 +83,25 @@ bool log_ground(float x, float z, float from_y, float *y)
 	if (!down || !box_ok) return false;
 	if (x < box[0] || x > box[3] || z < box[2] || z > box[5] || box[4] > from_y) return false;
 	*y = box[4];
+	return true;
+}
+
+#ifdef AUTOSTART_LOG
+/* debug: the posed log's world bounds this frame */
+void log_debug(char *out, int n)
+{
+	pose();
+	world_box();
+	snprintf(out, n, "log %.0f %.0f %.0f / %.0f %.0f %.0f nb %d", box[0], box[1], box[2], box[3], box[4], box[5], skel_mesh(lg)->nbatch);
+	box_ok = down;
+}
+#endif
+
+/* The standing log is also baked into the island's ground mesh (COL_base01). Once it has rolled away, ground queries
+ * over its old place start just under its bottom, so the baked log is skipped (cut = the height to query from). */
+bool log_cut(float x, float z, float *cut)
+{
+	if (!down || !up_ok || x < up_box[0] || x > up_box[3] || z < up_box[2] || z > up_box[5]) return false;
+	*cut = up_box[1] + 0.5f;
 	return true;
 }
