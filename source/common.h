@@ -211,6 +211,7 @@ void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom);
 bool scene_load(const char *id);
 void scene_unload(void); /* frees the scene's models (call when play resumes: the pause art needs the memory) */
 bool scene_update(float dt);
+void scene_set_extra(void (*fn)(const C3D_Mtx *view)); /* draw game objects with the stage */
 void scene_set_sky(const float w[4]); /* time-of-day sky weights for in-game scenes */
 bool scene_actor_pos(int kind, float out[3], float *yaw); /* character kind 0 Aidan / 2 Hobo in the current cut */
 void scene_draw(C3D_RenderTarget *top, const Mesh *stage, const Mesh *objs); /* objs: placed trees and shadows, may be NULL */

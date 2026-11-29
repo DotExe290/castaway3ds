@@ -45,6 +45,8 @@ static int cut;
 static float t, fade, far_plane;
 static float sky_w[4] = { 0.0f, 1.0f, 0.0f, 0.0f }; /* in-game scenes: the island's time-of-day sky weights */
 void scene_set_sky(const float w[4]) { memcpy(sky_w, w, sizeof(sky_w)); }
+static void (*extra_draw)(const C3D_Mtx *view); /* game objects drawn with the stage (the log) */
+void scene_set_extra(void (*fn)(const C3D_Mtx *view)) { extra_draw = fn; }
 static bool fade_white, done;
 static const char *subtitle;
 static int subtitle_speaker = -1;
@@ -330,6 +332,7 @@ void scene_draw(C3D_RenderTarget *top, const Mesh *stage, const Mesh *objs)
 		if (under) C3D_CullFace(GPU_CULL_NONE);
 		render_texanim(0, false);
 		if (objs) render_mesh(objs, &view);
+		if (extra_draw) extra_draw(&view);
 		sea_draw(&view);
 		light_mix(1, sky_w, lit);
 		render_set_light(lit);

@@ -391,7 +391,7 @@ static void game_update(u32 down, u32 held)
 		} else if (pu.phase != PU_WAIT && pu.t >= len) {
 			if (pu.phase == PU_START) pu.phase = PU_WAIT;
 			else if (pu.phase == PU_PUSH) { pu.phase = ++pu.n >= PUSHES_NEEDED ? PU_END : PU_WAIT; pu.t = 0.0f; }
-			else { pu.phase = PU_FALL; log_set_frame(LOG_PUSHED_FRAME); }
+			else { pu.phase = PU_OFF; log_set_frame(LOG_PUSHED_FRAME); want_scene = 10; } /* log state 2: scenes 0010, 0005, 0006 (FUN_8018cab4 step 5) */
 		}
 	}
 #ifdef DEBUG_PC_CLIPS /* debug: Aidan plays each of his 90 clips (chr_mot_12 set 0) for 2.5 s, number on screen */
@@ -749,6 +749,7 @@ static bool game_load(void)
 static bool scene_finish(void) /* true = back to play */
 {
 	int was = scene_ingame;
+	if (was == 10) { log_set_down(true); if (scene_load("0005")) { scene_ingame = 5; return false; } }
 	if (was == 5 && scene_load("0006")) { scene_ingame = 6; return false; }
 	float p[3], yaw;
 	if (was == 6 && scene_actor_pos(0, p, &yaw)) {
@@ -773,6 +774,7 @@ static void scene_frame(bool on_stage)
 	float w[4] = { 0.0f, 1.0f, 0.0f, 0.0f }; /* the opening's beach: clear day */
 	if (scene_ingame) survival_sky_weights(w); /* in-game scenes: the island's time of day */
 	scene_set_sky(w);
+	scene_set_extra(scene_ingame ? log_draw : NULL); /* the stage's log object (0010 watches it fall) */
 	scene_draw(top, on_stage ? &stage : NULL, &stage_objs);
 	if (intro_fade > 0.0f) {
 		C2D_Prepare();
@@ -971,6 +973,10 @@ int main(void)
 			if (down & KEY_START) break;
 		} else if (st == ST_SCENE) {
 			/* START skips the current scene (3DS convenience; the Wii skip input is not ported yet) */
+			if (scene_ingame == 10 && !log_is_down()) { /* the stage's log (object 0xf) falls during 0010: frames 105 -> 198, 60 Hz */
+				log_set_frame(log_frame() + 2.0f);
+				if (log_frame() >= LOG_REST_FRAME) log_set_down(true);
+			}
 			if (!scene_ingame && skip_pressed(down)) { scene_unload(); game_start(); st = ST_GAME; } /* 3DS: skip the whole opening */
 #ifdef AUTOSTART_FREEZE
 			else if (!scene_update(0.0f)) {
@@ -988,10 +994,9 @@ int main(void)
 		} else if (xf_to > 0) { /* fading out of play into an in-game scene */
 			xfade += 1.0f / (30.0f * XFADE_SECONDS);
 			if (xfade >= 1.0f) {
-				static const char *const id[] = { "", "0001", "0002", "", "", "0005", "0006" };
+				static const char *const id[] = { "", "0001", "0002", "", "", "0005", "0006", "", "", "", "0010" };
 				xfade = 1.0f;
-				if (xf_to == 5) survival_add_hours(4); /* the log is down: chapter 0 step 5 jumps the clock 4 hours (FUN_8018cab4 -> FUN_800ca758(4)) */
-				if (xf_to < 7 && scene_load(id[xf_to])) { scene_ingame = xf_to; st = ST_SCENE; }
+				if (xf_to < 11 && *id[xf_to] && scene_load(id[xf_to])) { scene_ingame = xf_to; st = ST_SCENE; }
 				xf_to = 0;
 			}
 		} else {
@@ -1022,6 +1027,12 @@ int main(void)
 					float dx = pc.x - lc[0], dz = pc.z - lc[2];
 					/* user: out on the beach, a few steps from the log, so dropping onto it can be tried first */
 					if (pc.y < lc[1] - 12.0f && !climb_active() && dx * dx + dz * dz > SCENE5_AWAY * SCENE5_AWAY) { scene5_pending = false; want_scene = 5; }
+				}
+				if (want_scene == 10 && !xf_to) { /* the log is over the edge: the step jumps the clock 4 h and cuts to 0010 */
+					want_scene = 0;
+					survival_add_hours(4); /* FUN_800ca758(mgr, 4, 0) */
+					if (scene_load("0010")) { scene_ingame = 10; st = ST_SCENE; }
+					else log_set_down(true);
 				}
 				if (want_scene && !ui_start_reading() && pick_t < 0.0f && !xf_to) { xf_to = want_scene; want_scene = 0; }
 				if ((down & KEY_START) && !dig_active() && !sh.on) paused = pause_open(); /* 3DS: START = the Wii pause button */
