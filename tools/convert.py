@@ -307,7 +307,7 @@ ZL_TUTORIAL = 6  # first-person view + Hobo coconut, shown after scene 0002 (ref
 # Wii button icons in the game text -> the 3DS controls this port maps them to
 TUTORIAL_BUTTONS = {"#ba": "A", "#bj": "the Circle Pad", "#bd": "ZL", "#bg": "START", "#bk": "the C-Stick",
                     "#bl": "the Circle Pad"}
-BGM_SOUNDS = {"b_title": "B_TITLE"}
+BGM_SOUNDS = {"b_title": "B_TITLE", "b_search": "B_M01_SEARCH", "b_menu01": "B_MENU01"}  # title, dig minigame, pause menu
 
 def audio():
     """lib_ENG.brsar: every sound is an RSEQ. UI clips are one note on one instrument, so the instrument's DSP-ADPCM
@@ -1047,6 +1047,21 @@ def dig_assets():
             tpl.write_png(png, w, h, px)
             f.write(os.path.basename(png) + "\n")
     tex3ds(["-i", t3s], os.path.join(OUT, "ui", "dig.t3x"))
+    # romfs:/ui/dig_sand.bin: the top sand (MG_Search image 2 at half size) tiled over the 320 x 240 touch screen as raw
+    # RGBA8, rows top-down: the game rubs its alpha away with a soft brush (source/dig.c)
+    w, h, fm, px = ims[2]
+    w2, h2, px = tpl.resize(w, h, px, w // 2, h // 2)
+    raw = bytearray(320 * 240 * 4)
+    for y in range(240):
+        for x in range(320):
+            o = ((y % h2) * w2 + (x % w2)) * 4
+            raw[(y * 320 + x) * 4:(y * 320 + x) * 4 + 4] = px[o:o + 4]
+    with open(os.path.join(OUT, "ui", "dig_sand.bin"), "wb") as f:
+        f.write(raw)
+    # the dig spot's own model: event item 25001 (category 25 = 'Z', sub 1 -> Z_002), item/item.bin entries 398 / 399
+    it = read("item/item.bin"); ie = wiiarc.parse(it)
+    zmb.convert(it[ie[398][1]:ie[398][1] + ie[398][2]], os.path.join(OUT, "item", "dig.cmsh"))
+    tpl_to_t3x(it, ie[399][1], os.path.join(OUT, "item", "dig"))
     with open(os.path.join(OUT, "ui", "tut_dig.txt"), "w", encoding="latin1") as f:
         pages = text_pages(0, 8 - 4)
         f.write(chr(12).join(p.replace("#ba", "A").replace("\n", "|") for p in pages) + "\n")

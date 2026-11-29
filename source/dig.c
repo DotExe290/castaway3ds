@@ -11,20 +11,40 @@
 
 #define DIG_MAX   8
 #define DIG_REACH 18.0f
-#define CELL      8
-#define GW        (320 / CELL)
-#define GH        (240 / CELL)
-#define BRUSH     14.0f
+#define BRUSH     16.0f  /* soft brush radius, px */
+#define TEX_W     512
+#define TEX_H     256
 #define ITEMS     3
 #define ITEM_R    14.0f  /* icon half size on screen */
 #define REVEAL    0.6f   /* share of the sand over an item brushed away before it can be taken */
+#define BGM_CH    23     /* the music channel (BGM) */
 
 typedef struct { float x, y, z; u32 n; u32 kind[9]; u8 ch[9]; u8 pad[3]; } Spot;
 static Spot spot[DIG_MAX];
 static int nspot;
 static bool dug[DIG_MAX];
 static C2D_SpriteSheet art, icons;
-static struct { bool on; int s, left; u8 cover[GH][GW]; struct { int kind; float x, y; bool taken; } it[ITEMS]; } dg;
+static Mesh pile; /* the spot's model in the world (item Z_002, event 25001) */
+static bool pile_ok;
+static struct { bool on; int s, left; struct { int kind; float x, y; bool taken; } it[ITEMS]; } dg;
+static u8 *sand_rgba;          /* romfs:/ui/dig_sand.bin, 320 x 240 RGBA8 */
+static u8 alpha[240][320];     /* sand left per pixel (255 = untouched) */
+static C3D_Tex sand_tex;       /* the top sand, its alpha rubbed away */
+static Tex3DS_SubTexture sand_sub = { 320, 240, 0.0f, 1.0f, 320.0f / TEX_W, 1.0f - 240.0f / TEX_H };
+static Sound *bgm;
+
+/* 3DS textures are 8x8 Morton tiles, stored bottom row first */
+static inline u32 *texel(int x, int y)
+{
+	int fy = TEX_H - 1 - y;
+	u32 m = (x & 1) | ((fy & 1) << 1) | ((x & 2) << 1) | ((fy & 2) << 2) | ((x & 4) << 2) | ((fy & 4) << 3);
+	return (u32 *)sand_tex.data + ((fy >> 3) * (TEX_W >> 3) + (x >> 3)) * 64 + m;
+}
+static inline void put(int x, int y)
+{
+	const u8 *c = sand_rgba + (y * 320 + x) * 4;
+	*texel(x, y) = ((u32)c[0] << 24) | ((u32)c[1] << 16) | ((u32)c[2] << 8) | (u32)(c[3] * alpha[y][x] / 255);
+}
 
 bool dig_load(void)
 {
@@ -35,6 +55,7 @@ bool dig_load(void)
 	memcpy(&c, d + 4, 4);
 	for (u32 i = 0; i < c && nspot < DIG_MAX && 8 + (i + 1) * sizeof(Spot) <= n; i++) memcpy(&spot[nspot++], d + 8 + i * sizeof(Spot), sizeof(Spot));
 	free(d);
+	pile_ok = mesh_load_static(&pile, "romfs:/item/dig.cmsh", "romfs:/item/dig");
 	return true;
 }
 
@@ -62,21 +83,33 @@ static int pick_kind(const Spot *s)
 bool dig_start(int i)
 {
 	if (i < 0 || i >= nspot) return false;
+	size_t n;
 	if (!art) art = C2D_SpriteSheetLoad("romfs:/ui/dig.t3x");
 	if (!icons) icons = C2D_SpriteSheetLoad("romfs:/ui/p_icons.t3x");
-	if (!art || !icons) return false;
-	memset(dg.cover, 1, sizeof(dg.cover));
+	if (!sand_rgba) sand_rgba = read_file("romfs:/ui/dig_sand.bin", &n);
+	if (!art || !icons || !sand_rgba || !C3D_TexInit(&sand_tex, TEX_W, TEX_H, GPU_RGBA8)) return false;
+	C3D_TexSetFilter(&sand_tex, GPU_LINEAR, GPU_LINEAR);
+	memset(sand_tex.data, 0, sand_tex.size);
+	memset(alpha, 255, sizeof(alpha));
+	for (int y = 0; y < 240; y++) for (int x = 0; x < 320; x++) put(x, y);
+	GSPGPU_FlushDataCache(sand_tex.data, sand_tex.size);
 	dg.on = true; dg.s = i; dg.left = ITEMS;
 	for (int k = 0; k < ITEMS; k++) { /* spread out, clear of the bag corner and each other */
 		dg.it[k].kind = pick_kind(&spot[i]); dg.it[k].taken = false;
 		dg.it[k].x = 40 + (k * 90) + rand() % 50; dg.it[k].y = 40 + rand() % 120;
 	}
+	if (!bgm) bgm = sound_load("romfs:/bgm/b_search.cpcm"); /* B_M01_SEARCH, the search minigame's music */
+	if (bgm) sound_play(bgm, BGM_CH, true, 0.6f);
 	return true;
 }
 
 static void dig_end(void)
 {
 	dg.on = false; dug[dg.s] = true;
+	sound_stop(BGM_CH);
+	if (bgm) { sound_free(bgm); bgm = NULL; }
+	C3D_TexDelete(&sand_tex);
+	free(sand_rgba); sand_rgba = NULL;
 	C2D_SpriteSheetFree(art); art = NULL; /* GPU memory back for the pause menu art */
 	C2D_SpriteSheetFree(icons); icons = NULL;
 }
@@ -84,10 +117,10 @@ static void dig_end(void)
 static float uncovered(float x, float y)
 {
 	int tot = 0, open = 0;
-	for (int gy = (int)((y - ITEM_R) / CELL); gy <= (int)((y + ITEM_R) / CELL); gy++)
-		for (int gx = (int)((x - ITEM_R) / CELL); gx <= (int)((x + ITEM_R) / CELL); gx++) {
-			if (gx < 0 || gy < 0 || gx >= GW || gy >= GH) continue;
-			tot++; open += !dg.cover[gy][gx];
+	for (int yy = (int)(y - ITEM_R); yy <= (int)(y + ITEM_R); yy += 2)
+		for (int xx = (int)(x - ITEM_R); xx <= (int)(x + ITEM_R); xx += 2) {
+			if (xx < 0 || yy < 0 || xx >= 320 || yy >= 240) continue;
+			tot++; open += alpha[yy][xx] < 128;
 		}
 	return tot ? (float)open / tot : 0.0f;
 }
@@ -98,9 +131,18 @@ int dig_update(u32 down, u32 held)
 {
 	if (!dg.on) return DIG_EV_NONE;
 	if (down & KEY_B) { dig_end(); return DIG_EV_DONE; }
-	if (!(held & KEY_TOUCH)) return DIG_EV_NONE;
 	touchPosition tp;
 	hidTouchRead(&tp);
+#ifdef AUTOSTART_DIG_RUB /* debug: the stylus sweeps the sand row by row, then taps each item */
+	{
+		static int f;
+		f++;
+		held |= KEY_TOUCH;
+		if (f < 240) { tp.px = (u16)((f * 13) % 320); tp.py = (u16)(20 + (f / 25) * 22); }
+		else { int k = ((f - 240) / 20) % ITEMS; tp.px = (u16)dg.it[k].x; tp.py = (u16)dg.it[k].y; if ((f - 240) % 20 == 0) down |= KEY_TOUCH; }
+	}
+#endif
+	if (!(held & KEY_TOUCH)) return DIG_EV_NONE;
 	if (down & KEY_TOUCH) /* a tap on an uncovered item takes it */
 		for (int k = 0; k < ITEMS; k++) {
 			float dx = tp.px - dg.it[k].x, dy = tp.py - dg.it[k].y;
@@ -110,11 +152,20 @@ int dig_update(u32 down, u32 held)
 			if (--dg.left == 0) { dig_end(); return DIG_EV_DONE_TAKEN; }
 			return DIG_EV_TAKEN;
 		}
-	for (int gy = 0; gy < GH; gy++) /* rubbing brushes the sand away */
-		for (int gx = 0; gx < GW; gx++) {
-			float dx = gx * CELL + CELL / 2 - tp.px, dy = gy * CELL + CELL / 2 - tp.py;
-			if (dx * dx + dy * dy < BRUSH * BRUSH) dg.cover[gy][gx] = 0;
+	/* rubbing brushes the sand away: a soft round brush, thinnest at its middle, each stroke wearing it further */
+	bool changed = false;
+	for (int y = tp.py - (int)BRUSH; y <= tp.py + (int)BRUSH; y++)
+		for (int x = tp.px - (int)BRUSH; x <= tp.px + (int)BRUSH; x++) {
+			if (x < 0 || y < 0 || x >= 320 || y >= 240) continue;
+			float d2 = ((x - tp.px) * (x - tp.px) + (y - tp.py) * (y - tp.py)) / (BRUSH * BRUSH);
+			if (d2 >= 1.0f) continue;
+			int keep = (int)(255.0f * d2);
+			int na = alpha[y][x] - (255 - keep) / 6;
+			if (na < keep * alpha[y][x] / 255) na = keep * alpha[y][x] / 255;
+			if (na < 0) na = 0;
+			if (na != alpha[y][x]) { alpha[y][x] = (u8)na; put(x, y); changed = true; }
 		}
+	if (changed) GSPGPU_FlushDataCache(sand_tex.data, sand_tex.size);
 	return DIG_EV_NONE;
 }
 
@@ -127,31 +178,35 @@ static void tile(C2D_Image img, float depth)
 void dig_draw(void)
 {
 	if (!dg.on) return;
-	C2D_Image under = C2D_SpriteSheetGetImage(art, 1), top = C2D_SpriteSheetGetImage(art, 0);
+	C2D_Image under = C2D_SpriteSheetGetImage(art, 1);
 	tile(under, 0.1f);
 	for (int k = 0; k < ITEMS; k++)
 		if (!dg.it[k].taken && dg.it[k].kind >= 0 && dg.it[k].kind < (int)C2D_SpriteSheetCount(icons)) {
 			C2D_Image ic = C2D_SpriteSheetGetImage(icons, dg.it[k].kind);
 			C2D_DrawImageAt(ic, dg.it[k].x - ITEM_R, dg.it[k].y - ITEM_R, 0.2f, NULL, 2 * ITEM_R / ic.subtex->width, 2 * ITEM_R / ic.subtex->height);
 		}
-	/* the sand still covering: each covered cell shows its piece of the top sand texture */
-	const Tex3DS_SubTexture *st = top.subtex;
-	float tw = st->width, th = st->height;
-	for (int gy = 0; gy < GH; gy++)
-		for (int gx = 0; gx < GW; gx++) {
-			if (!dg.cover[gy][gx]) continue;
-			float u0 = fmodf(gx * CELL, tw) / tw, v0 = fmodf(gy * CELL, th) / th;
-			Tex3DS_SubTexture sub = *st;
-			sub.width = CELL; sub.height = CELL;
-			sub.left = st->left + (st->right - st->left) * u0;
-			sub.right = st->left + (st->right - st->left) * (u0 + CELL / tw);
-			sub.top = st->top + (st->bottom - st->top) * v0;
-			sub.bottom = st->top + (st->bottom - st->top) * (v0 + CELL / th);
-			C2D_Image img = { top.tex, &sub };
-			C2D_DrawImageAt(img, gx * CELL, gy * CELL, 0.3f, NULL, 1.0f, 1.0f);
-		}
+	C2D_Image sand = { &sand_tex, &sand_sub }; /* the top sand, rubbed thin where the stylus went */
+	C2D_DrawImageAt(sand, 0, 0, 0.3f, NULL, 1.0f, 1.0f);
 	C2D_Image bag = C2D_SpriteSheetGetImage(art, 3);
 	C2D_DrawImageAt(bag, 320 - bag.subtex->width * 0.5f, 240 - bag.subtex->height * 0.5f, 0.4f, NULL, 0.5f, 0.5f);
-	static const char *hint = "Rub the sand with the stylus. B: stop";
-	font_draw(hint, 6, 4, 0.5f, 0.5f, C2D_Color32(0x3a, 0x2c, 0x1e, 255));
+}
+
+#ifdef AUTOSTART_DIG
+void dig_debug_pos(float *x, float *z) { if (nspot) { *x = spot[0].x + 4.0f; *z = spot[0].z; } }
+#endif
+
+/* The undug spots' model on the ground (call in the 3D pass). */
+void dig_draw_world(const C3D_Mtx *view)
+{
+	if (!pile_ok) return;
+	for (int i = 0; i < nspot; i++) {
+		if (dug[i]) continue;
+		float y = spot[i].y;
+		ground_height(spot[i].x, spot[i].z, spot[i].y + 20.0f, &y);
+		C3D_Mtx model, mv;
+		Mtx_Identity(&model);
+		Mtx_Translate(&model, spot[i].x, y, spot[i].z, true);
+		Mtx_Multiply(&mv, view, &model);
+		render_mesh(&pile, &mv);
+	}
 }

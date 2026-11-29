@@ -95,6 +95,7 @@ int dig_near(float px, float pz);
 bool dig_start(int i);
 int dig_update(u32 down, u32 held);
 void dig_draw(void);
+void dig_draw_world(const C3D_Mtx *view);
 bool log_load(void);
 bool log_is_down(void);
 void log_set_down(bool d);

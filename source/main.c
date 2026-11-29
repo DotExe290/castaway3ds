@@ -239,6 +239,9 @@ static void game_update(u32 down, u32 held)
 		return;
 	}
 	bool a_press = (down & KEY_A) && !fp;
+#ifdef AUTOSTART_DIG_AUTO
+	{ static int f; if (++f == 30 || (f > 30 && f % 30 == 0 && !dig_active())) a_press = true; } /* A at the spot / through the tutorial */
+#endif
 	if (pu.phase == PU_OFF && a_press && dig_near(pc.x, pc.z) >= 0 && dig_start(dig_near(pc.x, pc.z))) { /* dig spot */
 		if (!dig_taught) { dig_taught = true; ui_start_dig(); }
 		ui_sound(0);
@@ -492,6 +495,7 @@ static void game_draw(void)
 	render_texanim(0, false);
 	render_mesh(&stage_objs, &view);
 	log_draw(&view);
+	dig_draw_world(&view);
 	sunshadow_draw(&view, sky_w);
 	items_draw(&view);
 	sea_draw(&view);
@@ -567,7 +571,7 @@ static void game_draw(void)
 	if (dig_active()) dig_draw();
 	else if (sh.on) hud_shake_draw(sh.sway, (float)sh.shakes / SHAKES_NEEDED, sh.kind == KIND_TWIGS);
 	else hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
-	if (!sh.on) hud_menu_button(menu_pressed);
+	if (!sh.on && !dig_active()) hud_menu_button(menu_pressed);
 	ui_say_draw(false);
 }
 
@@ -834,6 +838,11 @@ int main(void)
 	ui_start_reset(ui_start_count());
 	scene1_done = scene2_done = true;
 #endif
+#ifdef AUTOSTART_DIG /* debug: no tutorials or scenes, standing at the first dig spot */
+	ui_start_reset(ui_start_count());
+	scene1_done = scene2_done = true;
+	{ extern void dig_debug_pos(float *x, float *z); dig_debug_pos(&pc.x, &pc.z); ground_height(pc.x, pc.z, pc.y + 200.0f, &pc.y); }
+#endif
 #ifdef AUTOSTART_LOADGAME /* debug: start by loading the save */
 	game_load();
 #endif
@@ -898,7 +907,7 @@ int main(void)
 					if (down & KEY_TOUCH) {
 						touchPosition tp;
 						hidTouchRead(&tp);
-						if (hud_minimap_hit(tp.px, tp.py) && !ui_start_reading() && !sh.on) { bigmap = true; ui_sound(0); down &= ~KEY_TOUCH; }
+						if (hud_minimap_hit(tp.px, tp.py) && !ui_start_reading() && !sh.on && !dig_active()) { bigmap = true; ui_sound(0); down &= ~KEY_TOUCH; }
 					}
 					if (!bigmap) game_update(down, held);
 				}
@@ -917,12 +926,12 @@ int main(void)
 					if (scene_load(want_scene == 1 ? "0001" : want_scene == 2 ? "0002" : "0005")) { scene_ingame = want_scene; st = ST_SCENE; }
 					want_scene = 0;
 				}
-				if (down & KEY_START) paused = pause_open(); /* 3DS: START = the Wii pause button */
+				if ((down & KEY_START) && !dig_active() && !sh.on) paused = pause_open(); /* 3DS: START = the Wii pause button */
 				menu_pressed = false;
 				if (held & KEY_TOUCH) {
 					touchPosition tp;
 					hidTouchRead(&tp);
-					menu_pressed = hud_menu_hit(tp.px, tp.py);
+					menu_pressed = hud_menu_hit(tp.px, tp.py) && !dig_active() && !sh.on; /* minigames own the touch screen */
 					if ((down & KEY_TOUCH) && menu_pressed && !ui_start_reading()) paused = pause_open();
 				}
 			}
