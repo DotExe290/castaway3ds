@@ -66,6 +66,7 @@ enum { PU_OFF, PU_START, PU_WAIT, PU_PUSH, PU_END, PU_FALL };
 #define LOG_PUSHED_FRAME 105.0f /* roll motion (stage entry 68): slides forward until here, then rolls off and falls */
 #define LOG_REST_FRAME   198.0f
 static struct { int phase, n; float t; bool taught; } pu;
+static bool scene5_pending; /* pushed: scene 0005 plays once Aidan is down on the beach */
 
 /* Picking something up: Aidan's crouch set from Character/chr_mot_12.bin, motions 9 / 10 / 11 (down, hold, up),
  * which the movement dispatcher FUN_8004e66c plays for player states 38-40 (calls to FUN_8003df58), played faster.
@@ -347,7 +348,7 @@ static void game_update(u32 down, u32 held)
 		if (pu.phase == PU_FALL) { /* off the edge and down to the beach, watched from behind Aidan */
 			a = anim_stand; at = pc.anim_t; loop = true;
 			log_set_frame(log_frame() + 2.0f); /* 60 Hz motion frames at 30 fps */
-			if (log_frame() >= LOG_REST_FRAME) { pu.phase = PU_OFF; log_set_down(true); want_scene = 5; } /* scene 0005 */
+			if (log_frame() >= LOG_REST_FRAME) { pu.phase = PU_OFF; log_set_down(true); scene5_pending = true; } /* scene 0005 once on the beach */
 		} else if (pu.phase != PU_WAIT && pu.t >= len) {
 			if (pu.phase == PU_START) pu.phase = PU_WAIT;
 			else if (pu.phase == PU_PUSH) { pu.phase = ++pu.n >= PUSHES_NEEDED ? PU_END : PU_WAIT; pu.t = 0.0f; }
@@ -870,6 +871,11 @@ int main(void)
 				bigmap_k = bigmap_k < 0.0f ? 0.0f : bigmap_k > 1.0f ? 1.0f : bigmap_k;
 				float wx = pc.x - spawn_x, wz = pc.z - spawn_z;
 				if (!scene1_done && !ui_start_reading() && wx * wx + wz * wz > SCENE1_WALK * SCENE1_WALK) { scene1_done = true; want_scene = 1; }
+				if (scene5_pending) { /* the log scene starts on the beach: wait until Aidan is down there too */
+					float lc[3];
+					log_center(lc);
+					if (pc.y < lc[1] - 12.0f && !climb_active()) { scene5_pending = false; want_scene = 5; }
+				}
 				if (want_scene && !ui_start_reading() && pick_t < 0.0f) {
 					if (scene_load(want_scene == 1 ? "0001" : want_scene == 2 ? "0002" : "0005")) { scene_ingame = want_scene; st = ST_SCENE; }
 					want_scene = 0;
