@@ -18,6 +18,8 @@ static const u8 plate_rgb[15][3] = {
 #define PLATE_PAD 46.0f /* FUN_800b9d94: plate width = name width + 0x2e on the 640-wide canvas */
 
 static C2D_SpriteSheet sheet;
+#define SPEECH_H 96.0f /* speech box height, as the old banner */
+static float dlg_scale = 0.7f; /* text scale of the next ui_dialog (ui_dialog_fit) */
 enum { W_FILL, W_EDGE, W_CORNER, B_FADE, B_MID, W_SPEECH }; /* romfs:/ui/win.t3x */
 static C2D_SpriteSheet win;
 
@@ -40,8 +42,8 @@ void ui_say_draw(bool top) /* 3DS lines ("Game saved.") on the top screen, Aidan
 {
 	if (say_id < 0 || say_t <= 0.0f || top != (say_id == MSG_COUNT)) return;
 	say_t -= 1.0f / 30.0f;
-	if (say_id == MSG_COUNT) ui_note(say_text, 40, 128);
-	else ui_dialog(msgs[say_id], 0, 124, 0); /* speaker 0 = Aidan */
+	if (say_id == MSG_COUNT) ui_note(say_text, 40, 100);
+	else { ui_dialog_fit(msgs[say_id]); ui_dialog(msgs[say_id], 0, 100, 0); } /* speaker 0 = Aidan */
 }
 
 bool ui_load(void)
@@ -95,11 +97,18 @@ void ui_note(const char *text, float x, float y)
 	font_draw(text, x + (320 - w) / 2, y + (104 - h) / 2, 0.6f, sc, C2D_Color32(255, 255, 255, 255));
 }
 
+/* Fit the next ui_dialog's text to the box width by the whole line (so typing doesn't change the size). */
+void ui_dialog_fit(const char *full)
+{
+	float w = font_width(full, 0.7f);
+	dlg_scale = w > 296.0f ? 0.7f * 296.0f / w : 0.7f;
+}
+
 void ui_dialog(const char *text, float x, float y, int speaker)
 {
-	if (win) { /* the speech window, Cond2D COM_BER_SERIF (rounded brown box), 104 px tall like the old banner */
+	if (win) { /* the speech window, Cond2D COM_BER_SERIF (rounded brown box), the full screen width */
 		C2D_Image box = C2D_SpriteSheetGetImage(win, W_SPEECH);
-		C2D_DrawImageAt(box, x + 4, y + 4, 0.5f, NULL, 312.0f / box.subtex->width, 96.0f / box.subtex->height);
+		C2D_DrawImageAt(box, x, y + 4, 0.5f, NULL, 320.0f / box.subtex->width, SPEECH_H / box.subtex->height);
 	} else {
 		C2D_Image top = C2D_SpriteSheetGetImage(sheet, SPR_BANNER_TOP);
 		C2D_Image mid = C2D_SpriteSheetGetImage(sheet, SPR_BANNER_MID);
@@ -109,7 +118,8 @@ void ui_dialog(const char *text, float x, float y, int speaker)
 		C2D_DrawImageAt(mid, x, y + 16, 0.5f, NULL, sx, 72.0f / mid.subtex->height);
 		C2D_DrawImageAt(bot, x, y + 88, 0.5f, NULL, sx, 16.0f / bot.subtex->height);
 	}
-	font_draw(text, x + 16, y + 22, 0.6f, 0.7f, C2D_Color32(255, 255, 255, 255));
+	font_draw(text, x + 12, y + 22, 0.6f, dlg_scale, C2D_Color32(255, 255, 255, 255));
+	dlg_scale = 0.7f;
 	int who = (speaker >= 0 && speaker < 15) ? speaker_map[speaker] : -1;
 	if (who >= 0 && who + 2 < MAX_NAMES && names[who + 2][0]) {
 		/* shortcut: plate art is the dialogue set's grey rounded bar (p_t_waku_on) multiplied by the speaker colour;
@@ -151,12 +161,12 @@ static Sound *snd_open, *snd_get, *snd_tick;
 static const float banner_x[21] = { 1200, 1144, 1073, 996, 919, 844, 773, 707, 646, 591, 541, 496, 458, 424, 395, 371,
                                     352, 338, 327, 321, 320 }; /* P_WAKU01 key x */
 #define CV          0.625f /* 640x480 canvas -> 400 wide top screen */
-#define WIN_X       36.0f
-#define WIN_Y       34.0f
-#define WIN_W       328.0f
-#define WIN_H       172.0f
+#define WIN_X       24.0f
+#define WIN_Y       14.0f
+#define WIN_W       352.0f
+#define WIN_H       212.0f
 #define WIN_CORNER  (24.0f * CV)
-#define WIN_TXT     0.62f
+#define WIN_TXT     0.6f
 #define CH_UI_TXT   0
 #define CH_UI_SND   18
 #define TICK_VOL    0.25f /* = TXT_VOLUME in main.c */
@@ -181,23 +191,23 @@ bool ui_win_load(void)
 	return true;
 }
 
-/* 9-slice: corner is the top-left piece, edge the top piece; the rest are mirrors / quarter turns of them */
+/* 9-slice: corner is the top-left piece, edge the top piece; the others are the same pieces turned (quarter turns,
+ * centre-anchored; mirrored draws with negative scales are dropped on 3DS) */
 static void win_box(float x, float y, float w, float h, float depth)
 {
 	C2D_Image fill = C2D_SpriteSheetGetImage(win, W_FILL), edge = C2D_SpriteSheetGetImage(win, W_EDGE), cor = C2D_SpriteSheetGetImage(win, W_CORNER);
-	float c = WIN_CORNER, cs = c / cor.subtex->width, iw = w - 2 * c, ih = h - 2 * c;
+	float c = WIN_CORNER, cs = c / cor.subtex->width, iw = w - 2 * c, ih = h - 2 * c, es = c / edge.subtex->height;
+	const float q = (float)M_PI / 2;
 	if (ih < 0) { ih = 0; h = 2 * c; }
 	C2D_DrawImageAt(fill, x + c, y + c, depth, NULL, iw / fill.subtex->width, ih / fill.subtex->height);
-	C2D_DrawImageAt(cor, x, y, depth, NULL, cs, cs);
-	C2D_DrawImageAt(cor, x + w, y, depth, NULL, -cs, cs);
-	C2D_DrawImageAt(cor, x, y + h, depth, NULL, cs, -cs);
-	C2D_DrawImageAt(cor, x + w, y + h, depth, NULL, -cs, -cs);
-	float es = c / edge.subtex->height;
-	C2D_DrawImageAt(edge, x + c, y, depth, NULL, iw / edge.subtex->width, es);
-	C2D_DrawImageAt(edge, x + c, y + h, depth, NULL, iw / edge.subtex->width, -es);
-	/* sides: the top edge turned a quarter (centre-anchored rotation) */
-	C2D_DrawImageAtRotated(edge, x + c / 2, y + h / 2, depth, -(float)M_PI / 2, NULL, ih / edge.subtex->width, es);
-	C2D_DrawImageAtRotated(edge, x + w - c / 2, y + h / 2, depth, (float)M_PI / 2, NULL, ih / edge.subtex->width, es);
+	C2D_DrawImageAtRotated(cor, x + c / 2, y + c / 2, depth, 0, NULL, cs, cs);
+	C2D_DrawImageAtRotated(cor, x + w - c / 2, y + c / 2, depth, q, NULL, cs, cs);
+	C2D_DrawImageAtRotated(cor, x + w - c / 2, y + h - c / 2, depth, 2 * q, NULL, cs, cs);
+	C2D_DrawImageAtRotated(cor, x + c / 2, y + h - c / 2, depth, -q, NULL, cs, cs);
+	C2D_DrawImageAtRotated(edge, x + w / 2, y + c / 2, depth, 0, NULL, iw / edge.subtex->width, es);
+	C2D_DrawImageAtRotated(edge, x + w - c / 2, y + h / 2, depth, q, NULL, ih / edge.subtex->width, es);
+	C2D_DrawImageAtRotated(edge, x + w / 2, y + h - c / 2, depth, 2 * q, NULL, iw / edge.subtex->width, es);
+	C2D_DrawImageAtRotated(edge, x + c / 2, y + h / 2, depth, -q, NULL, ih / edge.subtex->width, es);
 }
 
 static void tutorial_draw(const char *page, int shown, float open, float btn, bool last)
@@ -230,7 +240,7 @@ static void banner_draw(const char *text, float t)
 	float vs = h / mid.subtex->height;
 	C2D_DrawImageAt(mid, cx - mw / 2, y, 0.8f, NULL, mw / mid.subtex->width, vs);
 	C2D_DrawImageAt(fade, cx - mw / 2 - fw, y, 0.8f, NULL, fw / fade.subtex->width, vs);
-	C2D_DrawImageAt(fade, cx + mw / 2 + fw, y, 0.8f, NULL, -fw / fade.subtex->width, vs);
+	C2D_DrawImageAtRotated(fade, cx + mw / 2 + fw / 2, cy, 0.8f, (float)M_PI, NULL, fw / fade.subtex->width, vs); /* mirrored end: a half turn */
 	if (k < 20) return;
 	float tw = font_width(text, 0.7f), th = font_height(0.7f);
 	int lines = 1;

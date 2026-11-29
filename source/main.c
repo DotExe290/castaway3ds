@@ -546,6 +546,7 @@ static void scene_frame(bool on_stage)
 		if (visible && (++tick % TXT_EVERY == 0 || !sound_active(CH_TXT))) sound_play(snd_txt, CH_TXT, false, TXT_VOLUME); /* every 3rd frame: quicker than letting each tick finish, smoother than every frame */
 		char shown[256];
 		snprintf(shown, sizeof(shown), "%.*s", now, line);
+		ui_dialog_fit(line);
 		ui_dialog(shown, 0, 68, scene_subtitle_speaker());
 	}
 	static const char *hint = "START: skip intro";
@@ -556,8 +557,10 @@ static void scene_frame(bool on_stage)
 	           (unsigned long)(osGetMemRegionSize(MEMREGION_APPLICATION) / 1024));
 	  font_draw(m, 4, 4, 0.9f, 0.6f, C2D_Color32(0, 255, 0, 255)); }
 #endif
-	C2D_DrawRectSolid(0, SKIP_Y, 0.4f, 320, 240 - SKIP_Y, C2D_Color32(255, 255, 255, 40));
-	font_draw(hint, 160 - font_width(hint, 0.75f) / 2, SKIP_Y + 4, 0.5f, 0.75f, C2D_Color32(255, 255, 255, 230));
+	if (!scene_ingame) { /* in-game scenes (0001) can't be skipped */
+		C2D_DrawRectSolid(0, SKIP_Y, 0.4f, 320, 240 - SKIP_Y, C2D_Color32(255, 255, 255, 40));
+		font_draw(hint, 160 - font_width(hint, 0.75f) / 2, SKIP_Y + 4, 0.5f, 0.75f, C2D_Color32(255, 255, 255, 230));
+	}
 }
 
 int main(void)
@@ -685,8 +688,7 @@ int main(void)
 			if (down & KEY_START) break;
 		} else if (st == ST_SCENE) {
 			/* START skips the current scene (3DS convenience; the Wii skip input is not ported yet) */
-			if (scene_ingame && skip_pressed(down)) { scene_ingame = false; st = ST_GAME; ui_start_tree(); }
-			else if (skip_pressed(down)) { game_start(); st = ST_GAME; } /* 3DS: skip the whole opening */
+			if (!scene_ingame && skip_pressed(down)) { game_start(); st = ST_GAME; } /* 3DS: skip the whole opening */
 #ifdef AUTOSTART_FREEZE
 			else if (!scene_update(0.0f)) {
 #else
