@@ -749,6 +749,22 @@ int main(void)
 	ground_height(pc.x, pc.z, pc.y + 80.0f, &pc.y);
 	cam_yaw = pc.yaw + TWO_PI / 2;
 #endif
+#ifdef AUTOSTART_LOG /* debug: skip the start and scenes, stand on the cliff top just behind the pushable log */
+	ui_start_reset(ui_start_count());
+	scene1_done = scene2_done = true;
+	{
+		float c[3], best = 1e9f;
+		log_center(c);
+		for (int k = 2; k < 4; k++) { /* the long side whose ground is level with the log (the other drops off the cliff) */
+			float ox = k == 0 ? 14.0f : k == 1 ? -14.0f : 0.0f, oz = k == 2 ? 16.0f : k == 3 ? -16.0f : 0.0f, y;
+			if (!ground_height(c[0] + ox, c[2] + oz, c[1] + 30.0f, &y) || fabsf(y - c[1]) > best) continue;
+			best = fabsf(y - c[1]); pc.x = c[0] + ox; pc.z = c[2] + oz; pc.y = y;
+		}
+		pc.yaw = atan2f(c[0] - pc.x, c[2] - pc.z);
+		cam_yaw = pc.yaw + TWO_PI / 2;
+		hobo_start(pc.x, pc.y, pc.z, pc.yaw);
+	}
+#endif
 #ifdef AUTOSTART_LOADGAME /* debug: start by loading the save */
 	game_load();
 #endif
