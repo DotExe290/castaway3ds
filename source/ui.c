@@ -24,6 +24,8 @@ static char msgs[MSG_COUNT][64];
 #define START_MAX 8
 static char start[START_MAX][256];
 static int n_start;
+static char tut_tree[256];
+const char *ui_tree_tutorial(void) { return tut_tree; }
 int ui_start_count(void) { return n_start; }
 const char *ui_start_line(int i) { return start[i]; }
 static int say_id = -1;
@@ -51,6 +53,11 @@ bool ui_load(void)
 	if ((f = fopen("romfs:/ui/start.txt", "r"))) {
 		for (n_start = 0; n_start < START_MAX && fgets(start[n_start], sizeof(start[0]), f); n_start++)
 			for (char *c = start[n_start]; *c; c++) { if (*c == '|') *c = 10; else if (*c == 13 || *c == 10) *c = 0; }
+		fclose(f);
+	}
+	if ((f = fopen("romfs:/ui/tut_tree.txt", "r"))) {
+		if (fgets(tut_tree, sizeof(tut_tree), f))
+			for (char *c = tut_tree; *c; c++) { if (*c == '|') *c = 10; else if (*c == 13 || *c == 10) *c = 0; }
 		fclose(f);
 	}
 	if (!sheet) return false;

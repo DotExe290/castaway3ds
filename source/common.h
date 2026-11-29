@@ -73,7 +73,8 @@ enum { ITEM_EV_NONE, ITEM_EV_PICK, ITEM_EV_FULL, ITEM_EV_SHAKE, ITEM_EV_LAND };
 int items_update(float px, float py, float pz, bool act, int *event);
 enum { ITEM_ACT_NONE, ITEM_ACT_PICK, ITEM_ACT_SHAKE };
 int items_action(float px, float py, float pz);
-void hud_context_draw(int icon, bool mash); /* mash: the A presses in and out (keep pressing A) */ /* top screen: A + context icon (CTX_*) for what A does */
+void hud_context_draw(int icon, bool mash);
+void hud_shake_draw(float sway, float progress); /* touch-screen tree-shaking minigame */ /* mash: the A presses in and out (keep pressing A) */ /* top screen: A + context icon (CTX_*) for what A does */
 enum { CTX_NONE, CTX_HAND, CTX_PALM, CTX_HOBO, CTX_CLIMB };
 /* climb.c */
 typedef struct Anim Anim;
@@ -181,7 +182,8 @@ void ui_sand(float w, float h);
 void ui_bar(float x, float y, float w, float h, bool selected);
 void ui_panel(float x, float y, float w, float h, float depth);
 void ui_dialog(const char *text, float x, float y, int speaker); /* 320 px wide banner at (x, y) */
-void ui_note(const char *text, float x, float y); /* same banner, text centred */
+void ui_note(const char *text, float x, float y);
+const char *ui_tree_tutorial(void); /* romfs:/ui/tut_tree.txt */ /* same banner, text centred */
 enum { MSG_BAG_FULL, MSG_CANT_EAT, MSG_EMPTY, MSG_COUNT }; /* romfs:/ui/msgs.txt, TextLink section 1 */
 void ui_say(int msg);
 int ui_start_count(void);          /* romfs:/ui/start.txt: got-bag, got-lighter, first tutorials */

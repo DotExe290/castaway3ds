@@ -223,6 +223,21 @@ void hud_context_draw(int icon, bool mash)
 	C2D_DrawImageAt(ic, x + aw + gap, y, 0.9f, NULL, sc, sc);
 }
 
+/* Tree-shaking minigame screen (3DS, whole touch screen): the game's palm icon, big, swaying with the stylus, the
+ * shakes so far as a bar (the dialogue set's bars), and the instruction in the game font. */
+void hud_shake_draw(float sway, float progress)
+{
+	ui_sand(320, 240);
+	C2D_Image ic = C2D_SpriteSheetGetImage(ctx, CTX_PALM);
+	const float sc = 3.0f;
+	C2D_DrawImageAtRotated(ic, 160 + sway * 18, 104, 0.5f, sway * 0.18f, NULL, sc, sc);
+	ui_bar(60, 176, 200, 18, false);
+	if (progress > 0) ui_bar(60, 176, 200 * (progress > 1 ? 1 : progress), 18, true);
+	static const char *t = "Swipe left and right!", *b = "B: stop";
+	font_draw(t, 160 - font_width(t, 0.8f) / 2, 200, 0.6f, 0.8f, C2D_Color32(0x3a, 0x2c, 0x1e, 255));
+	font_draw(b, 312 - font_width(b, 0.5f), 226, 0.6f, 0.5f, C2D_Color32(0x3a, 0x2c, 0x1e, 200));
+}
+
 /* Top-screen corner tab for the first-person toggle (3DS control hint, after the user's sketch): slim panel with a
  * vine edge (tools/mapart.py corner_tab) and "ZL > eye". The eye's pupil turns gold in first person.
  * Call inside a top-screen C2D scene. */

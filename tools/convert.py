@@ -753,6 +753,10 @@ def stage_items(a, e, lz, world):
     out = [tut[i] for i in START_TUTORIALS] + [got[21], got[0].replace("%s", names[KIND_LIGHTER])]  # tutorials first, as in the original
     with open(os.path.join(OUT, "ui", "start.txt"), "w", encoding="latin1") as f:
         f.write("\n".join(clean(t) for t in out) + "\n")
+    # Tree-shaking tutorial (section 0 #5), its Wii controller swing rewritten for the 3DS touch-screen minigame
+    tt = tut[5].replace("swing #bl and #bk back and\nforth, as if pushing,", "swipe the stylus left and\nright on the touch screen")
+    with open(os.path.join(OUT, "ui", "tut_tree.txt"), "w", encoding="latin1") as f:
+        f.write(clean(tt) + "\n")
     return len(recs), sorted(models)
 
 def stage_objects(a, e, lz, world):

@@ -88,6 +88,11 @@ static float cam_yaw = CAM_YAW;
 static bool fp, zl_held;
 static float fp_yaw, fp_pitch, fp_blend;
 static bool paused; /* pause menu (pause.c) open on the top screen */
+/* Tree-shaking minigame (3DS, touch screen; the Wii swings both controllers): each stylus swipe that turns back after
+ * SWIPE_PX shakes the tree once; SHAKES_NEEDED shakes drop the item. shortcut: counts by feel, not from the Wii. */
+#define SWIPE_PX      40
+#define SHAKES_NEEDED 6
+static struct { bool on, taught; int shakes, dir, anchor; float sway; } sh;
 static bool menu_pressed; /* touch Menu button held */
 /* Gameplay start (as in the original after the beach scene): fade in from black over the first tutorials, then
  * "You got a bag!" / "You got Key Item: Lighter!", each closed with A; the island waits until they are read.
@@ -144,6 +149,7 @@ static void game_update(u32 down, u32 held)
 		down = held = 0;
 	}
 	circlePosition cp;
+	bool cp_lock = false;
 	hidCircleRead(&cp);
 	if (reading) cp.dx = cp.dy = 0;
 	float dx = 0, dz = 0;
@@ -166,6 +172,29 @@ static void game_update(u32 down, u32 held)
 	int ev;
 	/* A: climbing first (on the wall, or at a scalable wall / ledge with nothing to pick up), else items */
 	bool a_press = (down & KEY_A) && !fp;
+	if (sh.on) { /* minigame running: the stylus does the work, Aidan stands still */
+		if (down & KEY_B) sh.on = false;
+		if (held & KEY_TOUCH) {
+			touchPosition tp;
+			hidTouchRead(&tp);
+			if (down & KEY_TOUCH) sh.anchor = tp.px;
+			int d = tp.px - sh.anchor;
+			sh.sway = d / 60.0f < -1 ? -1 : d / 60.0f > 1 ? 1 : d / 60.0f;
+			if ((d > SWIPE_PX && sh.dir <= 0) || (d < -SWIPE_PX && sh.dir >= 0)) { /* turned back after a full swipe */
+				sh.dir = d > 0 ? 1 : -1;
+				sh.anchor = tp.px;
+				sh.shakes++;
+				sound_play(snd_item[ITEM_EV_SHAKE], CH_ITEM, false, 1.0f);
+			}
+		} else sh.sway *= 0.8f;
+		a_press = false;
+		down &= ~(KEY_A | KEY_B);
+		cp_lock = true;
+		if (sh.shakes >= SHAKES_NEEDED) { sh.on = false; sh.taught = true; a_press = true; } /* drop it (items.c) */
+	} else if (a_press && items_action(pc.x, pc.y, pc.z) == ITEM_ACT_SHAKE && !climb_active()) {
+		sh.on = true; sh.shakes = 0; sh.dir = 0; sh.sway = 0;
+		a_press = false;
+	}
 	if (a_press && (climb_active() || (climb_action(pc.x, pc.y, pc.z, pc.yaw) != CLIMB_NONE && items_action(pc.x, pc.y, pc.z) == ITEM_ACT_NONE))) {
 		int cs = climb_press(pc.x, pc.y, pc.z, pc.yaw);
 		if (cs) sound_play(snd_climb[cs], CH_ITEM, false, STEP_VOLUME * 2);
@@ -182,7 +211,7 @@ static void game_update(u32 down, u32 held)
 #ifdef AUTOSTART_PICK /* debug: repeat the pick-up motion */
 	if (pick_t < 0.0f) pick_t = 0.0f;
 #endif
-	if (pick_t >= 0.0f) cp.dx = cp.dy = 0; /* stays put while crouching */
+	if (pick_t >= 0.0f || cp_lock) cp.dx = cp.dy = 0; /* stays put while crouching / shaking a tree */
 	pc.moving = (cp.dx * cp.dx + cp.dy * cp.dy) > PAD_DEADZONE * PAD_DEADZONE;
 	if (pc.moving) {
 		float len = sqrtf((float)(cp.dx * cp.dx + cp.dy * cp.dy));
@@ -335,7 +364,8 @@ static void game_draw(void)
 	if (paused) pause_draw();
 	else {
 		hud_badge_draw(fp, zl_held);
-		if (!fp && start_msg >= ui_start_count()) {
+		if (sh.on && !sh.taught && ui_tree_tutorial()[0]) ui_note(ui_tree_tutorial(), 40, 128); /* first time: how to shake */
+		if (!fp && !sh.on && start_msg >= ui_start_count()) {
 			int ia = items_action(pc.x, pc.y, pc.z), ca = climb_action(pc.x, pc.y, pc.z, pc.yaw);
 			bool on_wall = climb_active() && ca == CLIMB_UP;
 			hud_context_draw(on_wall ? CTX_CLIMB : ia == ITEM_ACT_PICK ? CTX_HAND : ia == ITEM_ACT_SHAKE ? CTX_PALM : ca != CLIMB_NONE ? CTX_CLIMB : CTX_NONE, on_wall);
@@ -353,8 +383,9 @@ static void game_draw(void)
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
-	hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
-	hud_menu_button(menu_pressed);
+	if (sh.on) hud_shake_draw(sh.sway, (float)sh.shakes / SHAKES_NEEDED);
+	else hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
+	if (!sh.on) hud_menu_button(menu_pressed);
 	ui_say_draw();
 }
 
