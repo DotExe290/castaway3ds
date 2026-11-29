@@ -105,6 +105,7 @@ static bool ground_query(float x, float z, float from_y, float *out_y, u32 *out_
 	return hit;
 }
 
+#define LOG_SUNK 8.0f /* the standing log sat up to ~6 units into the cliff top (bounds y 19..31, top ~25) */
 bool ground_height(float x, float z, float from_y, float *out_y)
 {
 	float b[6];
@@ -118,7 +119,12 @@ bool ground_height(float x, float z, float from_y, float *out_y)
 			cliff = y1 > y2 ? y1 : y2;
 			have = true;
 		}
-		if (from_y >= cliff - 1.0f) { *out_y = cliff; return true; }
+		/* under the baked log: cliff level where it was sunk into the cliff top (solid ground just below), the real
+		 * ground (the beach) where it hung out past the edge */
+		if (from_y >= cliff - 1.0f && ground_query(x, z, cliff + 1.0f, out_y, NULL)) {
+			if (*out_y > cliff - LOG_SUNK) *out_y = cliff;
+			return true;
+		}
 	}
 	bool ok = ground_query(x, z, from_y, out_y, NULL);
 	float ly;
