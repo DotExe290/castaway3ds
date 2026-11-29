@@ -359,8 +359,10 @@ static void game_update(u32 down, u32 held)
 		static int ck = -1;
 		if (ck < 0) { ck = 0; }
 		if (!clip[ck]) { char pth[40]; snprintf(pth, sizeof(pth), "romfs:/anim/pc_%02d.canm", ck); clip[ck] = anim_load(pth); } /* loaded as reached */
-		ct += 1.0f / 30.0f;
-		if (ct >= 2.5f) { ct = 0.0f; ck = (ck + 1) % 90; }
+		ct += 1.0f / 30.0f; /* D-pad right / left steps through the clips (each loops until then) */
+		u32 kd = hidKeysDown();
+		if (kd & KEY_DRIGHT) { ck = (ck + 1) % 90; ct = 0.0f; }
+		if (kd & KEY_DLEFT) { ck = (ck + 89) % 90; ct = 0.0f; }
 		if (clip[ck]) { a = clip[ck]; at = ct; loop = true; }
 		dbg_hobo_clip = ck;
 	}
@@ -510,7 +512,7 @@ static void game_draw(void)
 #endif
 		if (fp && fp_blend >= 1.0f && fp_aim >= 0) hud_aim_draw(NULL); /* "Coconut Tree" */
 #if defined(DEBUG_HOBO_CLIPS) || defined(DEBUG_PC_CLIPS)
-		{ char m[16]; snprintf(m, sizeof(m), "clip %02d", dbg_hobo_clip); font_draw(m, 300, 6, 0.95f, 0.9f, C2D_Color32(255, 255, 0, 255)); }
+		{ char m[32]; snprintf(m, sizeof(m), "clip %02d  (D-pad < >)", dbg_hobo_clip); font_draw(m, 150, 30, 0.95f, 1.0f, C2D_Color32(255, 255, 0, 255)); }
 #endif
 		if (sh.on && !sh.taught && ui_tree_tutorial()[0]) ui_tutorial(ui_tree_tutorial()); /* first time: how to shake */
 		if (!fp && !sh.on && !ui_start_reading()) {
