@@ -97,6 +97,13 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-11-30
+- **Buried-item digging** on the touch screen (Lost in Blue 2 style): the island's four dig spots and their clam chances from the Wii item tables, the Wii's sand, dig stamp, bag art and dig music. Rub to shove the sand aside (it piles up and sprays), drag clams into the bag; Aidan kneels while digging.
+- **Log push**: mash A with Aidan's two-hand push clips, the log slides with each push, rolls off the cliff, and the log scene plays once you're on the beach; the cliff opens for climbing and it's saved.
+- **Hobo coconut fetch**: aim in first person at a palm ("Coconut Tree"), A sends Hobo up to knock the coconut down.
+- **Night lighting** from the Wii's time-of-day light tables, also on the touch-screen sand; **big map** on a minimap tap; **whitewash** washing in and out (the sea's texture scroll).
+- Fixes: menu memory, climb prompts and camera, mouth flicker, coconut held in scene 0002, ZL hold, many more.
+
 ### 2026-11-29 (evening)
 - **Tutorials** open in the Wii's brown window, type out, and show an animated **Next / Confirm** button; the first tutorial now has all four of its pages (moving, picking up, food going bad, hydration / fullness).
 - **"You got a bag!" / Lighter** use the Wii's blue banner sliding in, with the item jingle.
