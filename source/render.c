@@ -53,6 +53,26 @@ void render_begin3d(const C3D_Mtx *proj)
 }
 
 static float draw_alpha = 1.0f;
+static float light_rgb[3] = { 1.0f, 1.0f, 1.0f };
+
+/* Time-of-day light colour multiplied into every material (see light_mix); white = unlit as before. */
+void render_set_light(const float rgb[3]) { light_rgb[0] = rgb[0]; light_rgb[1] = rgb[1]; light_rgb[2] = rgb[2]; }
+
+/* Wii main.dol 0x800c8958: each of the three lights is the sky-weight blend (dawn / day / evening / night, the weights
+ * FUN_800c8170 also gives the sky) of a per-light table, area mode 0 tables 0x802d6a48 / 0x802d6a78 / 0x802d6aa8
+ * (pointer list 0x802f2dd0).
+ * shortcut: light 0 on the island and light 1 on characters is unverified (the GX code that binds them is not traced). */
+static const float light_tab[2][4][3] = {
+	{ {0.63529f, 0.58824f, 0.81569f}, {1, 1, 1}, {1.0f, 0.74118f, 0.69020f}, {0.35294f, 0.43137f, 0.54902f} },
+	{ {0.63529f, 0.58824f, 0.81569f}, {1, 1, 1}, {0.70588f, 0.54902f, 0.50980f}, {0.27451f, 0.35294f, 0.47059f} },
+};
+void light_mix(int light, const float w[4], float out[3])
+{
+	for (int c = 0; c < 3; c++) {
+		out[c] = 0.0f;
+		for (int k = 0; k < 4; k++) out[c] += w[k] * light_tab[light][k][c];
+	}
+}
 
 /* Whole-draw alpha tint (sky crossfade weights). */
 void render_set_alpha(float a) { draw_alpha = a; }
@@ -122,7 +142,7 @@ void render_mesh(const Mesh *m, const C3D_Mtx *modelview)
 			C3D_DepthTest(true, GPU_GEQUAL, GPU_WRITE_COLOR);
 		}
 		/* Material diffuse, already rescaled 255/149 by the converter (CzanModel::Bind 0x801c4b7c). */
-		C3D_FVUnifSet(GPU_VERTEX_SHADER, uLoc_material, b->dif[0] / 255.0f, b->dif[1] / 255.0f, b->dif[2] / 255.0f, b->dif[3] / 255.0f * draw_alpha);
+		C3D_FVUnifSet(GPU_VERTEX_SHADER, uLoc_material, b->dif[0] / 255.0f * light_rgb[0], b->dif[1] / 255.0f * light_rgb[1], b->dif[2] / 255.0f * light_rgb[2], b->dif[3] / 255.0f * draw_alpha);
 		if (m->idx) C3D_DrawElements(GPU_TRIANGLES, b->count, C3D_UNSIGNED_SHORT, m->idx + b->first);
 		else C3D_DrawArrays(GPU_TRIANGLES, b->first, b->count);
 		if (add) { /* back to render_begin3d's state */

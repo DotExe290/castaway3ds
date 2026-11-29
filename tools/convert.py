@@ -300,7 +300,8 @@ CLIMB_CLIPS = {# ledges by height (root trans keys): up 10 = 3, up 20 = 5, down 
                # crouch set played for player states 38-40 by the movement dispatcher FUN_8004e66c: down, hold, up
                "pick_down": 9, "pick_hold": 10, "pick_up": 11}
 KIND_LIGHTER = 341
-START_TUTORIALS = (4, 6)
+START_TUTORIALS = (4,)  # game start: moving / picking up / food / hydration (reference video 6:00)
+ZL_TUTORIAL = 6  # first-person view + Hobo coconut, shown after scene 0002 (reference video 8:00)
 # Wii button icons in the game text -> the 3DS controls this port maps them to
 TUTORIAL_BUTTONS = {"#ba": "A", "#bj": "the Circle Pad", "#bd": "ZL", "#bg": "START", "#bk": "the C-Stick",
                     "#bl": "the Circle Pad"}
@@ -785,6 +786,8 @@ def stage_items(a, e, lz, world):
     out += [chr(3) + clean(t) for t in (got[21], got[0].replace("%s", names[KIND_LIGHTER]))]  # tutorials first, as in the original
     with open(os.path.join(OUT, "ui", "start.txt"), "w", encoding="latin1") as f:
         f.write("\n".join(out) + "\n")
+    with open(os.path.join(OUT, "ui", "tut_zl.txt"), "w", encoding="latin1") as f:
+        f.write(chr(12).join(clean(p) for p in text_pages(0, ZL_TUTORIAL - 4)) + "\n")
     # Tree-shaking tutorial (section 0 #5), its Wii controller swing rewritten for the 3DS touch-screen minigame
     tt = tut[5].replace("swing #bl and #bk back and\nforth, as if pushing,", "swipe the stylus left and\nright on the touch screen")
     with open(os.path.join(OUT, "ui", "tut_tree.txt"), "w", encoding="latin1") as f:
@@ -858,7 +861,7 @@ def stage_objects(a, e, lz, world):
 
 # Story chapter 0 step 0, mode 0 (FUN_801922b0): 7100-7105 on the ship, then Area00 whose event 0 plays 0000.
 OPENING_SCENES = ["7100", "7101", "7102", "7103", "7104", "7105", "0000",
-                  "0001"]  # 0001: the first in-game scene (Aidan finds he is hungry), played after the start messages
+                  "0001", "0002"]  # 0001: the first in-game scene (Aidan finds he is hungry), played after the start messages
 
 def window_assets():
     """ui/win.t3x: 0-2 = the tutorial window's 9-slice (Game2D/ENG/Cond2D.bin 0/10 com_serif_select: fill, edge, corner;

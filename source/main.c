@@ -46,7 +46,8 @@ typedef enum { ST_TITLE, ST_SCENE, ST_GAME } State;
  * 0x802d4d18, not traced yet). */
 #define SCENE1_WALK 40.0f
 static float spawn_x, spawn_z;
-static bool scene1_done, scene_ingame;
+static bool scene1_done, scene2_done;
+static int scene_ingame, want_scene; /* in-game scene playing / to play: 1 = 0001, 2 = 0002 */
 static const char *const opening[] = { "7100", "7101", "7102", "7103", "7104", "7105", "0000" };
 #define OPENING_COUNT (int)(sizeof(opening) / sizeof(opening[0]))
 
@@ -71,7 +72,7 @@ enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
 #define SHADOW_R    3.5f  /* shortcut: sized to Aidan's stance (feet ~3 units from his centre), by eye */
 #define SHADOW_ALPHA 0.55f /* shortcut: lighter than the texture's full black, by eye (user: too dark) */
 #define SHADOW_LIFT 0.3f
-#define HOBO_SHADOW 0.45f /* shortcut: monkey shadow relative to Aidan's, by eye */
+#define HOBO_SHADOW (0.45f * 1.3f) /* shortcut: monkey shadow relative to Aidan's, by eye; x HOBO_DRAW_SCALE */
 #define AMB_GAME_VOL 0.25f /* user request: beach ambience at a quarter of full volume */
 
 
@@ -127,7 +128,7 @@ static void game_start(void)
 	if (d && n == sizeof(sp)) memcpy(&sp, d, sizeof(sp));
 	free(d);
 	pc.x = sp.x; pc.y = sp.y; pc.z = sp.z; pc.yaw = sp.yaw;
-	spawn_x = pc.x; spawn_z = pc.z; scene1_done = false;
+	spawn_x = pc.x; spawn_z = pc.z; scene1_done = scene2_done = false; want_scene = 0;
 	ground_height(pc.x, pc.z, pc.y + 50.0f, &pc.y);
 	cam_yaw = pc.yaw + TWO_PI / 2; /* camera behind the player */
 	pc.anim_t = 0.0f;
@@ -219,6 +220,7 @@ static void game_update(u32 down, u32 held)
 	if (ev == ITEM_EV_SHAKE) sound_play(snd_item_fall, CH_ITEM_FALL, false, 1.0f); /* G_ITEM_FALL_GROUND as it drops */
 	if (snd_item[ev]) sound_play(snd_item[ev], CH_ITEM, false, 1.0f);
 	if (ev == ITEM_EV_PICK) pick_t = 0.0f;
+	if (ev == ITEM_EV_PICK && scene1_done && !scene2_done) { scene2_done = true; want_scene = 2; } /* first coconut: scene 0002 */
 	hobo_update(pc.x, pc.z);
 	fp_blend += (fp ? 1.0f : -1.0f) / (30.0f * FP_ZOOM_SECONDS);
 	fp_blend = fp_blend < 0.0f ? 0.0f : fp_blend > 1.0f ? 1.0f : fp_blend;
@@ -350,6 +352,9 @@ static void game_draw(void)
 	float sky_w[4];
 	survival_sky_weights(sky_w);
 	sky_draw(&view, eye.x, eye.y, eye.z, sky_w);
+	float lit[3];
+	light_mix(0, sky_w, lit); /* time-of-day light on the island (dark blue at night) */
+	render_set_light(lit);
 	render_texanim(osGetTime(), true); /* beach whitewash flipbook */
 	render_mesh(&stage, &view);
 	render_texanim(0, false);
@@ -376,6 +381,8 @@ static void game_draw(void)
 	Mtx_Multiply(&mv, &view, &model);
 	render_mesh(&shadow, &mv);
 	render_set_alpha(1.0f);
+	light_mix(1, sky_w, lit); /* characters */
+	render_set_light(lit);
 	hobo_draw(&view);
 	Mtx_Identity(&model);
 	Mtx_Translate(&model, pc.x, pc.y, pc.z, true);
@@ -386,6 +393,7 @@ static void game_draw(void)
 		render_mesh(skel_mesh(player), &mv);
 		render_set_alpha(1.0f);
 	}
+	render_set_light((const float[3]){ 1.0f, 1.0f, 1.0f });
 
 	C2D_Prepare();
 	C2D_SceneBegin(top);
@@ -497,7 +505,7 @@ static bool game_load(void)
 {
 	game_start();
 	ui_start_reset(ui_start_count()); /* no start tutorials when continuing */
-	scene1_done = true; /* shortcut: not in the save yet; a loaded game is past scene 0001 */
+	scene1_done = scene2_done = true; /* shortcut: not in the save yet; a loaded game is past scenes 0001 / 0002 */
 	FILE *f = fopen(SAVE_PATH, "rb");
 	if (!f) return false;
 	u32 hdr[2];
@@ -694,7 +702,7 @@ int main(void)
 #else
 			else if (!scene_update(real_dt)) {
 #endif
-				if (scene_ingame) { scene_ingame = false; st = ST_GAME; ui_start_tree(); } /* back to play, then the tutorial */
+				if (scene_ingame) { if (scene_ingame == 1) ui_start_tree(); else ui_start_zl(); scene_ingame = 0; st = ST_GAME; } /* back to play, then its tutorial */
 				else if (++scene_idx < OPENING_COUNT && scene_load(opening[scene_idx])) {}
 				else { game_start(); st = ST_GAME; }
 			}
@@ -706,9 +714,10 @@ int main(void)
 			} else {
 				game_update(down, held);
 				float wx = pc.x - spawn_x, wz = pc.z - spawn_z;
-				if (!scene1_done && !ui_start_reading() && wx * wx + wz * wz > SCENE1_WALK * SCENE1_WALK) {
-					scene1_done = true;
-					if (scene_load("0001")) { scene_ingame = true; st = ST_SCENE; }
+				if (!scene1_done && !ui_start_reading() && wx * wx + wz * wz > SCENE1_WALK * SCENE1_WALK) { scene1_done = true; want_scene = 1; }
+				if (want_scene && !ui_start_reading() && pick_t < 0.0f) {
+					if (scene_load(want_scene == 1 ? "0001" : "0002")) { scene_ingame = want_scene; st = ST_SCENE; }
+					want_scene = 0;
 				}
 				if (down & KEY_START) paused = pause_open(); /* 3DS: START = the Wii pause button */
 				menu_pressed = false;

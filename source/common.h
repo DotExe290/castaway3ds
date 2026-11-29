@@ -25,6 +25,8 @@ void render_init(void);
 void render_begin3d(const C3D_Mtx *proj);
 void render_mesh(const Mesh *m, const C3D_Mtx *modelview);
 void render_set_alpha(float a);
+void render_set_light(const float rgb[3]);
+void light_mix(int light, const float w[4], float out[3]);
 bool render_texanim_load(const char *path);
 void render_texanim(u64 ms, bool on);
 bool mesh_load_static(Mesh *m, const char *path, const char *tex_prefix);
@@ -197,7 +199,8 @@ const char *ui_start_line(int i);
 bool ui_win_load(void);             /* tutorial window / got-item banner art (romfs:/ui/win.t3x) */
 void ui_start_reset(int msg);       /* show start message msg next (ui_start_count() = none) */
 bool ui_start_reading(void);
-void ui_start_tree(void);           /* the tree-shaking tutorial window (after scene 0001) */
+void ui_start_tree(void);
+void ui_start_zl(void);             /* the first-person / Hobo tutorial (after scene 0002) */           /* the tree-shaking tutorial window (after scene 0001) */
 bool ui_start_update(bool a_pressed);
 void ui_start_draw(void);
 void ui_tutorial(const char *text);

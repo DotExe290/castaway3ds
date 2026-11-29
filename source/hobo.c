@@ -14,6 +14,7 @@
 #define HOBO_STOP_AT    20.0f
 #define HOBO_RADIUS     2.5f
 #define HOBO_START_BACK 24.0f  /* starts this far behind Aidan */
+#define HOBO_DRAW_SCALE 1.3f   /* 3DS: drawn larger so he reads on the small screen (user) */
 
 static Skel *pet;
 static Anim *a_idle, *a_walk, *a_run;
@@ -79,12 +80,25 @@ void hobo_pos(float out[3])
 	out[2] = h.z - s * b[0] + c * b[2];
 }
 
+/* Lowest point of the posed monkey (model space), so his feet stand on the ground whatever the motion does. */
+static float pose_floor(void)
+{
+	const Mesh *m = skel_mesh(pet);
+	float lo = 0.0f;
+	if (m->idx) return lo;
+	u32 n = 0;
+	for (int i = 0; i < m->nbatch; i++) if (m->batch[i].first + m->batch[i].count > n) n = m->batch[i].first + m->batch[i].count;
+	for (u32 i = 0; i < n; i++) if (m->vbo[i].pos[1] < lo) lo = m->vbo[i].pos[1];
+	return lo;
+}
+
 void hobo_draw(const C3D_Mtx *view)
 {
 	C3D_Mtx model, mv;
 	Mtx_Identity(&model);
-	Mtx_Translate(&model, h.x, h.y, h.z, true);
+	Mtx_Translate(&model, h.x, h.y - pose_floor() * HOBO_DRAW_SCALE, h.z, true); /* user: no feet in the ground */
 	Mtx_RotateY(&model, h.yaw, true);
+	Mtx_Scale(&model, HOBO_DRAW_SCALE, HOBO_DRAW_SCALE, HOBO_DRAW_SCALE);
 	Mtx_Multiply(&mv, view, &model);
 	render_mesh(skel_mesh(pet), &mv);
 }
