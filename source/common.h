@@ -189,7 +189,7 @@ void ui_say(int msg);
 void ui_say_text(const char *t);
 int ui_start_count(void);          /* romfs:/ui/start.txt: got-bag, got-lighter, first tutorials */
 const char *ui_start_line(int i);
-void ui_say_draw(void);
+void ui_say_draw(bool top);
 /* font.c: the game's own text font */
 bool font_load(void);
 float font_width(const char *s, float scale);

@@ -33,11 +33,11 @@ static float say_t;
 void ui_say(int msg) { say_id = msg; say_t = SAY_SECONDS; }
 static const char *say_text;
 void ui_say_text(const char *t) { say_text = t; say_id = MSG_COUNT; say_t = SAY_SECONDS; } /* a 3DS line (no game text) */
-void ui_say_draw(void)
+void ui_say_draw(bool top) /* 3DS lines ("Game saved.") on the top screen, Aidan's lines on the bottom */
 {
-	if (say_id < 0 || say_t <= 0.0f) return;
+	if (say_id < 0 || say_t <= 0.0f || top != (say_id == MSG_COUNT)) return;
 	say_t -= 1.0f / 30.0f;
-	if (say_id == MSG_COUNT) ui_note(say_text, 0, 124);
+	if (say_id == MSG_COUNT) ui_note(say_text, 40, 128);
 	else ui_dialog(msgs[say_id], 0, 124, 0); /* speaker 0 = Aidan */
 }
 

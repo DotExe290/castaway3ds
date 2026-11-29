@@ -138,10 +138,14 @@ int climb_press(float px, float py, float pz, float yaw)
 	if (c.st == ST_STROKE || c.st == ST_GRAB) { c.queued = true; return 0; } /* next stroke right after this one */
 	if (c.st == ST_WALL) {
 		const Box *b = &box[c.b];
-		if (c.y + STROKE_DY + HANG_REACH >= b->top) { /* hands at the edge: pull up over it (clip 3's own lift) */
-			c.y = b->top - ledge_dy; /* the motion raises him exactly onto the top */
-			float in = ledge_dz > 0 ? ledge_dz : TOP_IN;
-			begin(ST_TOP, c.y, c.x - (b->axis == 0 ? b->low_dir * in : 0), c.z - (b->axis == 2 ? b->low_dir * in : 0));
+		/* the top where Aidan is, not the box's middle line: the cliff edge isn't level along the box */
+		float in = (ledge_dz > TOP_IN ? ledge_dz : TOP_IN) + BACK_OFF;
+		float tx = c.x - (b->axis == 0 ? b->low_dir * in : 0), tz = c.z - (b->axis == 2 ? b->low_dir * in : 0);
+		float top = gy(tx, tz, b->max[1] + 50.0f);
+		if (top < b->bottom) top = b->top;
+		if (c.y + STROKE_DY + HANG_REACH >= top) { /* hands at the edge: pull up over it (clip 3's own lift) */
+			c.y = top - ledge_dy; /* the motion raises him exactly onto the top */
+			begin(ST_TOP, c.y, tx, tz);
 			return 2;
 		}
 		c.side ^= 1;
@@ -199,7 +203,7 @@ bool climb_update(float *x, float *y, float *z, float *yaw, const Anim **anim, f
 			} else {
 				if (c.st == ST_TOP || c.st == ST_LEDGE) c.y += ledge_dy; /* the clip ended standing ledge_dy higher */
 				c.st = ST_NONE;
-				ground_height(c.x, c.z, c.y + 5.0f, &c.y);
+				ground_height(c.x, c.z, c.y + LEDGE_MAX, &c.y); /* land on the surface even if it rises past the edge */
 			}
 		}
 		*x = px; *y = py; *z = pz; *yaw = c.yaw;

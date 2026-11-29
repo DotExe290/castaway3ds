@@ -385,13 +385,14 @@ static void game_draw(void)
 #endif
 	}
 	if (!paused && start_msg < ui_start_count()) ui_note(ui_start_line(start_msg), 40, 128); /* top screen, lower half */
+	ui_say_draw(true);
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
 	if (sh.on) hud_shake_draw(sh.sway, (float)sh.shakes / SHAKES_NEEDED);
 	else hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
 	if (!sh.on) hud_menu_button(menu_pressed);
-	ui_say_draw();
+	ui_say_draw(false);
 }
 
 /* 3DS-only: skip the remaining opening scenes straight to gameplay (SELECT, or tap the bottom strip). */
