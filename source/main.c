@@ -702,7 +702,7 @@ int main(void)
 #else
 			else if (!scene_update(real_dt)) {
 #endif
-				if (scene_ingame) { if (scene_ingame == 1) ui_start_tree(); else ui_start_zl(); scene_ingame = 0; st = ST_GAME; } /* back to play, then its tutorial */
+				if (scene_ingame) { if (scene_ingame == 1) { ui_start_tree(); sh.taught = true; } else ui_start_zl(); scene_ingame = 0; st = ST_GAME; } /* back to play, then its tutorial */
 				else if (++scene_idx < OPENING_COUNT && scene_load(opening[scene_idx])) {}
 				else { game_start(); st = ST_GAME; }
 			}
