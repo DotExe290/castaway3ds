@@ -20,8 +20,8 @@
 #define STROKE_DY   6.0f  /* height gained per stroke */
 #define HANG_REACH  18.0f /* hands above the feet while hanging: pull over once they clear the top */
 #define CLIMB_SPEED 1.8f  /* user: quicker; a press during a stroke queues the next */
-#define LEDGE_MIN   10.0f /* up: = STEP_UP in main.c */
-#define DROP_MIN    16.0f /* down: = STEP_DOWN in main.c */
+#define LEDGE_MIN   5.0f  /* up: = STEP_UP in main.c */
+#define DROP_MIN    6.0f  /* down: = STEP_DOWN in main.c */
 #define LEDGE_MAX   24.0f /* about Aidan's height */
 #define LEDGE_PROBE 8.0f  /* how far ahead the ledge is looked for */
 

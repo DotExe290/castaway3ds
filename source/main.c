@@ -71,8 +71,8 @@ enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
 
 static struct { float x, y, z, yaw, anim_t; bool moving; Expr expr; } pc;
 #define STEP_VOLUME 0.25f
-#define STEP_UP     10.0f /* largest ground rise per movement step (higher = a ledge to climb) */
-#define STEP_DOWN   16.0f /* largest drop walked off without a ledge drop */
+#define STEP_UP     5.0f  /* largest ground rise per movement step (higher = a ledge to climb with A) */
+#define STEP_DOWN   6.0f  /* largest drop walked off (deeper = climb down with A) */
 #define STEP_DELAY  0.15f /* s of running before the first step sound */
 #define TYPE_SPEED  1.0f
 #define TXT_VOLUME  0.25f
@@ -139,6 +139,9 @@ static void game_start(void)
  * On 3DS the circle pad supplies the direction relative to the camera instead of the Wii pointer target. */
 static void game_update(u32 down, u32 held)
 {
+#ifdef AUTOSTART_SAVE /* debug: save 2 s in */
+	{ static int f; if (++f == 60) ui_say_text(game_save() ? "Game saved." : "Couldn't save to the SD card."); }
+#endif
 #ifdef AUTOSTART_CLIMB_AUTO /* debug: press A every 1.5 s */
 	{ static int f; if (++f % 45 == 0) down |= KEY_A; }
 #endif
@@ -616,6 +619,9 @@ int main(void)
 	pc.x = 1032.0f; pc.z = 34.0f; pc.yaw = (float)M_PI;
 	ground_height(pc.x, pc.z, pc.y + 80.0f, &pc.y);
 	cam_yaw = pc.yaw + TWO_PI / 2;
+#endif
+#ifdef AUTOSTART_LOADGAME /* debug: start by loading the save */
+	game_load();
 #endif
 #ifdef AUTOSTART_NEAR_ITEM /* debug: skip the start messages and stand next to the beach water bottle (26, -2) */
 	start_msg = ui_start_count();

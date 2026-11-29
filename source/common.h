@@ -186,6 +186,7 @@ void ui_note(const char *text, float x, float y);
 const char *ui_tree_tutorial(void); /* romfs:/ui/tut_tree.txt */ /* same banner, text centred */
 enum { MSG_BAG_FULL, MSG_CANT_EAT, MSG_EMPTY, MSG_COUNT }; /* romfs:/ui/msgs.txt, TextLink section 1 */
 void ui_say(int msg);
+void ui_say_text(const char *t);
 int ui_start_count(void);          /* romfs:/ui/start.txt: got-bag, got-lighter, first tutorials */
 const char *ui_start_line(int i);
 void ui_say_draw(void);
