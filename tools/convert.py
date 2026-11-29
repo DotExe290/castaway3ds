@@ -371,6 +371,7 @@ def main():
     print("pushable log:", stage_log())
     print("sea texture scroll:", sea_uv_scroll())
     print("dig spots / art:", dig_assets())
+    print("event boxes:", evboxes())
     title_scene()
     sky()
     print("hud images/elements:", hud_assets())
@@ -465,7 +466,7 @@ def main():
         zab.convert(p[pet[i][1]:pet[i][1] + pet[i][2]], os.path.join(OUT, "anim", "hobo_%02d.canm" % i))
 
     import scene
-    for sid in OPENING_SCENES:
+    for sid in OPENING_SCENES + INGAME_SCENES:
         print("scene", sid, "cuts/models/sounds:",
               scene.convert(sid, os.path.join(SRC, "Scene", "ENG"), os.path.join(OUT, "scene", sid), tpl_to_t3x))
 
@@ -882,6 +883,8 @@ def stage_objects(a, e, lz, world):
     return len(verts) // zmb.VERT.size // 3, len(batches)
 
 # Story chapter 0 step 0, mode 0 (FUN_801922b0): 7100-7105 on the ship, then Area00 whose event 0 plays 0000.
+# In-game story scenes (chapter 0 steps, FUN_8018cab4): 0004 camp spot, 0010 log falls, 0005 nightfall, 0006 campfire
+INGAME_SCENES = ["0004", "0010", "0005", "0006"]
 OPENING_SCENES = ["7100", "7101", "7102", "7103", "7104", "7105", "0000",
                   "0001", "0002"]  # 0001: the first in-game scene (Aidan finds he is hungry), played after the start messages
 
@@ -1081,6 +1084,30 @@ def dig_assets():
         pages = text_pages(0, 8 - 4)
         f.write(chr(12).join(p.replace("#ba", "A").replace("\n", "|") for p in pages) + "\n")
     return len(recs)
+
+def evboxes():
+    """romfs:/stage/area00_evbox.bin: the stage layout's EVBOX_<id> trigger volumes (collision hits of attribute 4,
+    type 2 of 0x802c2114, read by FUN_8006e588): 'CEVB', u32 n; n x {u32 id, f32 min[3], f32 max[3]} world-space
+    bounds. Story steps test them by id (FUN_8018cab4: 104 scene 0001, 102 scene 0003, 103 scene 0004, 106 scene 0007);
+    000-002 lie on the camp's bed, fire and kitchen rock."""
+    import numpy as np
+    a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
+    lz = zmb.Zmb(a[e[2][1]:e[2][1] + e[2][2]]); W = lz.world_matrices()
+    box = {}
+    for ni, mat, tri in lz.corners():
+        nm = lz.node_name(lz.nodes[ni])
+        if not nm.startswith("EVBOX_"):
+            continue
+        m = np.array(W[ni])
+        for c in tri:
+            p = m[:3, :3] @ np.array(c[2]) + m[:3, 3]
+            b = box.setdefault(ni, [p.copy(), p.copy(), int(nm[6:])])
+            b[0] = np.minimum(b[0], p); b[1] = np.maximum(b[1], p)
+    with open(os.path.join(OUT, "stage", "area00_evbox.bin"), "wb") as f:
+        f.write(b"CEVB" + struct.pack("<I", len(box)))
+        for lo, hi, ident in box.values():
+            f.write(struct.pack("<I6f", ident, *lo, *hi))
+    return len(box)
 
 if __name__ == "__main__":
     main()

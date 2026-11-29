@@ -46,9 +46,31 @@ typedef enum { ST_TITLE, ST_SCENE, ST_GAME } State;
 /* Scene 0001 (Aidan is hungry) plays once the start messages are read and Aidan has walked off from the start point,
  * then the tree-shaking tutorial. shortcut: the walk distance stands in for the Wii's area event trigger (event list
  * 0x802d4d18, not traced yet). */
-#define SCENE1_WALK 40.0f
 static float spawn_x, spawn_z;
-static bool scene1_done, scene2_done;
+static bool scene1_done, scene2_done, scene4_done;
+/* Story trigger volumes (romfs:/stage/area00_evbox.bin, the layout's EVBOX_<id>): FUN_8018dba4(id) is true while Aidan
+ * stands in one (collision hits of attribute 4 copied each frame by FUN_8004a580 / FUN_80042e70). */
+typedef struct { u32 id; float lo[3], hi[3]; } EvBox;
+static EvBox *evbox;
+static u32 n_evbox;
+static bool in_evbox(u32 id, float x, float y, float z)
+{
+	for (u32 i = 0; i < n_evbox; i++) {
+		const EvBox *b = &evbox[i];
+		if (b->id == id && x >= b->lo[0] && x <= b->hi[0] && y >= b->lo[1] && y <= b->hi[1] && z >= b->lo[2] && z <= b->hi[2]) return true;
+	}
+	return false;
+}
+static void evbox_load(void)
+{
+	size_t n;
+	u8 *d = read_file("romfs:/stage/area00_evbox.bin", &n);
+	if (!d || n < 8 || memcmp(d, "CEVB", 4)) { free(d); return; }
+	memcpy(&n_evbox, d + 4, 4);
+	if (8 + (size_t)n_evbox * sizeof(EvBox) > n || !(evbox = malloc(n_evbox * sizeof(EvBox)))) { n_evbox = 0; free(d); return; }
+	memcpy(evbox, d + 8, n_evbox * sizeof(EvBox));
+	free(d);
+}
 static int scene_ingame, want_scene; /* in-game scene playing / to play: 1 = 0001, 2 = 0002 */
 static const char *const opening[] = { "7100", "7101", "7102", "7103", "7104", "7105", "0000" };
 #define OPENING_COUNT (int)(sizeof(opening) / sizeof(opening[0]))
@@ -159,7 +181,7 @@ static void game_start(void)
 	if (d && n == sizeof(sp)) memcpy(&sp, d, sizeof(sp));
 	free(d);
 	pc.x = sp.x; pc.y = sp.y; pc.z = sp.z; pc.yaw = sp.yaw;
-	spawn_x = pc.x; spawn_z = pc.z; scene1_done = scene2_done = false; want_scene = 0;
+	spawn_x = pc.x; spawn_z = pc.z; scene1_done = scene2_done = scene4_done = false; want_scene = 0;
 	log_set_down(false); pu.phase = PU_OFF; pu.taught = false; dig_reset(); dig_taught = false;
 	ground_height(pc.x, pc.z, pc.y + 50.0f, &pc.y);
 	cam_yaw = pc.yaw + TWO_PI / 2; /* camera behind the player */
@@ -655,7 +677,7 @@ bool game_save(int slot)
 	if (ok) {
 		survival_state(buf);
 		items_state(buf + ns);
-		u32 flags = log_is_down(); /* appended after the v1 data: older saves just lack it */
+		u32 flags = log_is_down() | (scene4_done << 1); /* appended after the v1 data: older saves just lack it */
 		u8 dg[16] = {0};
 		dig_state(dg);
 		ok = fwrite(hdr, sizeof(hdr), 1, f) == 1 && fwrite(pos, sizeof(pos), 1, f) == 1 && fwrite(buf, ns + ni, 1, f) == 1
@@ -728,7 +750,7 @@ static bool game_load(void)
 	bool ok = buf && fread(hdr, sizeof(hdr), 1, f) == 1 && hdr[0] == 0x56415343u && hdr[1] == SAVE_VER
 	          && fread(pos, sizeof(pos), 1, f) == 1 && fread(buf, ns + ni, 1, f) == 1;
 	u32 flags = 0;
-	if (ok && fread(&flags, sizeof(flags), 1, f) == 1) log_set_down(flags & 1);
+	if (ok && fread(&flags, sizeof(flags), 1, f) == 1) { log_set_down(flags & 1); scene4_done = (flags >> 1 & 1) || (flags & 1); }
 	u8 dg[16];
 	if (ok && fread(dg, dig_state(NULL), 1, f) == 1) dig_restore(dg);
 	fclose(f);
@@ -869,6 +891,7 @@ int main(void)
 	snd_climb[1] = sound_load("romfs:/snd/climb01.cdsp");
 	snd_climb[2] = sound_load("romfs:/snd/climb02.cdsp");
 	snd_climb[3] = sound_load("romfs:/snd/jumpdown.cdsp");
+	evbox_load();
 	if (!ok) {
 		consoleInit(GFX_BOTTOM, NULL);
 		printf("Missing romfs assets.\nRun: python tools/convert.py\nthen make.\n\nSTART to exit.\n");
@@ -907,6 +930,13 @@ int main(void)
 	pc.x = 1032.0f; pc.z = 34.0f; pc.yaw = (float)M_PI;
 	ground_height(pc.x, pc.z, pc.y + 80.0f, &pc.y);
 	cam_yaw = pc.yaw + TWO_PI / 2;
+#endif
+#ifdef AUTOSTART_EV4 /* debug: skip the start, stand in story box EVBOX_103 (scene 0004 fires) */
+	ui_start_reset(ui_start_count());
+	scene1_done = scene2_done = true;
+	pc.x = 1104.0f; pc.z = -353.5f;
+	ground_height(pc.x, pc.z, 200.0f, &pc.y);
+	hobo_start(pc.x, pc.y, pc.z, pc.yaw);
 #endif
 #ifdef AUTOSTART_LOG /* debug: skip the start and scenes, stand on the cliff top just behind the pushable log */
 	ui_start_reset(ui_start_count());
@@ -994,7 +1024,7 @@ int main(void)
 		} else if (xf_to > 0) { /* fading out of play into an in-game scene */
 			xfade += 1.0f / (30.0f * XFADE_SECONDS);
 			if (xfade >= 1.0f) {
-				static const char *const id[] = { "", "0001", "0002", "", "", "0005", "0006", "", "", "", "0010" };
+				static const char *const id[] = { "", "0001", "0002", "", "0004", "0005", "0006", "", "", "", "0010" };
 				xfade = 1.0f;
 				if (xf_to < 11 && *id[xf_to] && scene_load(id[xf_to])) { scene_ingame = xf_to; st = ST_SCENE; }
 				xf_to = 0;
@@ -1020,7 +1050,10 @@ int main(void)
 				bigmap_k += (bigmap ? 1.0f : -1.0f) / (30.0f * BIGMAP_SECONDS);
 				bigmap_k = bigmap_k < 0.0f ? 0.0f : bigmap_k > 1.0f ? 1.0f : bigmap_k;
 				float wx = pc.x - spawn_x, wz = pc.z - spawn_z;
-				if (!scene1_done && !ui_start_reading() && wx * wx + wz * wz > SCENE1_WALK * SCENE1_WALK) { scene1_done = true; want_scene = 1; }
+				(void)wx; (void)wz;
+				/* chapter 0 steps (FUN_8018cab4): 1 = scene 0001 in EVBOX 104 (around the start), 4 = 0004 in EVBOX 103 */
+				if (!scene1_done && !ui_start_reading() && in_evbox(104, pc.x, pc.y, pc.z)) { scene1_done = true; want_scene = 1; }
+				if (!scene4_done && !ui_start_reading() && in_evbox(103, pc.x, pc.y, pc.z)) { scene4_done = true; want_scene = 4; }
 				if (scene5_pending) { /* the log scene starts on the beach: wait until Aidan is down there too */
 					float lc[3];
 					log_center(lc);
