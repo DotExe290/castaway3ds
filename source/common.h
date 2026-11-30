@@ -50,7 +50,9 @@ void skel_tex_anim(Skel *s, float t);
 bool sky_load(void);
 /* camp.c */
 bool camp_load(void);
-void camp_draw(const C3D_Mtx *view, bool found, bool lit);
+void camp_set(bool rock, bool camp, bool lit);
+void camp_push(float *x, float *z, float y, float r);
+void camp_draw(const C3D_Mtx *view);
 void sky_set_rain(bool r);
 /* rain.c */
 void rain_set(bool r);

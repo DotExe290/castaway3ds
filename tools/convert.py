@@ -1196,19 +1196,32 @@ CAMP_OBJECTS = [("basebed", 20), ("basecamp", 21), ("baserock", 22), ("basefire"
 
 def camp_objects():
     """romfs:/stage/camp_<name>.cskn / _NN.t3x and romfs:/stage/camp.bin ('CCMP', u32 n, n x f32 world[12] row-major
-    3x4) for the camp props placed by the layout's OBJSET_<name>_01 markers. The bed, fire pit and kitchen rock are
+    3x4, then n x f32 hull {x, z, radius, y_min, y_max} (radius 0 = none), the model's OBJCOL_ hull as a vertical
+    cylinder like stage_objects) for the camp props placed by the layout's OBJSET_<name>_01 markers. The bed, fire pit and kitchen rock are
     parked at y -300 until the story shows them (object state, FUN_8003a25c); the game drops them onto the ground."""
     a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
     lz = zmb.Zmb(a[e[2][1]:e[2][1] + e[2][2]]); W = lz.world_matrices()
-    mats = []
+    import numpy as np
+    mats, hulls = [], []
     for name, k in CAMP_OBJECTS:
         n, o, sz = e[k]
         zmb.convert_skinned(a[o:o + sz], os.path.join(OUT, "stage", "camp_%s.cskn" % name), skip=("OBJCOL_",))
         tpl_to_t3x(a, e[k + 28][1], os.path.join(OUT, "stage", "camp_%s" % name))
         m = W[lz.node_index["OBJSET_%s_01" % name]]
         mats.append([m[r][c] for r in range(3) for c in range(4)])
+        zm = zmb.Zmb(a[o:o + sz]); mw = zm.world_matrices()
+        pts = [np.array(m)[:3, :3] @ np.array(zmb.xform(mw[ni], v[2])) + np.array(m)[:3, 3]
+               for ni, mat, tri in zm.corners() if zm.node_name(zm.nodes[ni]).startswith("OBJCOL_") for v in tri]
+        if pts:
+            p = np.array(pts); cx, cz = (p[:, 0].min() + p[:, 0].max()) / 2, (p[:, 2].min() + p[:, 2].max()) / 2
+            r = float(np.max(np.hypot(p[:, 0] - cx, p[:, 2] - cz)))
+            hulls.append((cx, cz, r, p[:, 1].min(), p[:, 1].max()))
+        else:
+            hulls.append((0, 0, 0, 0, 0))
     with open(os.path.join(OUT, "stage", "camp.bin"), "wb") as f:
-        f.write(b"CCMP" + struct.pack("<I", len(mats)) + b"".join(struct.pack("<12f", *m) for m in mats))
+        f.write(b"CCMP" + struct.pack("<I", len(mats)) + b"".join(struct.pack("<12f", *m) for m in mats)
+                + b"".join(struct.pack("<5f", *h) for h in hulls))
+    print("camp hulls", [tuple(round(float(v), 1) for v in h) for h in hulls])
     return len(mats)
 
 if __name__ == "__main__":

@@ -569,7 +569,7 @@ static void game_draw(void)
 	render_texanim(0, false);
 	render_mesh(&stage_objs, &view);
 	log_draw(&view);
-	camp_draw(&view, scene4_done, camp_lit);
+	camp_draw(&view);
 	dig_draw_world(&view);
 	sunshadow_draw(&view, sky_w);
 	items_draw(&view);
@@ -840,7 +840,7 @@ static bool scene_finish(void) /* true = back to play */
 	return true;
 }
 
-static void world_extras(const C3D_Mtx *view) { log_draw(view); camp_draw(view, scene4_done, camp_lit); }
+static void world_extras(const C3D_Mtx *view) { log_draw(view); camp_draw(view); }
 
 static void scene_frame(bool on_stage)
 {
@@ -995,7 +995,8 @@ int main(void)
 #ifdef AUTOSTART_CAMP /* debug: at the camp fire (EVBOX 001), out and empty, with one Twigs and a Fire Starter */
 	ui_start_reset(ui_start_count());
 	scene1_done = scene2_done = scene4_done = true;
-	pc.x = 1406.0f; pc.z = -232.0f; pc.yaw = 0.0f;
+	log_set_down(true); /* past step 5: the pit and bed are out */
+	pc.x = 1416.0f; pc.z = -236.0f; pc.yaw = atan2f(1406.4f - pc.x, -226.9f - pc.z); /* beside the pit, facing it */
 	ground_height(pc.x, pc.z, 40.0f, &pc.y);
 	hobo_start(pc.x, pc.y, pc.z, pc.yaw);
 	while (inv_total(KIND_LIGHTER)) inv_take(KIND_LIGHTER);
@@ -1157,6 +1158,7 @@ int main(void)
 		}
 
 		if (!xf_to && xfade > 0.0f) xfade -= 1.0f / (30.0f * XFADE_SECONDS);
+		camp_set(scene4_done, log_is_down(), camp_lit); /* the camp pieces by story step (camp.c) */
 		audio_update();
 		C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 		if (st == ST_TITLE) menu_draw(top, bottom);

@@ -175,4 +175,5 @@ void objcol_push(float *x, float *z, float y, float r)
 		*x = c[0] + dx / d * m;
 		*z = c[1] + dz / d * m;
 	}
+	camp_push(x, z, y, r); /* the camp's pit and rock, while shown */
 }

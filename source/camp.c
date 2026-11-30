@@ -1,10 +1,16 @@
-/* The camp's story props under the rock: bed, fire pit, kitchen rock (shown once the camp spot is found, scene 0004
- * / chapter 0 step 4) and the flames + their light while the camp fire burns. Models and placement from
- * Stage/Area00.bin (tools/convert.py camp_objects: romfs:/stage/camp_<name>.cskn, camp.bin world matrices).
- * Bed / pit / rock are modelled 300 up and their markers sit at y -300, so marker x model lands them on the floor.
- * The flames (OBJ_S_basefire, one upright card) turn about y to face the camera.
- * shortcut: shown from scene 0004 on (step 4 also sets object group 0xd state 5; which objects that group holds is not
- * traced); the fire's light volume (campfirelig, 130 units of white.tga) is not drawn, its GX blend is not ported. */
+/* The camp's story props under the rock (Stage/Area00.bin models placed by the layout's OBJSET_<name>_01 markers;
+ * tools/convert.py camp_objects: romfs:/stage/camp_<name>.cskn, camp.bin world matrices + OBJCOL_ hull cylinders).
+ * When they show (chapter 0 step function FUN_8018cab4):
+ *   kitchen rock: step 4 (scene 0004, "Let's camp here") switches object group 0xd on (FUN_8003a25c -> FUN_8007a73c,
+ *     +0x98 = 1) - the one camp piece in 0004's camp shot (reference video 18:05);
+ *   fire pit + bed: step 5 (the log is down) switches the camp object on (FUN_8003a558 -> FUN_8007da9c, object
+ *     +0x210, +0x98 = 1); they are there in 0006 at the fire;
+ *   flames: while the camp fire burns (fire manager, main.c).
+ * Bed / pit / rock are modelled 300 up with their markers at y -300, so marker x model lands them on the floor. The
+ * flames (OBJ_S_basefire, one upright card) turn about y to face the camera. The fire's light (campfirelig: orange
+ * vertex colour, alpha 0..76 fading outward) is added onto the scene without writing depth.
+ * shortcut: which object indices group 0xd / +0x210 hold is read off the video and the models, not the object table;
+ * the light's GX blend mode is not traced (additive is used). */
 #include "common.h"
 #include <math.h>
 #include <stdio.h>
@@ -14,14 +20,16 @@
 enum { C_BED, C_PIT, C_ROCK, C_FIRE, C_LIGHT, C_COUNT };
 static const char *const names[C_COUNT] = { "basebed", "basecamp", "baserock", "basefire", "campfirelig" };
 static Skel *mdl[C_COUNT];
-static float W[C_COUNT][12];
+static float W[C_COUNT][12], hull[C_COUNT][5];
+static bool shown[C_COUNT];
 
 bool camp_load(void)
 {
 	size_t n;
 	u8 *d = read_file("romfs:/stage/camp.bin", &n);
-	if (!d || n < 8 + sizeof(W) || memcmp(d, "CCMP", 4)) { free(d); return false; }
+	if (!d || n < 8 + sizeof(W) + sizeof(hull) || memcmp(d, "CCMP", 4)) { free(d); return false; }
 	memcpy(W, d + 8, sizeof(W));
+	memcpy(hull, d + 8 + sizeof(W), sizeof(hull));
 	free(d);
 	char p[64], t[64];
 	for (int i = 0; i < C_COUNT; i++) {
@@ -32,9 +40,32 @@ bool camp_load(void)
 	return true;
 }
 
+/* Each frame from the story state: rock after scene 0004, pit and bed once the log is down, flames while lit. */
+void camp_set(bool rock, bool camp, bool lit)
+{
+	shown[C_ROCK] = rock;
+	shown[C_PIT] = shown[C_BED] = camp;
+	shown[C_FIRE] = shown[C_LIGHT] = lit;
+}
+
+/* Push a body out of the shown pieces' hulls (called from objcol_push, so Aidan and Hobo both). */
+void camp_push(float *x, float *z, float y, float r)
+{
+	for (int i = 0; i < C_COUNT; i++) {
+		const float *c = hull[i];
+		if (!shown[i] || c[2] <= 0.0f || y > c[4] || y + r * 4.0f < c[3]) continue;
+		float dx = *x - c[0], dz = *z - c[1], d2 = dx * dx + dz * dz, m = c[2] + r;
+		if (d2 >= m * m) continue;
+		float d = sqrtf(d2);
+		if (d < 1e-3f) { dx = 1.0f; dz = 0.0f; d = 1.0f; }
+		*x = c[0] + dx / d * m;
+		*z = c[1] + dz / d * m;
+	}
+}
+
 static void draw(int i, const C3D_Mtx *view, float yaw)
 {
-	if (!mdl[i]) return;
+	if (!mdl[i] || !shown[i]) return;
 	C3D_Mtx model, mv;
 	Mtx_Identity(&model);
 	for (int r = 0; r < 3; r++) { model.r[r].x = W[i][r * 4]; model.r[r].y = W[i][r * 4 + 1]; model.r[r].z = W[i][r * 4 + 2]; model.r[r].w = W[i][r * 4 + 3]; }
@@ -43,16 +74,22 @@ static void draw(int i, const C3D_Mtx *view, float yaw)
 	render_mesh(skel_mesh(mdl[i]), &mv);
 }
 
-void camp_draw(const C3D_Mtx *view, bool found, bool lit)
+void camp_draw(const C3D_Mtx *view)
 {
-	if (found) { draw(C_BED, view, 0.0f); draw(C_PIT, view, 0.0f); draw(C_ROCK, view, 0.0f); }
-	if (lit && mdl[C_FIRE]) {
-		Mesh *m = (Mesh *)skel_mesh(mdl[C_FIRE]);
-		u32 f = (u32)(osGetTime() * 30 / 1000);
-		for (int b = 0; b < m->nbatch; b++) m->batch[b].tex = f % (m->ntex ? m->ntex : 1); /* fireloopA_00..47 at 30 fps */
-		/* camera position from the view matrix (-R^T t), then face the card (+z) toward it */
-		float cx = -(view->r[0].x * view->r[0].w + view->r[1].x * view->r[1].w + view->r[2].x * view->r[2].w);
-		float cz = -(view->r[0].z * view->r[0].w + view->r[1].z * view->r[1].w + view->r[2].z * view->r[2].w);
-		draw(C_FIRE, view, atan2f(cx - W[C_FIRE][3], cz - W[C_FIRE][11]));
-	}
+	draw(C_BED, view, 0.0f);
+	draw(C_PIT, view, 0.0f);
+	draw(C_ROCK, view, 0.0f);
+	if (!shown[C_FIRE] || !mdl[C_FIRE]) return;
+	Mesh *m = (Mesh *)skel_mesh(mdl[C_FIRE]);
+	u32 f = (u32)(osGetTime() * 30 / 1000);
+	for (int b = 0; b < m->nbatch; b++) m->batch[b].tex = f % (m->ntex ? m->ntex : 1); /* fireloopA_00..47 at 30 fps */
+	/* camera position from the view matrix (-R^T t), then face the card (+z) toward it */
+	float cx = -(view->r[0].x * view->r[0].w + view->r[1].x * view->r[1].w + view->r[2].x * view->r[2].w);
+	float cz = -(view->r[0].z * view->r[0].w + view->r[1].z * view->r[1].w + view->r[2].z * view->r[2].w);
+	draw(C_FIRE, view, atan2f(cx - W[C_FIRE][3], cz - W[C_FIRE][11]));
+	C3D_DepthTest(true, GPU_GEQUAL, GPU_WRITE_COLOR);
+	C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE, GPU_SRC_ALPHA, GPU_ONE);
+	draw(C_LIGHT, view, 0.0f);
+	C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA);
+	C3D_DepthTest(true, GPU_GEQUAL, GPU_WRITE_ALL);
 }
