@@ -180,7 +180,7 @@ def convert(zbytes, out_path, only_node=None):
         f.write(b"".join(batches) + verts)
     return len(verts) // VERT.size, len(batches), zm.textures
 
-def convert_skinned(zbytes, out_path, switch=None):
+def convert_skinned(zbytes, out_path, switch=None, skip=()):
     """switch: {channel: key index} fixes a game-switched texture channel to one of its keys (e.g. {52: 1})."""
     """Character model for CPU skinning, as the Wii does in FUN_801c7c38.
     Layout (LE): 'CSKN', u32 ver, nbones, ntex, nbatch, nvert, nidx; bones {name[32], s32 parent, f32 local[12]};
@@ -190,6 +190,8 @@ def convert_skinned(zbytes, out_path, switch=None):
     bind = zm.world_matrices()
     verts, vmap, by_mat = bytearray(), {}, {}
     for ni, mat, tri in zm.corners():
+        if skip and zm.node_name(zm.nodes[ni]).startswith(tuple(skip)):
+            continue  # e.g. OBJCOL_ collision hulls
         skinned = zm.u32(zm.nodes[ni] + 0x2c) == 2
         for pi, mb, p, t, n, c in tri:
             key = (ni, mb, pi, p, n, t, bytes(c))

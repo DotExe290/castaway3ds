@@ -1203,7 +1203,7 @@ def camp_objects():
     mats = []
     for name, k in CAMP_OBJECTS:
         n, o, sz = e[k]
-        zmb.convert_skinned(a[o:o + sz], os.path.join(OUT, "stage", "camp_%s.cskn" % name))
+        zmb.convert_skinned(a[o:o + sz], os.path.join(OUT, "stage", "camp_%s.cskn" % name), skip=("OBJCOL_",))
         tpl_to_t3x(a, e[k + 28][1], os.path.join(OUT, "stage", "camp_%s" % name))
         m = W[lz.node_index["OBJSET_%s_01" % name]]
         mats.append([m[r][c] for r in range(3) for c in range(4)])
