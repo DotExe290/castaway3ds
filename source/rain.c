@@ -1,9 +1,11 @@
 /* Rain: the weather after scene 0005 (reference video 25:00 onwards). Sound WEATHER_RAIN01 (sound archive) looping,
  * the sky's rain set (table 0x802c31e0 entries 8-11, sky.c) and falling streaks of the game's rain texture
  * (Effect/ef_Cmn.bin TPL image 2 -> romfs:/ui/rain.t3x).
+ * Stop: a new day rolls the weather (FUN_80034b9c -> FUN_800c7e90) and on this island (area 0) it is always clear, so
+ * the rain ends when the day turns over (midnight, or sleeping through to morning).
  * shortcut: the Wii rains through its CzanEff particle system (TEB banks, not decoded); the streaks are drawn over the
- * top screen with a fixed count / speed read off the reference video. The weather system's own start / stop rules are
- * not traced: it rains from 0005 until 06:00 the next morning. */
+ * top screen with a fixed count / speed read off the reference video. What sets the story rain after 0005 is not
+ * traced (the chapter step does not write the weather); it starts when 0005 ends, as in the video. */
 #include "common.h"
 #include <stdlib.h>
 
@@ -47,10 +49,10 @@ void rain_sound(void)
 	else sound_stop(RAIN_CH);
 }
 
-/* Once a frame of play: the morning after it started, the rain stops. */
+/* Once a frame of play: a new day's weather roll clears it (area 0). */
 void rain_tick(void)
 {
-	if (on && survival_day() > start_day && survival_time_ms() >= 6u * 3600000u) rain_set(false);
+	if (on && survival_day() != start_day) rain_set(false);
 }
 
 /* Over the top screen, inside its C2D scene. */

@@ -22,7 +22,7 @@ typedef struct { char name[16]; s32 image; u16 frames, visible, group, keys; flo
 typedef struct { C2D_SpriteSheet sheet; El *el; int n; } Lay;
 
 #define OX 40.0f /* (400 - 640 / 2) / 2: canvas centred on the top screen */
-enum { SCR_MAIN, SCR_ITEM, SCR_MAKE_CAT, SCR_MAKE_LIST, SCR_SAVE, SCR_SAVE_ASK, SCR_SAVING };
+enum { SCR_MAIN, SCR_ITEM, SCR_MAKE_CAT, SCR_MAKE_LIST, SCR_SAVE, SCR_SAVE_ASK, SCR_SAVING, SCR_FIRE };
 #define SAVING_FRAMES 45
 #define BGM_CH 23
 #define WHITE C2D_Color32(255, 255, 255, 255)
@@ -34,7 +34,7 @@ enum { TAB_ITEM, TAB_MAKE, TAB_BREAK, TAB_SAVE, TAB_TREASURE, TAB_RETURN, TAB_CO
 
 static Lay lmain, litem, lmake, lbg, lsave;
 static Sound *bgm;
-static int sslot, ask_yes, saving_t; /* save list: selected slot 0..9, Yes highlighted, Saving window timer */
+static int sslot, ask_yes, saving_t, fire_req = -1; /* save list: selected slot 0..9, Yes highlighted, Saving window timer */
 static struct { bool has; u32 ms; int day; float st[4]; } info[SAVE_SLOTS];
 static char stext[13][64]; /* ui/save.txt */
 enum { ST_NODATA, ST_DAY, ST_SELECT, ST_SLOTFMT, ST_AIDAN, ST_ASK_SAVE, ST_ASK_OVER, ST_SAVING, ST_YES, ST_NO, ST_OK, ST_BACK, ST_CLOSE };
@@ -177,6 +177,10 @@ static void slots_read(void)
 	for (int i = 0; i < SAVE_SLOTS; i++) info[i].has = game_slot_info(i + 1, &info[i].ms, &info[i].day, info[i].st);
 }
 static void save_open(void) { slots_read(); sslot = game_save_slot() - 1; scr = SCR_SAVE; ui_sound(0); }
+/* Kindling (CysPauseFire): the bag with "Kindling" (group 6 F_TITLE_FIRE) and Time Left (group 51); A burns an
+ * item (Firewood 8 h, Twigs 4 h, FUN_8015525c) or, with the fire out, lights it with the Lighter or a Fire Starter. */
+bool pause_open_fire(void) { if (!pause_open()) return false; scr = SCR_FIRE; slot = 0; fire_req = -1; return true; }
+int pause_fire_request(void) { int r = fire_req; fire_req = -1; return r; }
 bool pause_open_items(void) { if (!pause_open()) return false; scr = SCR_ITEM; slot = 0; return true; }
 bool pause_open_make(void) { if (!pause_open()) return false; scr = SCR_MAKE_CAT; cat = 0; return true; }
 bool pause_open_save(void) { if (!pause_open()) return false; tab = TAB_SAVE; save_open(); return true; }
@@ -217,6 +221,16 @@ static int input(u32 down)
 			if (!ok) ui_say_text("Couldn't save to the SD card.");
 			slots_read();
 			scr = SCR_SAVE;
+		}
+	} else if (scr == SCR_FIRE) {
+		int s = slot + dx + dy * 7;
+		if ((dx || dy) && s >= 0 && s < n_slots) { slot = s; ui_sound(2); }
+		if (down & KEY_B) { ui_sound(1); return PAUSE_CLOSED; }
+		if ((down & KEY_A) && slot < inv_count()) {
+			int r = camp_kindle(inv_kind(slot));
+			if (r == KINDLE_DRILL || r == KINDLE_BOW) { fire_req = r == KINDLE_BOW; ui_sound(0); return PAUSE_CLOSED; }
+			ui_sound(r == KINDLE_FUEL || r == KINDLE_LIT ? 0 : 3);
+			if (slot >= inv_count() && slot) slot--;
 		}
 	} else if (scr == SCR_ITEM) {
 		int s = slot + dx + dy * 7;
@@ -282,8 +296,18 @@ static void draw_main(void)
 
 static void draw_item(void)
 {
-	static const int g[] = { 29, 30 };
-	draw_groups(&litem, g, 2);
+	static const int g[] = { 30 };
+	for (int i = 0; i < litem.n; i++) /* group 29 frame; the title is the bag's or, Kindling, F_TITLE_FIRE */
+		if (litem.el[i].group == 29 && litem.el[i].visible && !(scr == SCR_FIRE && !strcmp(litem.el[i].name, "PI_TITLE_ITEM")))
+			draw_el(&litem, &litem.el[i], 0, 1.0f);
+	if (scr == SCR_FIRE) {
+		draw_el(&litem, find(&litem, 51, "F_TITLE_FIRE", 0), 0, 1.0f);
+		for (int i = 0; i < litem.n; i++) /* Time Left box: frame, firewood, flame, label, slash, h */
+			if (litem.el[i].group == 51 && litem.el[i].visible && strcmp(litem.el[i].name, "PI_NUMBER0")) draw_el(&litem, &litem.el[i], 0, 1.0f);
+		int h = camp_hours(), v[4] = { h / 10, h % 10, 4, 8 };
+		for (int k = 0; k < 4; k++) draw_el(&litem, find(&litem, 51, "PI_NUMBER0", k), v[k], 1.0f); /* hh / 48 */
+	}
+	draw_groups(&litem, g, 1);
 	const El *num = find(&litem, 35, "PI_NUMBER0", 0), *on = find(&litem, 32, NULL, 0), *cur = find(&litem, 33, NULL, 0);
 	for (int i = 0; i < n_slots && i < inv_capacity(); i++) {
 		const El *s = slot_el[i];
@@ -496,7 +520,7 @@ void pause_draw(void)
 	draw_bg();
 	if (scr == SCR_MAIN) { draw_info(); draw_main(); }
 	else if (scr >= SCR_SAVE) draw_save();
-	else if (scr == SCR_ITEM) draw_item();
+	else if (scr == SCR_ITEM || scr == SCR_FIRE) draw_item();
 	else if (scr == SCR_MAKE_CAT) draw_make_cat();
 	else draw_make_list();
 	if (scr != SCR_SAVE_ASK && scr != SCR_SAVING) draw_hints();

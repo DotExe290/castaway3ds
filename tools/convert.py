@@ -314,7 +314,7 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              "bow_push": "G03_FIRE_BOW_PUSH", "bow_pull": "G03_FIRE_BOW_PULL", "bow_flare": "G03_FIRE_FLARE_UP",
              "bow_fast": "G03_FIRE_FAST", "bow_take": "G03_FIRE_TAKE"}
 # Aidan's item lines, Text/ENG/TextLink.bin section 1 by index: bag full, can't eat raw, empty bottle
-ITEM_MESSAGES = (65, 73, 74)
+ITEM_MESSAGES = (65, 73, 74, 55)  # + "It's too cold to sleep." (bed, fire out)
 CLIMB_CLIPS = {# ledges by height (root trans keys): up 10 = 3, up 20 = 5, down 10 = 4, down 20 = 6
                "ledge_up": 3, "ledge_up_high": 5, "ledge_down": 4, "climb_drop": 6,
                # wall: motions the movement dispatcher FUN_8004e66c groups for states 29 / 27: grab (12), the two
@@ -521,10 +521,11 @@ PAUSE_SCREENS = {  # sheet name -> groups drawn together
     "p_bg": [0, 3, 4, 5, 8, 7, 2],  # island map (P_BG TPL 0) under its clouds (4, 5 drift across), Current Location +
                                     # area name, Day / time, the button-hint bar
     "p_main": [6, 9, 10, 11, 12, 13, 14],          # MENU title bar + Item/Make/Break/Save/Treasure/Return tabs
-    "p_item": [29, 30, 32, 33, 35],                 # ITEM title, bag slots, slot highlight, cursor, icon/count parts
+    "p_item": [29, 30, 32, 33, 35, 51],                 # ITEM title, bag slots, slot highlight, cursor, icon/count parts
     "p_make": [42, 43, 44, 46, 47, 48, 49],         # MAKE title, category tabs, recipe frames, bag rows, MAKE button
 }
 PAUSE_MAKE_TITLE = 15  # group 6 TPL index of PM_TITLE_MAKE02 ("Make Tools")
+PAUSE_FIRE_TITLE = 3   # group 6 TPL index of F_TITLE_FIRE ("Kindling")
 CONTEXT_ICONS = (0, 13, 19, 11, 17)  # A button, grab hand (pick up), palm (shake), monkey (Hobo), figure (climb)
 HUD_BUTTON_GROUPS = (9, 10, 12)  # touch buttons: Items, Make Tools, Save
 PAUSE_TITLE_KEEP = {"P_TITLE_DODAI_1", "P_TITLE_DODAI_2", "P_TITLE_MENU", "P_WAKU01_OFF_01", "P_WAKU01_OFF_02"}
@@ -627,6 +628,13 @@ def pause_assets():
                 els.append((k.get(12, 0), e["name"], img, nf, bool(k), gi, k.get(8, 0) / 2, k.get(9, 0) / 2,
                             k.get(6, 0) / 2, k.get(7, 0) / 2, k.get(14, 1), k.get(15, 1), k.get(24, 255), k.get(16, 0),
                             e["keys"][0].get(8, 0) / 2 if e["keys"] else 0, len(e["keys"])))
+        if name == "p_item":  # Kindling (CysPauseFire): group 6 F_TITLE_FIRE where the bag's PI_TITLE_ITEM sits, hidden
+            g6 = wiiarc.parse(d, gs[6][1])
+            t6 = wiiarc.parse(d, [o for _, o, _ in g6 if d[o:o + 4] == b"WII\0"][0])
+            w, h, _, px = list(tpl.images(d, t6[PAUSE_FIRE_TITLE][1]))[0]
+            images.append(_half(w, h, px))
+            ti = next(e for e in els if e[1] == "PI_TITLE_ITEM")
+            els.append(ti[:1] + ("F_TITLE_FIRE", len(images) - 1, 1, False) + ti[5:8] + (w / 4, h / 4) + ti[10:])
         if name == "p_make":  # group 42's own title frame 0 is untranslated: the ENG title is group 6 PM_TITLE_MAKE02
             g6 = wiiarc.parse(d, gs[6][1])
             t6 = wiiarc.parse(d, [o for _, o, _ in g6 if d[o:o + 4] == b"WII\0"][0])
@@ -837,6 +845,9 @@ def stage_items(a, e, lz, world):
         f.write(chr(12).join(clean(p) for p in text_pages(0, ZL_TUTORIAL - 4)) + "\n")
     with open(os.path.join(OUT, "ui", "tut_sleep.txt"), "w", encoding="latin1") as f:  # section 0 #15: sleeping (after 0006)
         f.write(chr(12).join(clean(p) for p in text_pages(0, 15 - 4)) + "\n")
+    for name, num in (("tut_cook", 14), ("tut_campfire", 53)):  # section 0: kitchen area, campfire (reference video 26:20)
+        with open(os.path.join(OUT, "ui", name + ".txt"), "w", encoding="latin1") as f:
+            f.write(chr(12).join(clean(p) for p in text_pages(0, num - 4)) + "\n")
     # Tree-shaking tutorial (section 0 #5), its Wii controller swing rewritten for the 3DS touch-screen minigame
     tt = tut[5].replace("swing #bl and #bk back and\nforth, as if pushing,", "swipe the stylus left and\nright on the touch screen")
     with open(os.path.join(OUT, "ui", "tut_tree.txt"), "w", encoding="latin1") as f:

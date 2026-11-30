@@ -73,6 +73,7 @@ void survival_restore(const void *in);
 void survival_add(int i, float v);
 u32 survival_time_ms(void);
 int survival_day(void);
+u32 survival_sleep(void); /* to 06:00 next day, night stats; returns game ms slept */
 void survival_sky_weights(float w[4]);
 /* sunshadow.c */
 bool sunshadow_load(void);
@@ -172,6 +173,12 @@ bool pause_open_make(void);  /* ... the Make Tools categories */
 bool pause_open_save(void);  /* ... the menu with Save selected */
 enum { PAUSE_OPEN, PAUSE_CLOSED, PAUSE_QUIT };
 int pause_update(u32 down); /* PAUSE_OPEN while up */
+bool pause_open_fire(void);   /* the Kindling menu (CysPauseFire), opened at the campfire */
+int pause_fire_request(void); /* after it closes: fire-starting minigame to start (0 / 1), else -1 */
+/* main.c: the camp fire for the Kindling menu */
+enum { KINDLE_NO, KINDLE_FUEL, KINDLE_LIT, KINDLE_DRILL, KINDLE_BOW, KINDLE_FULL };
+int camp_kindle(int kind);
+int camp_hours(void);
 void pause_draw(void);
 void pause_debug_screen(int s);
 /* hud.c */
@@ -254,7 +261,7 @@ void ui_sand_tint(u32 rgba);
 const C2D_ImageTint *ui_sand_tint_get(C2D_ImageTint *t);
 void ui_dialog_fit(const char *full);
 const char *ui_tree_tutorial(void); /* romfs:/ui/tut_tree.txt */ /* same banner, text centred */
-enum { MSG_BAG_FULL, MSG_CANT_EAT, MSG_EMPTY, MSG_COUNT }; /* romfs:/ui/msgs.txt, TextLink section 1 */
+enum { MSG_BAG_FULL, MSG_CANT_EAT, MSG_EMPTY, MSG_TOO_COLD, MSG_COUNT }; /* romfs:/ui/msgs.txt, TextLink section 1 */
 void ui_say(int msg);
 void ui_say_text(const char *t);
 int ui_start_count(void);          /* romfs:/ui/start.txt: got-bag, got-lighter, first tutorials */
@@ -266,6 +273,8 @@ void ui_start_tree(void);
 void ui_start_zl(void);
 void ui_start_push(void);
 void ui_start_sleep(void);
+void ui_start_cook(void);
+void ui_start_campfire(void);
 void ui_start_dig(void);            /* the digging tutorial (first dig) */           /* the pushing tutorial (first push) */             /* the first-person / Hobo tutorial (after scene 0002) */           /* the tree-shaking tutorial window (after scene 0001) */
 bool ui_start_update(bool a_pressed);
 void ui_start_draw(void);

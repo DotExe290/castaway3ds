@@ -117,3 +117,22 @@ size_t survival_state(void *out)
 	return sizeof(clk) + sizeof(stat);
 }
 void survival_restore(const void *in) { memcpy(&clk, in, sizeof(clk)); memcpy(stat, (const u8 *)in + sizeof(clk), sizeof(stat)); }
+
+/* Sleep (day-end sequence FUN_8002baf0): Aidan sleeps 108000000 - now ms (to 06:00 of the next day), the clock is set
+ * to that morning and the night runs through the stats update in sleep state (FUN_8006ab9c -> FUN_8006b098): per game
+ * hour Hydration -3, Fullness -3, Stamina +5 (table 0x802c1e80, Aidan row; Strength is left alone by that loop),
+ * x the sleep weather factors 0x802c1ea0 (row 0: 1, 1, 1, 1). Returns the game ms slept. */
+#define SLEEP_UNTIL_MS 108000000u /* 24 h + 6 h */
+static const float sleep_rate[3] = { -3.0f, -3.0f, 5.0f };
+u32 survival_sleep(void)
+{
+	u32 now = survival_time_ms(), slept = SLEEP_UNTIL_MS - now;
+	float hours = slept / 3600000.0f;
+	for (int i = 0; i < 3; i++) {
+		float rate = sleep_rate[i] * (sleep_rate[i] < 0.0f ? DRAIN_SCALE : 1.0f); /* the 3DS drain tuning on the drops */
+		survival_add(i, rate * hours);
+	}
+	clk.frames = (u32)(6.0f * 3600.0f * LOGIC_FPS * MINUTES_PER_DAY * 60.0f / 86400.0f); /* 06:00 */
+	if (clk.day < DAY_CAP) clk.day++;
+	return slept;
+}
