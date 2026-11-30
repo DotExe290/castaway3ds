@@ -33,6 +33,7 @@ u32 __ctru_linear_heap_size = 80 * 1024 * 1024;
 /* shortcut: 3DS C-stick tilt (user request; the Wii camera has no vertical control): orbit range by eye */
 #define CAM_TILT_MIN     (-0.15f)
 #define CAM_TILT_MAX     0.6f
+#define CAM_RECENTRE_BLEND 0.2f /* shortcut: per-frame ease of the L recentre (~0.4 s), by eye; the Wii camera snaps */
 #define CAM_YAW          3.1415927f  /* +0x39c.y = r2-0x7880 */
 #define CAM_PROBES       32          /* camera boom collision stand-in (3DS) */
 #define CAM_CLEAR        4.0f
@@ -192,6 +193,7 @@ static float cam_yaw = CAM_YAW;
 #define FP_PITCH_MAX  1.0f   /* radians */
 static bool fp, zl_held, zr_held;
 static float cam_tilt; /* C-stick vertical orbit over Aidan, radians (0 = the Wii camera) */
+static bool cam_recentre; /* L: easing back behind Aidan */
 static float fp_yaw, fp_pitch, fp_blend;
 static bool paused; /* pause menu (pause.c) open on the top screen */
 /* Tree-shaking minigame (3DS, touch screen; the Wii swings both controllers): each stylus swipe that turns back after
@@ -457,10 +459,17 @@ static void game_update(u32 down, u32 held)
 		pc.yaw += wrap_angle(target - pc.yaw) * PC_TURN_BLEND;
 	}
 	if (cam_lock) cam_yaw += wrap_angle(pc.yaw + (cam_lock > 0 ? TWO_PI / 2 : 0.0f) - cam_yaw) * CAM_LOCK_BLEND; /* smooth swing */
-	else if (down & KEY_L) cam_yaw = pc.yaw + TWO_PI / 2; /* recentre behind the player */
+	else if (down & KEY_L) cam_recentre = true; /* recentre behind the player, swung round over a few frames (user) */
+	if (cam_recentre && !cam_lock) {
+		float d = wrap_angle(pc.yaw + TWO_PI / 2 - cam_yaw);
+		cam_yaw += d * CAM_RECENTRE_BLEND;
+		cam_tilt -= cam_tilt * CAM_RECENTRE_BLEND; /* and back to the Wii camera's height */
+		if (fabsf(d) < 0.01f && fabsf(cam_tilt) < 0.01f) cam_recentre = false;
+	}
 	if (fp) cam_yaw = fp_yaw + TWO_PI / 2; /* third person resumes behind the view direction */
 	circlePosition cs;
 	hidCstickRead(&cs);
+	if ((abs(cs.dx) > PAD_DEADZONE || abs(cs.dy) > PAD_DEADZONE) && !cam_lock) cam_recentre = false; /* the C-stick takes over */
 	if (abs(cs.dx) > PAD_DEADZONE && !cam_lock) {
 		float turn = (cs.dx / 146.0f) * settings.cam_sens * CSTICK_DEG_PER_STEP * (TWO_PI / 360.0f);
 		cam_yaw -= settings.invert_x ? -turn : turn;
