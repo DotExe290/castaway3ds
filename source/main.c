@@ -297,6 +297,9 @@ static void game_update(u32 down, u32 held)
 		return;
 	}
 	bool a_press = (down & KEY_A) && !fp;
+#ifdef AUTOSTART_CAMP /* debug: A every 1.5 s (fuel, then light) */
+	{ static int k; if (++k % 45 == 0) a_press = true; }
+#endif
 #ifdef AUTOSTART_DIG_AUTO
 	{ static int f; if (++f == 30 || (f > 30 && f % 30 == 0 && !dig_active())) a_press = true; } /* A at the spot / through the tutorial */
 #endif
@@ -984,6 +987,16 @@ int main(void)
 #endif
 #ifdef AUTOSTART_RAIN /* debug: raining from the start */
 	rain_set(true);
+#endif
+#ifdef AUTOSTART_CAMP /* debug: at the camp fire (EVBOX 001), out and empty, with one Twigs and a Fire Starter */
+	ui_start_reset(ui_start_count());
+	scene1_done = scene2_done = scene4_done = true;
+	pc.x = 1406.0f; pc.z = -232.0f; pc.yaw = 0.0f;
+	ground_height(pc.x, pc.z, 40.0f, &pc.y);
+	hobo_start(pc.x, pc.y, pc.z, pc.yaw);
+	while (inv_total(KIND_LIGHTER)) inv_take(KIND_LIGHTER);
+	inv_add(KIND_TWIGS_FUEL); inv_add(KIND_FIRE_STARTER);
+	camp_lit = false; camp_fuel = 0;
 #endif
 #ifdef AUTOSTART_EV4 /* debug: skip the start, stand in story box EVBOX_103 (scene 0004 fires) */
 	ui_start_reset(ui_start_count());
