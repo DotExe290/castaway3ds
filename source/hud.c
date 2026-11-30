@@ -306,14 +306,21 @@ void hud_sprint_draw(bool pressed)
 	float w = font_width("ZR", 0.5f) + 2.0f + 5.0f + 8.0f + 7.5f;
 	float ex = badge_base("ZR", 400.0f - 3.0f - w, true, pressed) + 8.0f, cy = BADGE_CY; /* icon centre, as the eye's */
 	u32 c = pressed ? C2D_Color32(0xf0, 0xb0, 0x20, 255) : C2D_Color32(255, 255, 255, 255); /* gold while held */
-	float lx = ex - 6.0f; /* the runner's 12 px box centred on the eye's spot */
-	C2D_DrawCircleSolid(lx + 8.0f, cy - 5.0f, 0.93f, 1.8f, c);                              /* head */
-	C2D_DrawLine(lx + 7.5f, cy - 3.0f, c, lx + 5.5f, cy + 2.0f, c, 1.8f, 0.93f);            /* leaning body */
-	C2D_DrawLine(lx + 5.5f, cy + 2.0f, c, lx + 9.0f, cy + 4.0f, c, 1.6f, 0.93f);            /* front thigh */
-	C2D_DrawLine(lx + 9.0f, cy + 4.0f, c, lx + 9.5f, cy + 7.0f, c, 1.6f, 0.93f);            /* front shin */
-	C2D_DrawLine(lx + 5.5f, cy + 2.0f, c, lx + 2.0f, cy + 6.5f, c, 1.6f, 0.93f);            /* back leg */
-	C2D_DrawLine(lx + 7.0f, cy - 1.5f, c, lx + 10.5f, cy - 0.5f, c, 1.4f, 0.93f);           /* arms */
-	C2D_DrawLine(lx + 7.0f, cy - 1.5f, c, lx + 3.5f, cy + 0.5f, c, 1.4f, 0.93f);
+	/* runner, 0.8 size, leaning hard into a long stride, with three speed lines trailing behind (reads as a sprint) */
+	const float k = 0.8f;
+	float ox = ex - 1.0f, oy = cy + 1.0f; /* figure origin: the hips, so the figure plus its speed lines sit on the eye's spot */
+#define P(x, y) ox + (x) * k, oy + (y) * k
+	C2D_DrawCircleSolid(P(4.0f, -7.0f), 0.93f, 2.0f * k, c);                     /* head, well forward */
+	C2D_DrawLine(P(3.0f, -4.5f), c, P(0.0f, 0.0f), c, 2.0f * k, 0.93f);          /* body leaning forward */
+	C2D_DrawLine(P(0.0f, 0.0f), c, P(4.5f, 1.5f), c, 1.8f * k, 0.93f);           /* front thigh, high knee */
+	C2D_DrawLine(P(4.5f, 1.5f), c, P(4.0f, 6.0f), c, 1.8f * k, 0.93f);           /* front shin */
+	C2D_DrawLine(P(0.0f, 0.0f), c, P(-2.5f, 3.5f), c, 1.8f * k, 0.93f);          /* back thigh */
+	C2D_DrawLine(P(-2.5f, 3.5f), c, P(-6.0f, 4.5f), c, 1.8f * k, 0.93f);         /* back shin kicked up */
+	C2D_DrawLine(P(2.5f, -3.5f), c, P(6.0f, -1.5f), c, 1.6f * k, 0.93f);         /* front arm */
+	C2D_DrawLine(P(2.5f, -3.5f), c, P(-1.5f, -2.0f), c, 1.6f * k, 0.93f);        /* back arm */
+	for (int i = 0; i < 3; i++) /* speed lines */
+		C2D_DrawLine(P(-6.5f - (i == 1) * 2.0f, -5.0f + i * 3.0f), c, P(-3.5f - (i == 1) * 2.0f, -5.0f + i * 3.0f), c, 1.2f * k, 0.93f);
+#undef P
 }
 
 /* First-person pointing: the hand cursor on the aimed tree and the object's name plate beside it with a leader
