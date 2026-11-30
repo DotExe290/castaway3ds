@@ -213,8 +213,16 @@ bool pause_open_fire(void)
 	return true;
 }
 int pause_fire_request(void) { int r = fire_req; fire_req = -1; return r; }
-bool pause_open_items(void) { if (!pause_open()) return false; scr = SCR_ITEM; slot = 0; return true; }
-bool pause_open_make(void) { if (!pause_open()) return false; scr = SCR_MAKE_CAT; cat = 0; return true; }
+/* straight to a page: its art loaded like a move there from MENU (it drew blank without, user) */
+static bool open_at(int s, int t)
+{
+	if (!pause_open()) return false;
+	scr = s; tab = t; slot = 0; cat = 0; row = top_row = 0;
+	if (!sheets_for(scr)) { sheets_free(); sound_stop(BGM_CH); ui_sound(3); return false; }
+	return true;
+}
+bool pause_open_items(void) { return open_at(SCR_ITEM, TAB_ITEM); }
+bool pause_open_make(void) { return open_at(SCR_MAKE_CAT, TAB_MAKE); }
 /* Title screen Load (Load / Survival, group 62 LO_TITLE_SURVIV): pick a slot with data, "OK to load data?", then
  * "Loading." and pause_update returns PAUSE_LOAD (slot from pause_load_slot). No menu music (the title's plays on). */
 bool pause_open_load(void)
@@ -559,6 +567,17 @@ void pause_hud_info(float lx, float ly, float dx, float dy)
 	C2D_ViewTranslate(lx - OX, ly - 96.0f);
 	draw_groups(&lhud, g, 1);
 	C2D_ViewReset();
+	{ /* rounded backing so the digits read on the sand: dark by day, a lighter wash at night (user).
+	   * shortcut: alphas by eye, a 3DS presentation; night = how far the sand tint has darkened */
+		C2D_ImageTint st;
+		float night = ui_sand_tint_get(&st) ? 1.0f - (float)(st.corners[0].color & 0xff) / 255.0f : 0.0f;
+		night = night < 0.0f ? 0.0f : night > 1.0f ? 1.0f : night / 0.75f;
+		u32 c = night > 0.5f ? C2D_Color32(255, 255, 255, (u8)(70 * (night - 0.5f) * 2)) : C2D_Color32(0x1c, 0x14, 0x0c, (u8)(150 * (1.0f - night * 2)));
+		const float w = 102.0f, h = 19.0f, x = dx - 4.0f, y = dy - 2.0f;
+		C2D_DrawRectSolid(x + h / 2, y, 0.59f, w - h, h, c);
+		C2D_DrawEllipseSolid(x, y, 0.59f, h, h, c);
+		C2D_DrawEllipseSolid(x + w - h, y, 0.59f, h, h, c);
+	}
 	C2D_ViewTranslate(dx - OX - 19.0f, dy - 185.0f);
 	draw_el(&lhud, find(&lhud, 7, "P_DATE", 0), 0, 1);
 	draw_el(&lhud, find(&lhud, 7, "P_COLON", 0), 0, 1);

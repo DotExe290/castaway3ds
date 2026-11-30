@@ -166,6 +166,12 @@ def pause_el(cv, e, frame, dx, dy):
 def pause_info(cv, lay, lx, ly, ddx, ddy, day, hh, mm):
     for e in lay:
         if e["group"] == 8 and e["vis"]: pause_el(cv, e, 0, lx - OX, ly - 96)
+    c = (0x1c, 0x14, 0x0c, 150) if not NIGHT[0] else (255, 255, 255, 70)  # Day row backing (pause.c pause_hud_info)
+    w, h, x, y = 102, 19, ddx - 4, ddy - 2
+    cv.rect(x + h / 2, y, w - h, h, c)
+    for k in range(int(h * SS)):  # round ends
+        r = h / 2; t = (k + 0.5) / SS - r; half = (r * r - t * t) ** 0.5
+        cv.rect(x + r - half, y + r + t - 0.5 / SS, half, 1 / SS, c); cv.rect(x + w - r, y + r + t - 0.5 / SS, half, 1 / SS, c)
     dx, dy = ddx - OX - 19, ddy - 185
     t = [e for e in lay if e["group"] == 7 and e["name"] == "P_TIME_0"]
     for e in lay:
@@ -218,7 +224,10 @@ def menu_tab(cv, lay, cx, y, group=None):
     font_text(cv, "Menu", cx, y + 6 + icon.shape[0] * ICON_S, 0.55, MENU_RGB)
 
 
+NIGHT = [False]
+
 def render(lucy, night):
+    NIGHT[0] = night
     cv = Canvas(); el = load_hud_lay(); lay = load_pause_lay("p_hud")
     sand = png("common_00.png"); k = 0.75 if night else 0.0
     tint = (1 - k * 0.98, 1 - k * 0.96, 1 - k * 0.88, 1)
@@ -227,7 +236,7 @@ def render(lucy, night):
     draw_status(cv, el, (72, 55, 80, 85), 0, 0)
     if lucy: draw_status(cv, el, (60, 48, 70, 77), 1, SLOT_H)
     draw_minimap(cv)
-    pause_info(cv, lay, 6, INFO_Y, 200, INFO_Y + 21, 2, 14, 20)
+    pause_info(cv, lay, 6, INFO_Y, 200, INFO_Y + 16, 2, 14, 20)
     for i in range(4):
         x = BTN_X(i); win_box(cv, x, BTN_Y, BTN_W, BTN_H)
         if i < 3: tab(cv, lay, i, x + BTN_W / 2, BTN_Y)

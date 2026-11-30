@@ -204,7 +204,7 @@ void hud_draw(float px, float pz, float yaw, const float *lucy)
 	}
 	C2D_ViewReset();
 	draw_minimap(px, pz, yaw);
-	pause_hud_info(6.0f, INFO_Y, 200.0f, INFO_Y + 21.0f);
+	pause_hud_info(6.0f, INFO_Y, 200.0f, INFO_Y + 16.0f); /* Day row clear of the buttons with its backing */
 }
 
 /* Shortcut button under (x, y): 0 Items, 1 Make, 2 Save, 3 Menu, -1 none */
