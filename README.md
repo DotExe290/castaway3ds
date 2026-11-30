@@ -115,6 +115,8 @@ romfs/         Converted data (generated, git-ignored)
 - **Hobo rides on Aidan's back** (on the same back bone and pose the cutscenes use); he jumps off to fetch a coconut, or where a cutscene leaves him, then runs back and jumps up onto Aidan again. On a palm his body hugs the trunk.
 - **Menu hint bar:** "A OK" is text like the other buttons (no lone A icon).
 - **Faster rendering:** the island and its trees are split into chunks (606 + 108) and only the chunks in view are drawn; off-screen bushes are skipped too. Nothing changes on screen. Debug builds can show CPU / GPU time per frame (DEBUG_PERF).
+- **Menus open without the hitch:** music now streams from the file in small slices instead of loading the whole track (up to 4 MB) first; this also frees several MB of graphics memory.
+- **Stability:** a sound freed while still playing is stopped first (the audio system wrote into reused memory), and the GPU command buffer and 2D draw limit are larger. Aimed at the garbled "Coconut Tree" label and the menu failing after long play.
 - **New touch-screen layout** (all Wii art): Aidan's status block with a slot under it for Lucy's (her block appears there once she joins), the square minimap, Current Location and Day / time from the pause menu, and four shortcut buttons (Items, Make Tools, Save, Menu) that open the menu straight on that page. At night only the sand darkens, fading with the time of day. `tools/hud_preview.py` renders the layout to PNGs for review.
 
 ### 2026-12-01
