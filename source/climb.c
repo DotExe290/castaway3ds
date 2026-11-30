@@ -24,6 +24,8 @@
 #define DROP_MIN    6.0f  /* down: = STEP_DOWN in main.c */
 #define LEDGE_MAX   24.0f /* about Aidan's height */
 #define LEDGE_PROBE 8.0f  /* how far ahead the ledge is looked for */
+#define LAND_PAST   3.0f  /* shortcut: ledge climbs / drops land at least this far past the probed edge (by eye):
+                           * short of it Aidan slid back down (far climbs) or stood inside the slope (drops) (user) */
 
 typedef struct { float min[3], max[3]; int axis; float wall, low_dir, top, bottom; } Box; /* low_dir: +1/-1 along axis */
 static Box box[MAX_BOX];
@@ -37,6 +39,7 @@ enum { ST_NONE, ST_GRAB, ST_WALL, ST_STROKE, ST_TOP, ST_DROP, ST_LEDGE };
 static struct {
 	int st, b, side;
 	float t, x, y, z, yaw, r; /* r: height the clip's travel misses, eased in over the clip */
+	float f;                  /* forward distance the clip's travel misses to land past the edge, eased in too */
 	const Clip *m;
 	bool queued;
 } c;
@@ -130,14 +133,16 @@ static int find_box(float px, float py, float pz, bool want_bottom)
 }
 
 /* Ledge ahead (in the facing direction): >0 = climb up to that height, <0 = drop down to it, 0 = none */
-static float ledge_ahead(float px, float py, float pz, float yaw, float *tx, float *tz)
+static float ledge_ahead(float px, float py, float pz, float yaw, float *dist)
 {
-	/* a few distances ahead, nearest first, so the prompt still shows right up against (or over) the edge */
-	for (int k = 0; k < 9; k++) { /* 3 distances x straight / 20 degrees either side, so an angled approach still finds it */
-		float d = LEDGE_PROBE * 0.5f * (1 + k / 3), a = yaw + (k % 3 == 1 ? 0.35f : k % 3 == 2 ? -0.35f : 0.0f);
-		*tx = px + sinf(a) * d;
-		*tz = pz + cosf(a) * d;
-		float up = gy(*tx, *tz, py + LEDGE_MAX + 2.0f) - py, down = gy(*tx, *tz, py + 2.0f) - py;
+	/* a few distances ahead, nearest first, so the prompt still shows right up against (or over) the edge (user: it
+	 * went missing very close in, so the first probe is a quarter step out) */
+	static const float probe[4] = { LEDGE_PROBE * 0.25f, LEDGE_PROBE * 0.5f, LEDGE_PROBE, LEDGE_PROBE * 1.5f };
+	for (int k = 0; k < 12; k++) { /* 4 distances x straight / 20 degrees either side, so an angled approach still finds it */
+		float d = probe[k / 3], a = yaw + (k % 3 == 1 ? 0.35f : k % 3 == 2 ? -0.35f : 0.0f);
+		float tx = px + sinf(a) * d, tz = pz + cosf(a) * d;
+		float up = gy(tx, tz, py + LEDGE_MAX + 2.0f) - py, down = gy(tx, tz, py + 2.0f) - py;
+		*dist = d;
 		if (up > LEDGE_MIN && up <= LEDGE_MAX) return up;
 		if (down < -DROP_MIN && down >= -LEDGE_MAX) return down;
 	}
@@ -150,7 +155,7 @@ int climb_action(float px, float py, float pz, float yaw)
 	if (no_climb(px, py, pz)) return CLIMB_NONE;
 	if (find_box(px, py, pz, true) >= 0) return CLIMB_UP;
 	if (find_box(px, py, pz, false) >= 0) return CLIMB_DOWN;
-	float tx, tz, h = ledge_ahead(px, py, pz, yaw, &tx, &tz);
+	float d, h = ledge_ahead(px, py, pz, yaw, &d);
 	return h > 0 ? CLIMB_UP : h < 0 ? CLIMB_DOWN : CLIMB_NONE;
 }
 
@@ -178,7 +183,7 @@ static void face(const Box *b, float dir) /* dir: +1 = towards +axis */
 	c.yaw = b->axis == 0 ? (dir > 0 ? (float)M_PI / 2 : -(float)M_PI / 2) : (dir > 0 ? 0.0f : (float)M_PI);
 }
 
-static void begin(int st, const Clip *m, float r) { c.st = st; c.m = m; c.t = 0; c.r = r; }
+static void begin(int st, const Clip *m, float r) { c.st = st; c.m = m; c.t = 0; c.r = r; c.f = 0; }
 
 /* the up / down clip nearer the height h (shortcut: split halfway between the clips' 10 and 20; the Wii's ledge
  * height test is not traced) */
@@ -224,10 +229,12 @@ int climb_press(float px, float py, float pz, float yaw)
 		begin(ST_DROP, &k_down[1], b->bottom - c.y - k_down[1].d[1]);
 		return 3;
 	}
-	float tx, tz, h = ledge_ahead(px, py, pz, yaw, &tx, &tz);
-	if (h > 0) { const Clip *m = pick(k_up, h); begin(ST_LEDGE, m, h - m->d[1]); return 1; }
-	if (h < 0) { const Clip *m = pick(k_down, h); begin(ST_DROP, m, h - m->d[1]); return 3; }
-	return 0;
+	float d, h = ledge_ahead(px, py, pz, yaw, &d);
+	if (!h) return 0;
+	const Clip *m = pick(h > 0 ? k_up : k_down, h);
+	begin(h > 0 ? ST_LEDGE : ST_DROP, m, h - m->d[1]);
+	c.f = d + LAND_PAST - m->d[2] > 0.0f ? d + LAND_PAST - m->d[2] : 0.0f;
+	return h > 0 ? 1 : 3;
 }
 
 /* One frame. Writes Aidan's position / facing and the motion to pose. Returns false when not climbing. */
@@ -244,12 +251,14 @@ bool climb_update(float *x, float *y, float *z, float *yaw, const Anim **anim, f
 	float len = anim_length(c.m->a);
 	if (c.t < len) {
 		*anim = c.m->a; *t = c.t;
-		*x = c.x; *y = c.y + c.r * (c.t / len); *z = c.z;
+		float k = c.t / len;
+		*x = c.x + sinf(c.yaw) * c.f * k; *y = c.y + c.r * k; *z = c.z + cosf(c.yaw) * c.f * k;
 		return true;
 	}
 	/* clip done: take its travel (forward = facing), then show the next pose rather than the end one again */
 	float fx = sinf(c.yaw), fz = cosf(c.yaw);
-	c.x += fx * c.m->d[2]; c.z += fz * c.m->d[2]; c.y += c.m->d[1] + c.r;
+	c.x += fx * (c.m->d[2] + c.f); c.z += fz * (c.m->d[2] + c.f); c.y += c.m->d[1] + c.r;
+	c.f = 0.0f;
 	bool up = c.st != ST_DROP;
 	if (c.st == ST_GRAB || c.st == ST_STROKE) {
 		c.st = ST_WALL;

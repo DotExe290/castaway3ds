@@ -105,6 +105,7 @@ romfs/         Converted data (generated, git-ignored)
 - **Smoother start to running** (longer stand/run blend).
 - **First person:** the hand and "Coconut Tree" plate sit on the tree on screen and follow it a little past the aim before letting go.
 - **Cutscene mouths:** Aidan's last mouth frame now loads (it drew untextured, which flickered on his face).
+- **Climbing:** ledge climbs and drops always land past the edge (no more sliding back down after a far climb, or standing stuck in the ground after a drop); the climb prompt also shows right up against a ledge.
 - **Night on the touch screen:** the whole status screen darkens under a night-blue veil with the island's light, sunsets included.
 
 ### 2026-12-01
