@@ -1105,11 +1105,11 @@ int main(void)
 
 		if (st == ST_TITLE) {
 			int m = -1;
-			if (loading) { /* the Load list owns the input; the title waits under it */
+			if (loading) { /* the Load list owns the input; the title scene and music carry on under it */
 				int r = pause_update(down);
-				if (r) loading = false;
-				if (r == PAUSE_LOAD) { game_load(pause_load_slot()); st = ST_GAME; }
-				else if (r) menu_start(); /* backed out: the title again */
+				if (r) { loading = false; menu_list(false); } /* backed out: the menu fades back in */
+				if (r == PAUSE_LOAD) { menu_quiet(); menu_list(false); game_load(pause_load_slot()); st = ST_GAME; xfade = 1.0f; } /* fade in to play */
+				menu_update(0, 1.0f / 30.0f);
 				down = 0;
 			} else m = menu_update(down, 1.0f / 30.0f);
 			if (m == MENU_LOAD) loading = pause_open_load(); /* the slot list (Load / Survival) */
@@ -1217,7 +1217,7 @@ int main(void)
 		C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 		if (st == ST_TITLE) {
 			menu_draw(top, bottom);
-			if (loading) { C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255)); C2D_SceneBegin(top); pause_draw(); } /* over the faded-out title (its black is drawn in front) */
+			if (loading) { pause_set_fade(menu_list_k()); C2D_SceneBegin(top); pause_draw(); } /* fading in over the title's island */
 		}
 		else if (st == ST_SCENE) scene_frame(scene_ingame || strcmp(opening[scene_idx], "0000") == 0);
 		else game_draw();

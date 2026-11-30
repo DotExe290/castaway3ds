@@ -175,7 +175,8 @@ bool pause_open_save(void);  /* ... the menu with Save selected */
 enum { PAUSE_OPEN, PAUSE_CLOSED, PAUSE_QUIT, PAUSE_LOAD };
 int pause_update(u32 down); /* PAUSE_OPEN while up */
 bool pause_open_load(void);   /* title screen Load: the save list in load mode */
-int pause_load_slot(void);    /* after PAUSE_LOAD: the slot to load (1..) */
+int pause_load_slot(void);
+void pause_set_fade(float a); /* overall alpha of the pause art (the title's Load list fading in) */    /* after PAUSE_LOAD: the slot to load (1..) */
 bool pause_open_fire(void);   /* the Kindling menu (CysPauseFire), opened at the campfire */
 int pause_fire_request(void); /* after it closes: fire-starting minigame to start (0 / 1), else -1 */
 /* main.c: the camp fire for the Kindling menu */
@@ -231,6 +232,9 @@ void objcol_push(float *x, float *z, float y, float r);
 bool menu_load(void);
 void ui_sound(int id); /* 0 confirm, 1 back, 2 move, 3 locked (UI ids of the cursor handler 0x8002fc38) */
 void menu_start(void);
+void menu_list(bool on);   /* the Load list is up over the title */
+void menu_quiet(void);     /* title music / ambience off */
+float menu_list_k(void);   /* 0 title .. 1 list (cross-fade) */
 int menu_update(u32 down, float dt); /* chosen entry when done: 0 Survivor Mode, MENU_LOAD, else -1 */
 enum { MENU_LOAD = 4 };
 void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom);

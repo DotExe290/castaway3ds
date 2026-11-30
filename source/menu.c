@@ -154,8 +154,17 @@ static float layout_y(int l)
 }
 static float item_y(int i) { return layout_y(LAYOUT_ITEM_OFF + i); }
 
+/* Load list over the title (3DS presentation): the logo and menu fade out while the list fades in over the island;
+ * the title music and scene carry on. list_k 0 = title, 1 = list. */
+#define LIST_FADE_SECONDS 0.3f
+static bool listing;
+static float list_k;
+void menu_list(bool on) { listing = on; }
+float menu_list_k(void) { return list_k; }
+
 void menu_start(void)
 {
+	listing = false; list_k = 0.0f;
 	t_title = t_on = 0.0f;
 	sel = 0;
 	in_sub = false;
@@ -257,6 +266,9 @@ static float bgm_level(void)
 
 int menu_update(u32 down, float dt)
 {
+	list_k += (listing ? dt : -dt) / LIST_FADE_SECONDS;
+	list_k = list_k < 0.0f ? 0.0f : list_k > 1.0f ? 1.0f : list_k;
+	if (listing) down = 0; /* the list has the input */
 	t_title += dt;
 	t_on += dt;
 	if (state == 1) {
@@ -293,7 +305,7 @@ int menu_update(u32 down, float dt)
 		if ((down & KEY_B) || (ok && sub_sel == SUB_BACK)) { in_sub = false; t_on = 0.0f; ui_play(UI_CANCEL); return -1; }
 		if (ok && sub_sel == SUB_AIDAN) { chosen = 0; state = 1; ui_play(UI_OK); }
 		if (ok && sub_sel == SUB_LUCY) ui_play(UI_NO); /* Lucy's story is not ported yet */
-		if (ok && sub_sel == SUB_LOAD) { if (game_save_exists()) { chosen = MENU_LOAD; state = 1; ui_play(UI_OK); } else ui_play(UI_NO); }
+		if (ok && sub_sel == SUB_LOAD && !listing) { if (game_save_exists()) { listing = true; ui_play(UI_OK); return MENU_LOAD; } else ui_play(UI_NO); }
 		return -1;
 	}
 	int prev = sel;
@@ -332,7 +344,7 @@ void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 
 	C2D_Prepare();
 	C2D_SceneBegin(top);
-	layout_draw(LAYOUT_TITLE, t_title, 400.0f / 640.0f, 240.0f / 480.0f, 0.0f, 0.0f);
+	if (list_k < 1.0f) layout_draw(LAYOUT_TITLE, t_title, 400.0f / 640.0f, 240.0f / 480.0f, 0.0f, 0.0f);
 	if (fade) C2D_DrawRectSolid(0, 0, 0.9f, 400, 240, C2D_Color32(0, 0, 0, fade));
 
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
@@ -345,6 +357,7 @@ void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 		font_draw(msg, 160 - font_width(msg, 0.5f) / 2, 225, 0.9f, 0.5f, C2D_Color32(255, 220, 120, 255));
 	}
 	if (in_options) options_draw();
+	else if (list_k > 0.5f) {} /* the list is up: just the sand */
 	else if (in_sub)
 		for (int i = 0; i < SUB_ITEMS; i++) {
 			if (i == sub_sel) layout_draw(LAYOUT_SUB_ON + i, t_on, MENU_SCALE, MENU_SCALE, MENU_OX, MENU_OY);
@@ -358,3 +371,6 @@ void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 
 	if (fade) C2D_DrawRectSolid(0, 0, 0.9f, 320, 240, C2D_Color32(0, 0, 0, fade));
 }
+
+/* The title's music and ambience off (a slot is loading straight from the Load list). */
+void menu_quiet(void) { sound_stop(CH_BGM); sound_stop(CH_AMB); }

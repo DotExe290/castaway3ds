@@ -37,7 +37,9 @@ static Sound *bgm;
 static int sslot, ask_yes, saving_t, fire_req = -1; /* save list: selected slot 0..9, Yes highlighted, Saving window timer */
 static struct { bool has; u32 ms; int day; float st[4]; } info[SAVE_SLOTS];
 static char stext[15][64]; /* ui/save.txt */
-static bool load_mode; static int load_slot; /* the title screen's Load (same list, "Load" title, loads a slot) */
+static bool load_mode; static int load_slot;
+static float fade_a = 1.0f; /* overall alpha (title Load list cross-fade) */
+void pause_set_fade(float a) { fade_a = a; } /* the title screen's Load (same list, "Load" title, loads a slot) */
 enum { ST_NODATA, ST_DAY, ST_SELECT, ST_SLOTFMT, ST_AIDAN, ST_ASK_SAVE, ST_ASK_OVER, ST_SAVING, ST_YES, ST_NO, ST_OK, ST_BACK, ST_CLOSE, ST_ASK_LOAD, ST_LOADING };
 static C2D_SpriteSheet icons;
 static int scr, tab, slot, cat, row, top_row;
@@ -97,7 +99,7 @@ static void draw_img(C2D_SpriteSheet sh, int image, float x, float y, float px, 
 	if (image < 0 || image >= (int)C2D_SpriteSheetCount(sh)) return;
 	C2D_Image im = C2D_SpriteSheetGetImage(sh, image);
 	C2D_ImageTint t;
-	C2D_AlphaImageTint(&t, alpha);
+	C2D_AlphaImageTint(&t, alpha * fade_a);
 	depth += 0.0005f;
 	if (rot == 0.0f) { /* citro2d draws a mirrored image rightward of its corner: shift by the (negative) width */
 		float l = OX + x - px * sx + (sx < 0 ? im.subtex->width * sx : 0), tp = y - py * sy + (sy < 0 ? im.subtex->height * sy : 0);
@@ -131,6 +133,7 @@ static void draw_groups(const Lay *l, const int *groups, int ng)
 static void text(const char *s, float x, float y, float scale, u32 color)
 {
 	depth += 0.0005f;
+	color = (color & 0x00ffffff) | ((u32)((color >> 24) * fade_a) << 24);
 	font_draw(s, OX + x, y, depth, scale * 1.2f, color); /* scales were set for the 3DS system font */
 }
 
@@ -189,6 +192,7 @@ bool pause_open_make(void) { if (!pause_open()) return false; scr = SCR_MAKE_CAT
 bool pause_open_load(void)
 {
 	if (!pause_open()) return false;
+	fade_a = 0.0f;
 	sound_stop(BGM_CH);
 	if (bgm) { sound_free(bgm); bgm = NULL; }
 	load_mode = true;
@@ -290,6 +294,7 @@ int pause_update(u32 down)
 		if (hud_menu_hit(tp.px, tp.py)) { ui_sound(1); r = PAUSE_CLOSED; }
 	}
 	if (r != PAUSE_OPEN) {
+		fade_a = 1.0f;
 		sheets_free();
 		sound_stop(BGM_CH);
 		if (bgm) { sound_free(bgm); bgm = NULL; }
@@ -568,7 +573,7 @@ static void draw_save(void)
 void pause_draw(void)
 {
 	depth = 0.5f;
-	draw_bg();
+	if (!load_mode) draw_bg(); /* on the title the island scene shows behind the Load list */
 	if (scr == SCR_MAIN) { draw_info(); draw_main(); }
 	else if (scr >= SCR_SAVE && scr < SCR_FIRE) draw_save();
 	else if (scr == SCR_ITEM || scr == SCR_FIRE) draw_item();
