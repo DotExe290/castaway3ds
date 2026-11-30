@@ -15,6 +15,10 @@ Last updated 2026-12-01.
   "Dead ends" before tracing. Commit + push after each goal; add a README update-log entry for user-visible changes.
 - **Subagents:** only deliberate spawns. Simple subagent tasks (search, sweeps, mechanical edits) run on a cheaper
   model (`model: haiku`, or `sonnet`) with the same outcome; Opus only for design-heavy work.
+- **Minigames:** every minigame follows the existing ones (tree shake, dig, fire starting): tutorial on the top
+  screen, the game paused behind it, the interaction on the touch screen. Only a minigame that truly needs both
+  screens may use the top one for play. Wii Remote motions are remade for touch: e.g. cooking flips come from swiping
+  on the item itself, not from turning a remote. The minigame's rules / numbers still come from the Wii code.
 - **Dates:** take them from `date` / the commit dates, never guess (session 1 wrote future dates into the README log;
   fixed from git history). README update log: newest first, one section per session or day.
 - **C:\dev\Changelist.txt** is the user's list: remove a line only when fixed AND the user confirmed; add unfixed

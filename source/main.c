@@ -353,6 +353,10 @@ static void game_update(u32 down, u32 held)
 		else { paused = pause_open_fire(); dbg_phase = "kindling menu"; }
 		return;
 	}
+	if (pu.phase == PU_OFF && a_press && log_is_down() && in_evbox(2, pc.x, pc.y, pc.z)) { /* the kitchen rock (EVBOX_002) */
+		paused = pause_open_cook(); dbg_phase = "cooking menu";
+		return;
+	}
 	if (pu.phase == PU_OFF && a_press && dig_near(pc.x, pc.z) >= 0 && dig_start(dig_near(pc.x, pc.z))) { /* dig spot */
 		dbg_phase = "dig";
 		if (!dig_taught) { dig_taught = true; ui_start_dig(); }
@@ -1031,7 +1035,7 @@ int main(void)
 	audio_init();
 	settings_load();
 	settings_apply();
-	bool ok = font_load() && menu_load() && ui_load() && ui_win_load() && hud_load() && items_load() && hobo_load() && pause_load() && sunshadow_load() && render_texanim_load("romfs:/stage/area00.tanm")
+	bool ok = font_load() && menu_load() && ui_load() && ui_win_load() && hud_load() && items_load() && cook_load() && hobo_load() && pause_load() && sunshadow_load() && render_texanim_load("romfs:/stage/area00.tanm")
 	       && mesh_load_static(&stage, "romfs:/stage/area00.cmsh", "romfs:/stage/area00")
 	       && mesh_load_static(&shadow, "romfs:/chr/shadow.cmsh", "romfs:/chr/shadow")
 	       && mesh_load_static(&stage_objs, "romfs:/stage/area00_obj.cmsh", "romfs:/stage/area00_obj")
@@ -1255,6 +1259,7 @@ int main(void)
 				int r = pause_update(down);
 				if (r) paused = false;
 				if (r) { int t = pause_fire_request(); if (t >= 0) { fire_start(t); dbg_phase = "fire minigame"; } dbg_phase = t >= 0 ? dbg_phase : "menu closed"; } /* Kindling chose a Fire Starter */
+				if (r) { int k[5], n, m, dish = pause_cook_request(k, &n, &m); if (dish >= 0) dbg_phase = item_name(dish); } /* Cook: the minigame (Cook00..06) is the next step, not ported yet */
 				if (r == PAUSE_QUIT) { sound_stop(CH_AMB_BEACH); sound_stop(CH_AMB_WAVES); ui_sand_tint(0xffffffff); menu_start(); st = ST_TITLE; }
 			} else {
 				u32 before = survival_time_ms();

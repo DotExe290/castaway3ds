@@ -22,7 +22,7 @@ typedef struct { char name[16]; s32 image; u16 frames, visible, group, keys; flo
 typedef struct { C2D_SpriteSheet sheet; El *el; int n; } Lay;
 
 #define OX 40.0f /* (400 - 640 / 2) / 2: canvas centred on the top screen */
-enum { SCR_MAIN, SCR_ITEM, SCR_MAKE_CAT, SCR_MAKE_LIST, SCR_SAVE, SCR_SAVE_ASK, SCR_SAVING, SCR_FIRE, SCR_KEY };
+enum { SCR_MAIN, SCR_ITEM, SCR_MAKE_CAT, SCR_MAKE_LIST, SCR_SAVE, SCR_SAVE_ASK, SCR_SAVING, SCR_FIRE, SCR_KEY, SCR_COOK_METHOD, SCR_COOK };
 #define SAVING_FRAMES 45
 #define BGM_CH 23
 #define WHITE C2D_Color32(255, 255, 255, 255)
@@ -83,7 +83,7 @@ static C2D_SpriteSheet sheet_load(const char *base)
 /* Per-screen sheets: free what the screen doesn't use first (lower peak), then load what it does. */
 static bool sheets_for(int s)
 {
-	bool make = s == SCR_MAKE_CAT || s == SCR_MAKE_LIST;
+	bool make = s == SCR_MAKE_CAT || s == SCR_MAKE_LIST || s == SCR_COOK_METHOD || s == SCR_COOK;
 	bool item = make || s == SCR_ITEM || s == SCR_FIRE || s == SCR_KEY;
 	bool save = s == SCR_MAIN || (s >= SCR_SAVE && s < SCR_FIRE);
 	struct { C2D_SpriteSheet *sh; bool want; const char *name; } t[] = {
@@ -110,13 +110,15 @@ static const El *find(const Lay *l, int group, const char *prefix, int nth)
 }
 
 /* One image at canvas/2 position (x, y) with pivot (px, py) inside it, scale, rotation (degrees, about the pivot). */
+static bool dim; /* FUN_80186604 greys out (colour 0x80) a Cooking Method that can't be used */
 static void draw_img(C2D_SpriteSheet sh, int image, float x, float y, float px, float py, float sx, float sy,
                      float rot, float alpha)
 {
 	if (!sh || image < 0 || image >= (int)C2D_SpriteSheetCount(sh)) return;
 	C2D_Image im = C2D_SpriteSheetGetImage(sh, image);
 	C2D_ImageTint t;
-	C2D_AlphaImageTint(&t, alpha * fade_a);
+	if (dim) C2D_PlainImageTint(&t, C2D_Color32f(0, 0, 0, alpha * fade_a), 0.5f); /* colour 0x80 0x80 0x80 */
+	else C2D_AlphaImageTint(&t, alpha * fade_a);
 	depth += 0.0005f;
 	if (rot == 0.0f) { /* citro2d draws a mirrored image rightward of its corner: shift by the (negative) width */
 		float l = OX + x - px * sx + (sx < 0 ? im.subtex->width * sx : 0), tp = y - py * sy + (sy < 0 ? im.subtex->height * sy : 0);
@@ -213,6 +215,38 @@ bool pause_open_fire(void)
 	return true;
 }
 int pause_fire_request(void) { int r = fire_req; fire_req = -1; return r; }
+/* Cooking (A at the kitchen rock). Cooking Method (group 55, CysPauseMakeCookMethod, FUN_80186604): Cutting Board
+ * always, Grilling with fuel in the campfire (FUN_800ca66c >= 1 h); the two lower buttons are the kitchen's
+ * upgrades (FUN_800ca98c level, frame 4 = not built yet). Then the bag with "Cooking" (CO_TITLE_COOKIN where the
+ * bag's title sits), the Ingredients row (group 48, title frame 2) and Cook (group 49 frame 2): A puts a bag item on
+ * the row when FUN_8017beb0 allows it, A on a row slot takes it back, Cook makes the dish (cook_dish).
+ * shortcut: kitchen level 0 (upgrades not ported) and the lower buttons' Boil/Steam vs Fry/Deep-Fry variant
+ * (+0x72) not traced; the usable-item highlight (PI_IWAKU_ON under the icon) and Up into the row are read off the
+ * reference video (28:00); 3DS: A adds directly (the Wii's Use / Close popup is skipped). */
+static int cook_m, cook_sel[5], cook_n, cook_row = -1, cook_req = -1, cook_kind[5], cook_req_n, cook_req_m;
+static const int cook_method[4] = { 0, 1, 3, 4 }; /* buttons -> Cook00 / 01 / 04 / 05 (level 0: only the first two) */
+static bool cook_slot_ok(int b) { return b == 0 || (b == 1 && camp_hours() >= 1); }
+bool pause_open_cook(void)
+{
+	if (!pause_open()) return false;
+	scr = SCR_COOK_METHOD; cook_n = 0; cook_row = -1; cook_req = -1;
+	if (!sheets_for(scr)) { sheets_free(); sound_stop(BGM_CH); ui_sound(3); return false; }
+	return true;
+}
+int pause_cook_request(int kinds[5], int *n, int *method)
+{
+	int r = cook_req; cook_req = -1;
+	if (r >= 0) { memcpy(kinds, cook_kind, sizeof(cook_kind)); *n = cook_req_n; *method = cook_req_m; }
+	return r;
+}
+static int cook_kinds(int *k) { for (int i = 0; i < cook_n; i++) k[i] = inv_kind(cook_sel[i]); return cook_n; }
+static bool cook_usable(int s) /* bag slot s may go on the row: Wii rule, and no more than the stack holds */
+{
+	if (s >= inv_count()) return false;
+	int k[5], n = cook_kinds(k), used = 0;
+	for (int i = 0; i < n; i++) used += cook_sel[i] == s;
+	return used < inv_amount(s) && cook_can_add(cook_method[cook_m], inv_kind(s), k, n);
+}
 /* straight to a page: its art loaded like a move there from MENU (it drew blank without, user) */
 static bool open_at(int s, int t)
 {
@@ -302,6 +336,41 @@ static int input(u32 down)
 			ui_sound(r == KINDLE_FUEL || r == KINDLE_LIT ? 0 : 3);
 			if (slot >= inv_count() && slot) slot--;
 		}
+	} else if (scr == SCR_COOK_METHOD) { /* 2 x 2 buttons, then Return (PM_COM_RE) = 4 */
+		int b = cook_m;
+		if (dx && b < 4) b ^= 1;
+		if (dy > 0) b = b < 2 ? b + 2 : 4;
+		if (dy < 0) b = b == 4 ? 3 : b >= 2 ? b - 2 : b;
+		if (b != cook_m) { cook_m = b; ui_sound(2); }
+		if (down & KEY_B) { ui_sound(1); return PAUSE_CLOSED; }
+		if (down & KEY_A) {
+			if (cook_m == 4) { ui_sound(1); return PAUSE_CLOSED; }
+			if (cook_slot_ok(cook_m)) { scr = SCR_COOK; slot = 0; cook_n = 0; cook_row = -1; ui_sound(0); }
+			else ui_sound(3);
+		}
+	} else if (scr == SCR_COOK) {
+		if (cook_row < 0) {
+			int s = slot + dx + dy * 7;
+			if (dy < 0 && slot < 7) { cook_row = slot < 5 ? slot : 5; ui_sound(2); } /* up into the row: 5 slots + Cook */
+			else if ((dx || dy) && s >= 0 && s < n_slots) { slot = s; ui_sound(2); }
+			if ((down & KEY_A) && cook_row < 0) {
+				if (cook_usable(slot)) { cook_sel[cook_n++] = slot; ui_sound(0); } else ui_sound(3);
+			}
+		} else {
+			if (dx && cook_row + dx >= 0 && cook_row + dx <= 5) { cook_row += dx; ui_sound(2); }
+			if (dy > 0) { slot = cook_row < 5 ? cook_row : 6; cook_row = -1; ui_sound(2); }
+			else if ((down & KEY_A) && cook_row == 5) {
+				if (!cook_n) ui_sound(3);
+				else { /* Cook */
+					cook_req_n = cook_kinds(cook_kind); cook_req_m = cook_method[cook_m];
+					cook_req = cook_dish(cook_req_m, cook_kind, cook_req_n);
+					ui_sound(0); return PAUSE_CLOSED;
+				}
+			} else if ((down & KEY_A) && cook_row < cook_n) { /* take it back off the row */
+				memmove(&cook_sel[cook_row], &cook_sel[cook_row + 1], (cook_n - cook_row - 1) * sizeof(int)); cook_n--; ui_sound(1);
+			}
+		}
+		if (down & KEY_B) { scr = SCR_COOK_METHOD; ui_sound(1); }
 	} else if (scr == SCR_ITEM) {
 		int s = slot + dx + dy * 7;
 		if ((dx || dy) && s >= 0 && s < n_slots) { slot = s; ui_sound(2); }
@@ -382,8 +451,9 @@ static void draw_item(void)
 {
 	static const int g[] = { 30 };
 	for (int i = 0; i < litem.n; i++) /* group 29 frame; the title is the bag's or, Kindling, F_TITLE_FIRE */
-		if (litem.el[i].group == 29 && litem.el[i].visible && !(scr == SCR_FIRE && !strcmp(litem.el[i].name, "PI_TITLE_ITEM")))
+		if (litem.el[i].group == 29 && litem.el[i].visible && !((scr == SCR_FIRE || scr == SCR_COOK) && !strcmp(litem.el[i].name, "PI_TITLE_ITEM")))
 			draw_el(&litem, &litem.el[i], 0, 1.0f);
+	if (scr == SCR_COOK) draw_el(&litem, find(&litem, 29, "CO_TITLE_COOKIN", 0), 0, 1.0f);
 	if (scr == SCR_FIRE) {
 		draw_el(&litem, find(&litem, 29, "F_TITLE_FIRE", 0), 0, 1.0f); /* placed where the bag's title sits (group 29) */
 		for (int i = 0; i < litem.n; i++) /* Time Left box: frame, firewood, flame, label, slash, h */
@@ -398,7 +468,7 @@ static void draw_item(void)
 	const El *num = find(&litem, 35, "PI_NUMBER0", 0), *on = find(&litem, 32, NULL, 0), *cur = find(&litem, 33, NULL, 0);
 	for (int i = 0; i < n_slots && i < inv_capacity(); i++) {
 		const El *s = slot_el[i];
-		if (i == slot && on) draw_img(litem.sheet, on->image, s->x, s->y, on->px, on->py, 1, 1, 0, 1);
+		if (on && (scr == SCR_COOK ? cook_usable(i) : i == slot)) draw_img(litem.sheet, on->image, s->x, s->y, on->px, on->py, 1, 1, 0, 1);
 		if (i >= inv_count()) continue;
 		icon(inv_kind(i), s->x, s->y, 1.0f, 1.0f);
 		int n = inv_amount(i);
@@ -406,7 +476,7 @@ static void draw_item(void)
 			for (int k = 0, v = n; v && k < 2; k++, v /= 10)
 				draw_img(litem.sheet, num->image + v % 10, s->x + 12 - k * 6, s->y + 10, 6, 6, 1, 1, 0, 1);
 	}
-	if (slot < n_slots && cur) draw_img(litem.sheet, cur->image, slot_el[slot]->x + 10, slot_el[slot]->y + 10, cur->px, cur->py, 1, 1, 0, 1);
+	if (slot < n_slots && cur && !(scr == SCR_COOK && cook_row >= 0)) draw_img(litem.sheet, cur->image, slot_el[slot]->x + 10, slot_el[slot]->y + 10, cur->px, cur->py, 1, 1, 0, 1);
 	if (slot < inv_count()) text(item_name(inv_kind(slot)), 30, 210, 0.5f, INK); /* below the bag frame (bottom edge ~y 204) */
 }
 
@@ -429,6 +499,48 @@ static void draw_key(void)
 		if (cur) draw_img(litem.sheet, cur->image, s->x + 10, s->y + 10, cur->px, cur->py, 1, 1, 0, 1);
 	}
 	text(item_name(KIND_LIGHTER), 30, 210, 0.5f, INK);
+}
+
+static void draw_cook(void) /* the Ingredients row + Cook over the bag */
+{
+	draw_item();
+	const El *cur = find(&litem, 33, NULL, 0);
+	for (int i = 0; i < lmake.n; i++) {
+		const El *e = &lmake.el[i];
+		if (e->group != 48 || !e->visible || !strcmp(e->name, "PI_IWAKU_NON")) continue; /* slots: below, five */
+		draw_el(&lmake, e, !strcmp(e->name, "PM_TITLE_GOSEI") ? 2 : 0, 1.0f); /* frame 2 = Ingredients */
+	}
+	for (int i = 0; i < 5; i++) {
+		const El *s = find(&lmake, 48, "PI_IWAKU_NON", i);
+		if (!s) break;
+		draw_el(&lmake, s, 0, 1.0f);
+		if (i < cook_n) icon(inv_kind(cook_sel[i]), s->x, s->y, 1.0f, 1.0f);
+		if (cook_row == i && cur) draw_img(litem.sheet, cur->image, s->x + 10, s->y + 10, cur->px, cur->py, 1, 1, 0, 1);
+	}
+	const El *off = find(&lmake, 49, "PM_MAKE_OFF", 0), *on = find(&lmake, 49, "PM_MAKE_ON", 0);
+	if (off && on && cook_row == 5) draw_img(lmake.sheet, on->image + 2, off->x, off->y, off->px, off->py, off->sx, off->sy, 0, 1);
+	else draw_el(&lmake, off, 2, 1.0f); /* frame 2 = Cook */
+	if (cook_row == 5 && cur && off) draw_img(litem.sheet, cur->image, off->x + 16, off->y + 10, cur->px, cur->py, 1, 1, 0, 1);
+}
+
+static void draw_cook_method(void)
+{
+	static const char *ic[4] = { "CO_I_SABA", "CO_I_YAKU", "CO_I_YUDE", "CO_I_MUSU" }, *tx[4] = { "CO_IT_SABA", "CO_IT_YAKU", "CO_IT_YUDE", "CO_IT_MUSU" };
+	for (int i = 0; i < lmake.n; i++) { /* frames, subtitle, text bars; the buttons below */
+		const El *e = &lmake.el[i];
+		if (e->group == 55 && e->visible && strncmp(e->name, "CO_I", 4) && strcmp(e->name, "PM_COM_RE")) draw_el(&lmake, e, 0, 1.0f);
+	}
+	for (int b = 0; b < 4; b++) {
+		int f = b >= 2 ? 4 : b == cook_m; /* FUN_801f2dec frames: 1 = selected, 4 = kitchen upgrade not built */
+		dim = b < 2 && !cook_slot_ok(b);
+		draw_el(&lmake, find(&lmake, 55, ic[b], 0), f, 1.0f);
+		draw_el(&lmake, find(&lmake, 55, tx[b], 0), f, 1.0f);
+		dim = false;
+	}
+	const El *re = find(&lmake, 55, "PM_COM_RE", 0), *cur = find(&litem, 33, NULL, 0);
+	draw_el(&lmake, re, cook_m == 4, 1.0f);
+	const El *at = cook_m == 4 ? re : find(&lmake, 55, ic[cook_m], 0);
+	if (at && cur) draw_img(litem.sheet, cur->image, at->x + 16, at->y + 16, cur->px, cur->py, 1.5f, 1.5f, 0, 1);
 }
 
 static void draw_make_cat(void)
@@ -707,6 +819,8 @@ void pause_draw(void)
 	else if (scr >= SCR_SAVE && scr < SCR_FIRE) draw_save();
 	else if (scr == SCR_ITEM || scr == SCR_FIRE) draw_item();
 	else if (scr == SCR_KEY) draw_key();
+	else if (scr == SCR_COOK) draw_cook();
+	else if (scr == SCR_COOK_METHOD) draw_cook_method();
 	else if (scr == SCR_MAKE_CAT) draw_make_cat();
 	else draw_make_list();
 	if (scr != SCR_SAVE_ASK && scr != SCR_SAVING) draw_hints();

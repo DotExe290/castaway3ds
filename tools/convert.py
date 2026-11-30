@@ -527,13 +527,15 @@ PAUSE_SCREENS = {  # sheet name -> groups drawn together
                                     # area name, Day / time, the button-hint bar
     "p_main": [6, 9, 10, 11, 12, 13, 14],          # MENU title bar + Item/Make/Break/Save/Treasure/Return tabs
     "p_item": [29, 30, 32, 33, 35, 51],                 # ITEM title, bag slots, slot highlight, cursor, icon/count parts
-    "p_make": [42, 43, 44, 46, 47, 48, 49],         # MAKE title, category tabs, recipe frames, bag rows, MAKE button
+    "p_make": [42, 43, 44, 46, 47, 48, 49, 55],     # MAKE title, category tabs, recipe frames, bag rows, MAKE / Cook button
+                                                    # (48 = the Ingredients row, 49 frame 2 = Cook), 55 Cooking Method
     "p_hud": [8, 7, 9, 10, 12, 11, 13, 14],  # touch-screen HUD (always loaded, small): location plate, Day / time digits, and the
                                  # Item / Make / Save tabs as shortcut buttons
 }
 PAUSE_MAKE_TITLE = 15  # group 6 TPL index of PM_TITLE_MAKE02 ("Make Tools")
 PAUSE_FIRE_TITLE = 3   # group 6 TPL index of F_TITLE_FIRE ("Campfire")
 PAUSE_KEY_TITLE = 16   # group 6 TPL index of PT_TITLE_TREASU ("Key Items")
+PAUSE_COOK_TITLE = 0   # group 6 TPL index of CO_TITLE_COOKIN ("Cooking", CysPauseMakeCook)
 CONTEXT_ICONS = (0, 13, 19, 11, 17, 24, 26, 23)  # A, grab hand (pick up), palm (shake), monkey (Hobo), figure (climb),
 #                 Zz (sleep: the bed), campfire (the fire), cooking pot (cooking, once built)
 HUD_BUTTON_GROUPS = (9, 10, 12)  # touch buttons: Items, Make Tools, Save
@@ -641,7 +643,7 @@ def pause_assets():
             g6 = wiiarc.parse(d, gs[6][1])
             t6 = wiiarc.parse(d, [o for _, o, _ in g6 if d[o:o + 4] == b"WII\0"][0])
             ti = next(e for e in els if e[1] == "PI_TITLE_ITEM")
-            for tname, tix in (("F_TITLE_FIRE", PAUSE_FIRE_TITLE), ("PT_TITLE_TREASU", PAUSE_KEY_TITLE)):
+            for tname, tix in (("F_TITLE_FIRE", PAUSE_FIRE_TITLE), ("PT_TITLE_TREASU", PAUSE_KEY_TITLE), ("CO_TITLE_COOKIN", PAUSE_COOK_TITLE)):
                 w, h, _, px = list(tpl.images(d, t6[tix][1]))[0]
                 images.append(_half(w, h, px))
                 els.append(ti[:1] + (tname, len(images) - 1, 1, False) + ti[5:8] + (w / 4, h / 4) + ti[10:])
@@ -706,6 +708,7 @@ def pause_assets():
     for f in (8, 9, 11):
         out += bytes(min(max(dd.u32(DOL_ITEM_ROWS + k * 0x34 + f * 4)[0], 0), 255) for k in range(414))
     open(os.path.join(OUT, "item", "recipes.bin"), "wb").write(out)
+    cook_data(dd)
     # ui/save.txt: the save screen's strings from the Cmn2D.bin string lists, one per line ('|' = line break):
     # No Data, Day %3d, Select data., %02d %s, Aidan, OK to save data?, OK to overwrite data?, Saving..., Yes, No
     def cstr(anchor, n):
@@ -717,6 +720,30 @@ def pause_assets():
     with open(os.path.join(OUT, "ui", "save.txt"), "w", encoding="latin1") as f:
         f.write("\n".join(w.replace("\n", "|") for w in words) + "\n")
     return {n: len(g) for n, g in PAUSE_SCREENS.items()}, RECIPE_COUNT, len(icons)
+
+COOK_LISTS, COOK_COUNTS, COOK_GROUPS = 0x802edf30, 0x802b8638, 0x802ecf40  # FUN_8017cbb8 / FUN_8017f1f8
+COOK_RECIPES = range(74, 155)  # category 12 records: 74-124 named dishes per method, 125-154 the generic ones
+
+def cook_data(dd):
+    """item/cook.bin 'CCOK' (LE) for cook.c: u8 category[414] (item row field 0), u8 methods[414] (row byte +0x30:
+    0x01 Cutting Board .. 0x20 Deep-Frying, FUN_8017beb0); 6 x {u32 n, u32 recipe[n]} per method (Cook00, 01, 03-06);
+    9 x {u32 n, s32 kind[n]} ingredient groups 1000-1008; per recipe 74..154: s32 ingredient[5], s32 dish kind (the
+    category 9 item whose row field 3 is the recipe)."""
+    rows = [struct.unpack(">13i", dd.read(DOL_ITEM_ROWS + k * 0x34, 0x34)) for k in range(414)]
+    out = bytearray(b"CCOK") + bytes(r[0] & 255 for r in rows) + bytes((r[12] >> 24) & 255 for r in rows)
+    for m in range(6):
+        n = dd.u32(COOK_COUNTS + 4 * m)[0]
+        out += struct.pack("<I%dI" % n, n, *dd.u32(dd.u32(COOK_LISTS + 4 * m)[0], n))
+    for g in range(1000, 1009):
+        p, ks = dd.u32(COOK_GROUPS + 4 * g)[0], []
+        while struct.unpack(">i", dd.read(p + 4 * len(ks), 4))[0] != -1:
+            ks.append(dd.u32(p + 4 * len(ks))[0])
+        out += struct.pack("<I%di" % len(ks), len(ks), *ks)
+    for r in COOK_RECIPES:
+        rec = struct.unpack(">8i", dd.read(DOL_RECIPES + r * 0x20, 0x20))
+        dish = next(k for k, row in enumerate(rows) if row[0] == 9 and row[3] == r)
+        out += struct.pack("<6i", *rec[3:8], dish)
+    open(os.path.join(OUT, "item", "cook.bin"), "wb").write(out)
 
 # Stage OBJSET_<name>_NN markers (layout entry 2) -> stage model entry holding that object. Entries 11-38 are the
 # object models in this order and each model's TPL sits 28 entries later (39-66; sizes pair up with the models).

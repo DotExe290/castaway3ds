@@ -192,6 +192,14 @@ int pause_load_slot(void);
 void pause_set_fade(float a); /* overall alpha of the pause art (the title's Load list fading in) */    /* after PAUSE_LOAD: the slot to load (1..) */
 bool pause_open_fire(void);   /* the Kindling menu (CysPauseFire), opened at the campfire */
 int pause_fire_request(void); /* after it closes: fire-starting minigame to start (0 / 1), else -1 */
+bool pause_open_cook(void);   /* Cooking (CysPauseMakeCookMethod -> CysPauseMakeCook), A at the kitchen rock */
+int pause_cook_request(int kinds[5], int *n, int *method); /* after it closes: the dish chosen with Cook, else -1 */
+/* cook.c */
+bool cook_load(void);
+int item_category(int kind);
+bool cook_can_add(int m, int kind, const int *chosen, int n);
+int cook_dish(int m, const int *kinds, int n);
+void cook_selftest(void);
 /* main.c: the camp fire for the Kindling menu */
 enum { KINDLE_NO, KINDLE_FUEL, KINDLE_LIT, KINDLE_DRILL, KINDLE_BOW, KINDLE_FULL };
 int camp_kindle(int kind);
