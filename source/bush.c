@@ -27,7 +27,7 @@ bool bush_load(void)
 	for (int k = 0; k < BUSH_KINDS; k++) {
 		snprintf(p, sizeof(p), "romfs:/stage/bush_%s.cskn", names[k]);
 		snprintf(t, sizeof(t), "romfs:/stage/bush_%s", names[k]);
-		if ((mdl[k] = skel_load(p, t))) skel_pose(mdl[k], NULL, 0, false);
+		if ((mdl[k] = skel_load(p, t))) { skel_pose(mdl[k], NULL, 0, false); skel_set_cull_box(mdl[k], 5.0f); } /* 5: room for the sway tilt (0.18 rad x ~25 tall) */
 		snprintf(p, sizeof(p), "romfs:/stage/bush_%s.bin", names[k]);
 		size_t n;
 		u8 *d = read_file(p, &n);

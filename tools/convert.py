@@ -412,6 +412,7 @@ def main():
 
     a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
     nv, nb, tex = zmb.convert(a[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "stage", "area00.cmsh"))
+    print("area00 chunks: %d -> %d batches" % chunk_cmsh(os.path.join(OUT, "stage", "area00.cmsh")))
     nt = tpl_to_t3x(a, e[1][1], os.path.join(OUT, "stage", "area00"))
     # Free-running texture flipbooks of the stage materials (channel 0 with keys, FUN_801ccee8), e.g. the beach
     # whitewash (material 35: textures 20-31, a frame every 4 ticks at 60/s). 'CTAN', u32 n; n x {u32 frames,
@@ -865,6 +866,44 @@ def stage_items(a, e, lz, world):
         f.write(clean(tt) + "\n")
     return len(recs), sorted(models)
 
+CHUNK_CELLS = 8  # 3DS: the island / tree meshes split into an 8 x 8 grid so off-screen chunks are skipped (render.c)
+
+def chunk_cmsh(path, cells=CHUNK_CELLS):
+    """Re-batch a static CMSH (non-indexed, VERT = 36 B, position first) by (material batch, grid cell of each
+    triangle's centre) and write <path>.box: 'CBOX', u32 n, n x f32[6] (min xyz, max xyz) per new batch, for frustum
+    culling. Same file format, same material order, same triangles: nothing changes on screen."""
+    d = open(path, "rb").read()
+    ver, ntex, nb = struct.unpack_from("<III", d, 4)
+    boff = 16 + ntex * 32; voff = boff + nb * 20; V = 36
+    verts = d[voff:]
+    nv = len(verts) // V
+    P = [struct.unpack_from("<3f", verts, i * V) for i in range(nv)]
+    x0, x1 = min(q[0] for q in P), max(q[0] for q in P) + 1e-3
+    z0, z1 = min(q[2] for q in P), max(q[2] for q in P) + 1e-3
+    out_b, out_v, boxes = [], bytearray(), []
+    for b in range(nb):
+        tex, first, count = struct.unpack_from("<III", d, boff + b * 20)
+        mat = d[boff + b * 20 + 12:boff + b * 20 + 20]
+        groups = {}
+        for t in range(first, first + count, 3):
+            cx = (P[t][0] + P[t + 1][0] + P[t + 2][0]) / 3; cz = (P[t][2] + P[t + 1][2] + P[t + 2][2]) / 3
+            key = (int((cx - x0) / (x1 - x0) * cells), int((cz - z0) / (z1 - z0) * cells))
+            groups.setdefault(key, []).append(t)
+        for key in sorted(groups):
+            start = len(out_v) // V
+            lo, hi = [1e30] * 3, [-1e30] * 3
+            for t in groups[key]:
+                out_v += verts[t * V:(t + 3) * V]
+                for k in range(3):
+                    lo = [min(a, c) for a, c in zip(lo, P[t + k])]; hi = [max(a, c) for a, c in zip(hi, P[t + k])]
+            out_b.append(struct.pack("<III", tex, start, len(out_v) // V - start) + mat)
+            boxes.append(struct.pack("<6f", *lo, *hi))
+    with open(path, "wb") as f:
+        f.write(d[:4] + struct.pack("<III", ver, ntex, len(out_b)) + d[16:boff] + b"".join(out_b) + bytes(out_v))
+    with open(path + ".box", "wb") as f:
+        f.write(b"CBOX" + struct.pack("<I", len(boxes)) + b"".join(boxes))
+    return nb, len(out_b)
+
 def stage_objects(a, e, lz, world):
     """Bake every placed OBJSET instance into romfs:/stage/area00_obj.cmsh (+ area00_obj_NN.t3x), same CMSH layout as
     zmb.convert: each object model's geometry posed by its marker's world matrix, batched per (model, material)."""
@@ -938,6 +977,7 @@ def stage_objects(a, e, lz, world):
         for n in names:
             f.write(n.encode("ascii", "replace")[:31].ljust(32, b"\0"))
         f.write(b"".join(batches) + verts)
+    print("area00_obj chunks: %d -> %d batches" % chunk_cmsh(os.path.join(OUT, "stage", "area00_obj.cmsh")))
     # 'COLC', u32 n, n x {f32 x, z, radius, y_min, y_max}: the placed objects' OBJCOL_ hulls as cylinders.
     # shortcut: the Wii resolves against the hull triangles (collision code not traced); a cylinder fits trunks.
     with open(os.path.join(OUT, "stage", "area00_objcol.bin"), "wb") as f:

@@ -274,7 +274,7 @@ void skel_free(Skel *s)
 {
 	if (!s) return;
 	for (int i = 0; i < s->mesh.ntex; i++) if (s->mesh.tex_ok[i]) C3D_TexDelete(&s->mesh.tex[i]);
-	free(s->mesh.tex); free(s->mesh.tex_ok); free(s->mesh.batch);
+	free(s->mesh.tex); free(s->mesh.tex_ok); free(s->mesh.batch); free(s->mesh.box);
 	linearFree(s->mesh.idx);
 	linearFree(s->vbo[0]); linearFree(s->vbo[1]);
 	free(s->bones); free(s->src); free(s->local); free(s->world); free(s->inv_bind); free(s->expr); free(s->prev_skin); free(s->last_local); free(s->changed);
@@ -313,6 +313,20 @@ void skel_tex_anim(Skel *s, float t)
 		while (k < n - 1 && tick >= keys[k]) k++;
 		s->mesh.batch[i].tex = frames[k];
 	}
+}
+
+/* Cull bounds for a model drawn in its current (static) pose: one box around every vertex, padded by pad on each
+ * side (sway room), shared by all its batches (render_mesh skips it when the box is off screen). */
+void skel_set_cull_box(Skel *s, float pad)
+{
+	float b[6] = { 1e30f, 1e30f, 1e30f, -1e30f, -1e30f, -1e30f };
+	const Vertex *v = s->vbo[s->cur];
+	for (int i = 0; i < s->nvert; i++)
+		for (int k = 0; k < 3; k++) { if (v[i].pos[k] < b[k]) b[k] = v[i].pos[k]; if (v[i].pos[k] > b[k + 3]) b[k + 3] = v[i].pos[k]; }
+	for (int k = 0; k < 3; k++) { b[k] -= pad; b[k + 3] += pad; }
+	free(s->mesh.box);
+	if (!s->nvert || !(s->mesh.box = malloc(s->mesh.nbatch * sizeof(*s->mesh.box)))) { s->mesh.box = NULL; return; }
+	for (int i = 0; i < s->mesh.nbatch; i++) memcpy(s->mesh.box[i], b, sizeof(b));
 }
 
 /* World translation of a named node after the last skel_pose. */

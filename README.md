@@ -114,6 +114,7 @@ romfs/         Converted data (generated, git-ignored)
 - **Load Game** plays one click instead of 3-4 stacked sounds.
 - **Hobo rides on Aidan's back** (on the same back bone and pose the cutscenes use); he jumps off to fetch a coconut, or where a cutscene leaves him, then runs back and jumps up onto Aidan again. On a palm his body hugs the trunk.
 - **Menu hint bar:** "A OK" is text like the other buttons (no lone A icon).
+- **Faster rendering:** the island and its trees are split into chunks (606 + 108) and only the chunks in view are drawn; off-screen bushes are skipped too. Nothing changes on screen. Debug builds can show CPU / GPU time per frame (DEBUG_PERF).
 - **Night on the touch screen:** the whole status screen darkens under a night-blue veil with the island's light, sunsets included.
 
 ### 2026-12-01

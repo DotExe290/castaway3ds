@@ -669,6 +669,10 @@ overlay:
 		rain_draw();
 		hud_badge_draw(fp, zl_held);
 		hud_sprint_draw(zr_held);
+#ifdef DEBUG_PERF /* last frame's CPU / GPU time in ms (30 fps = 33.3 ms budget) */
+		{ char m[64]; snprintf(m, sizeof(m), "cpu %.1f ms  gpu %.1f ms", C3D_GetProcessingTime(), C3D_GetDrawingTime());
+		  font_draw(m, 4, 212, 0.95f, 0.5f, C2D_Color32(255, 255, 0, 255)); }
+#endif
 #ifdef DEBUG_MEM /* free memory during play (menu error after idling: watch which pool runs down) */
 		{ char m[64]; snprintf(m, sizeof(m), "linear %lu KB  heap %lu KB", (unsigned long)(linearSpaceFree() / 1024), (unsigned long)(mallinfo().fordblks / 1024));
 		  font_draw(m, 4, 224, 0.95f, 0.5f, C2D_Color32(0, 255, 0, 255)); }

@@ -18,6 +18,7 @@ typedef struct {
 	Vertex *vbo;           /* linearAlloc */
 	u16 *idx;              /* linearAlloc, NULL for non-indexed meshes */
 	C3D_BufInfo buf;
+	float (*box)[6];       /* per-batch bounds (min xyz, max xyz) from <mesh>.box, NULL = never culled */
 } Mesh;
 
 /* render.c */
@@ -46,6 +47,7 @@ typedef struct { int mode, entry; float timer[2], period[2], delay[2]; const u8 
 void expr_reset(Expr *e);
 void expr_update(Expr *e, const u8 *entries, int n, float t, float dt);
 void skel_set_expression(Skel *s, int eye, int mouth);
+void skel_set_cull_box(Skel *s, float pad); /* static-pose model: skip it when off screen */
 void skel_tex_anim(Skel *s, float t);
 bool sky_load(void);
 /* bush.c: walk-through bushes that rustle */

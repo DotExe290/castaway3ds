@@ -43,8 +43,11 @@ void render_init(void)
 }
 
 /* Re-binds our state each frame because citro2d shares the GPU context. */
+static C3D_Mtx cur_proj; /* for frustum culling in render_mesh */
+
 void render_begin3d(const C3D_Mtx *proj)
 {
+	cur_proj = *proj;
 	C3D_BindProgram(&program);
 	C3D_SetAttrInfo(&attr);
 	C3D_DepthTest(true, GPU_GEQUAL, GPU_WRITE_ALL); /* equal passes: eye/mouth materials are coplanar decals drawn after the face */
@@ -120,13 +123,29 @@ void render_texanim(u64 ms, bool on)
 
 void render_set_uvofs(const float (*ofs)[2], int n) { uv_ofs = ofs; uv_n = n; }
 
+/* True if the box (model space) lies wholly outside one side of the view (clip |x|, |y| <= w) or behind the eye.
+ * The tilted 3DS projection only swaps x and y, so the symmetric test holds. */
+static bool box_outside(const C3D_Mtx *pmv, const float b[6])
+{
+	int out[5] = { 0 };
+	for (int i = 0; i < 8; i++) {
+		C3D_FVec c = Mtx_MultiplyFVec4(pmv, FVec4_New(b[i & 1 ? 3 : 0], b[i & 2 ? 4 : 1], b[i & 4 ? 5 : 2], 1.0f));
+		out[0] += c.x > c.w; out[1] += c.x < -c.w; out[2] += c.y > c.w; out[3] += c.y < -c.w; out[4] += c.w <= 0.0f;
+	}
+	for (int k = 0; k < 5; k++) if (out[k] == 8) return true;
+	return false;
+}
+
 void render_mesh(const Mesh *m, const C3D_Mtx *modelview)
 {
+	C3D_Mtx pmv;
+	if (m->box) Mtx_Multiply(&pmv, &cur_proj, modelview);
 	C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uLoc_modelView, modelview);
 	C3D_SetBufInfo((C3D_BufInfo *)&m->buf);
 	C3D_TexEnv *env = C3D_GetTexEnv(0);
 	for (int i = 0; i < m->nbatch; i++) {
 		const Batch *b = &m->batch[i];
+		if (m->box && box_outside(&pmv, m->box[i])) continue; /* chunk off screen (tools/convert.py chunk_cmsh) */
 		C3D_TexEnvInit(env);
 		u32 tx = remap_on && b->tex < TEX_REMAP ? remap[b->tex] : b->tex;
 		if (tx < (u32)m->ntex && m->tex_ok[tx]) {
@@ -183,6 +202,7 @@ bool mesh_load_textures(Mesh *m, const char *tex_prefix, int ntex)
 /* CMSH from tools/zmb.py convert(): 'CMSH', u32 ver, ntex, nbatch; names[32]; batches; Vertex[]. */
 bool mesh_load_static(Mesh *m, const char *path, const char *tex_prefix)
 {
+	char path_box[128];
 	size_t size;
 	u8 *d = read_file(path, &size);
 	if (!d || memcmp(d, "CMSH", 4)) { free(d); return false; }
@@ -201,6 +221,12 @@ bool mesh_load_static(Mesh *m, const char *path, const char *tex_prefix)
 	free(d);
 	BufInfo_Init(&m->buf);
 	BufInfo_Add(&m->buf, m->vbo, sizeof(Vertex), 4, 0x3210);
+	snprintf(path_box, sizeof(path_box), "%s.box", path); /* optional chunk bounds: 'CBOX', u32 n, n x f32[6] */
+	u8 *bx = read_file(path_box, &size);
+	u32 nbox = 0;
+	if (bx && size >= 8 && !memcmp(bx, "CBOX", 4)) memcpy(&nbox, bx + 4, 4);
+	if (nbox == nbatch && size >= 8 + nbox * 24 && (m->box = malloc(nbox * 24))) memcpy(m->box, bx + 8, nbox * 24);
+	free(bx);
 	/* stage textures are indexed by the TPL image order; the TPL can hold more images than the ZMB names */
 	char probe[128];
 	int n = 0;
@@ -216,7 +242,7 @@ bool mesh_load_static(Mesh *m, const char *path, const char *tex_prefix)
 void mesh_free(Mesh *m)
 {
 	for (int i = 0; i < m->ntex; i++) if (m->tex_ok[i]) C3D_TexDelete(&m->tex[i]);
-	free(m->tex); free(m->tex_ok); free(m->batch);
+	free(m->tex); free(m->tex_ok); free(m->batch); free(m->box);
 	if (m->vbo) linearFree(m->vbo);
 	if (m->idx) linearFree(m->idx);
 	memset(m, 0, sizeof(*m));
