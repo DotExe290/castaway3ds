@@ -40,17 +40,14 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
 #define MM_CY 62.0f
 #define MM_MASK 112.0f
 #define MM_BORDER 3.0f
-#define MM_SHADOW 3.0f
+#define MM_SHADOW 2.0f
 #define MM_SCALE (MM_MASK / (MAP_WINDOW * MAP_PX))
 
-static C2D_SpriteSheet hud, map, icons, badge, items_btn, ctx, bark;
+static C2D_SpriteSheet hud, map, icons, badge, ctx, bark;
 /* 3DS touch-screen layout (after the user's sketch): status display at 80% top-left with room below for the second
  * character's, the round map top-right with a brown rim and drop shadow, and a Menu button bottom-left: the pause
  * menu's own "Menu" title bar (romfs:/ui/btn_menu.t3x), which opens the pause menu. */
 #define STATUS_SCALE 0.8f
-#define MENU_SCALE   0.75f /* romfs:/ui/btn_menu.t3x is 256 x 64 */
-#define MENU_W       (256 * MENU_SCALE)
-#define MENU_H       (64 * MENU_SCALE)
 static HudElem el[E_COUNT];
 
 bool hud_load(void)
@@ -59,11 +56,10 @@ bool hud_load(void)
 	map = C2D_SpriteSheetLoad("romfs:/ui/minimap.t3x");
 	icons = C2D_SpriteSheetLoad("romfs:/ui/mmicons.t3x");
 	badge = C2D_SpriteSheetLoad("romfs:/ui/badge.t3x");
-	items_btn = C2D_SpriteSheetLoad("romfs:/ui/btn_menu.t3x");
 	ctx = C2D_SpriteSheetLoad("romfs:/ui/ctx.t3x");
 	size_t n;
 	u8 *d = read_file("romfs:/ui/hud.lay", &n);
-	bool ok = hud && map && icons && badge && items_btn && ctx && d && n >= 8 && !memcmp(d, "CHUD", 4);
+	bool ok = hud && map && icons && badge && ctx && d && n >= 8 && !memcmp(d, "CHUD", 4);
 	if (ok) {
 		u32 cnt;
 		memcpy(&cnt, d + 4, 4);
@@ -133,26 +129,30 @@ static void draw_icon(int off, int on, float v, float z)
 /* Displayed value: fractions round up (FUN_80055d5c) */
 static int shown(float v) { int i = (int)v; return (float)i != v && v > 0.0f ? i + 1 : i; }
 
-static void draw_status(void)
+/* One character's status block (FUN_80055d5c art at the first set's places), stats in STAT_* order.
+ * face = frame of COM_P_FACE_M (0 Aidan, 1 Lucy: Game2D group 69 tex 19 frames); the small ring is the pet (Hobo). */
+static void draw_status(const float st[4], int face)
 {
 	/* back to front by CAE priority (larger = further back): frames, faces, bar, icons, digits */
 	draw_el(E_RING, 0.50f);
 	draw_el(E_VINE, 0.50f);
 	draw_el(E_RING_SMALL, 0.50f);
 	draw_el(E_FACE_S, 0.51f);
-	draw_el(E_FACE_M, 0.51f);
-	int hp = shown(survival_stat(STAT_STRENGTH));
+	const HudElem *fm = &el[E_FACE_M];
+	C2D_Image fi = C2D_SpriteSheetGetImage(hud, fm->image + face);
+	C2D_DrawImageAt(fi, fm->cx - fm->hw + HUD_OX, fm->cy - fm->hh + HUD_OY, 0.51f, NULL, 2.0f * fm->hw / fi.subtex->width, 2.0f * fm->hh / fi.subtex->height);
+	int hp = shown(st[STAT_STRENGTH]);
 	draw_el(E_HP_EMPTY, 0.52f);
 	const HudElem *f = &el[E_HP_FILL];
 	float w = hp * BAR_SCALE + BAR_BASE, sx = 2.0f * f->hw / 128.0f;
 	draw_sub(C2D_SpriteSheetGetImage(hud, f->image), 0.0f, 0.0f, w / 128.0f, 1.0f,
 	         f->cx - f->hw + HUD_OX, f->cy - f->hh + HUD_OY, w * sx, 2.0f * f->hh, 0.53f);
-	draw_icon(E_VIT_OFF, E_VIT_ON, shown(survival_stat(STAT_STAMINA)), 0.54f);
-	draw_icon(E_EAT_OFF, E_EAT_ON, shown(survival_stat(STAT_FULLNESS)), 0.54f);
-	draw_icon(E_DRINK_OFF, E_DRINK_ON, shown(survival_stat(STAT_HYDRATION)), 0.54f);
-	draw_number(E_DRINK_N, shown(survival_stat(STAT_HYDRATION)), 0.56f);
-	draw_number(E_EAT_N, shown(survival_stat(STAT_FULLNESS)), 0.56f);
-	draw_number(E_VIT_N, shown(survival_stat(STAT_STAMINA)), 0.56f);
+	draw_icon(E_VIT_OFF, E_VIT_ON, shown(st[STAT_STAMINA]), 0.54f);
+	draw_icon(E_EAT_OFF, E_EAT_ON, shown(st[STAT_FULLNESS]), 0.54f);
+	draw_icon(E_DRINK_OFF, E_DRINK_ON, shown(st[STAT_HYDRATION]), 0.54f);
+	draw_number(E_DRINK_N, shown(st[STAT_HYDRATION]), 0.56f);
+	draw_number(E_EAT_N, shown(st[STAT_FULLNESS]), 0.56f);
+	draw_number(E_VIT_N, shown(st[STAT_STAMINA]), 0.56f);
 	draw_number(E_HP_N, hp, 0.56f);
 }
 
@@ -167,7 +167,7 @@ static void draw_minimap(float px, float pz, float yaw)
 	if (u0 + MAP_WINDOW > 1.0f) { ox = MAP_PX * (u0 + MAP_WINDOW - 1.0f); u0 = 1.0f - MAP_WINDOW; }
 	if (v0 + MAP_WINDOW > 1.0f) { oy = MAP_PX * (v0 + MAP_WINDOW - 1.0f); v0 = 1.0f - MAP_WINDOW; }
 	float x = MM_CX - MM_MASK / 2, y = MM_CY - MM_MASK / 2, b = MM_BORDER;
-	for (int i = 0; i < 4; i++) { /* soft shadow: stacked faint rects, each a pixel wider (user: soften the edges) */
+	for (int i = 0; i < 3; i++) { /* soft shadow: stacked faint rects, each a pixel wider (user: soften, keep small) */
 		float g = MM_SHADOW - 1.0f + i;
 		C2D_DrawRectSolid(x - b + MM_SHADOW - g, y - b + MM_SHADOW - g, 0.38f, MM_MASK + 2 * (b + g), MM_MASK + 2 * (b + g), C2D_Color32(0, 0, 0, 26));
 	}
@@ -178,25 +178,51 @@ static void draw_minimap(float px, float pz, float yaw)
 	C2D_DrawImageAtRotated(mk, MM_CX + ox * MM_SCALE, MM_CY + oy * MM_SCALE, 0.45f, (float)M_PI - yaw, NULL, 1.0f, 1.0f);
 }
 
-void hud_draw(float px, float pz, float yaw)
+/* 3DS touch-screen grid (user-approved layout): Aidan's block top-left, the partner's slot under it (Lucy's block once
+ * she has joined, else empty), the minimap top-right, Current Location + Day / time on one row, and four shortcut
+ * buttons (Items, Make, Save from the pause tabs' own art, and Menu) along the bottom edge. Wii art throughout. */
+#define SLOT_H    76.0f  /* one status block at STATUS_SCALE: canvas y 181..278 */
+#define INFO_Y    155.0f /* location plate / Day row */
+#define BTN_Y     192.0f
+#define BTN_W     74.0f
+#define BTN_H     44.0f
+#define BTN_X(i)  (6.0f + (i) * (BTN_W + 4.0f))
+
+void hud_draw(float px, float pz, float yaw, const float *lucy)
 {
 	ui_sand(320, 240);
+	float st[4];
+	for (int i = 0; i < 4; i++) st[i] = survival_stat(i);
 	C2D_ViewReset();
 	C2D_ViewScale(STATUS_SCALE, STATUS_SCALE);
-	draw_status();
+	draw_status(st, 0);
+	if (lucy) { /* duo layout: the same block, Lucy's face and stats, in the slot under Aidan's */
+		C2D_ViewReset();
+		C2D_ViewTranslate(0, SLOT_H);
+		C2D_ViewScale(STATUS_SCALE, STATUS_SCALE);
+		draw_status(lucy, 1);
+	}
 	C2D_ViewReset();
 	draw_minimap(px, pz, yaw);
+	pause_hud_info(6.0f, INFO_Y, 200.0f, INFO_Y + 21.0f);
 }
 
-/* Touch Menu button: true if (x, y) is on it */
-bool hud_menu_hit(int x, int y) { return x < MENU_W && y >= 240 - MENU_H; }
-
-void hud_menu_button(bool pressed)
+/* Shortcut button under (x, y): 0 Items, 1 Make, 2 Save, 3 Menu, -1 none */
+int hud_button_hit(int x, int y)
 {
-	C2D_ImageTint dim;
-	C2D_PlainImageTint(&dim, C2D_Color32(0, 0, 0, 255), 0.25f);
-	/* pressed = darker in place: the 1 px shift pulled it off the screen edge (user) */
-	C2D_DrawImageAt(C2D_SpriteSheetGetImage(items_btn, 0), 0, 240 - MENU_H, 0.6f, pressed ? &dim : NULL, MENU_SCALE, MENU_SCALE);
+	if (y < BTN_Y || y >= BTN_Y + BTN_H) return -1;
+	for (int i = 0; i < 4; i++) if (x >= BTN_X(i) && x < BTN_X(i) + BTN_W) return i;
+	return -1;
+}
+
+/* The four buttons in the tutorial window's frame, each a pause tab's icon over its name (Menu: the Back tab's
+ * icon over "Menu"); pressed = darker in place. Preview: tools/hud_preview.py. */
+void hud_buttons(int pressed)
+{
+	for (int i = 0; i < 4; i++) {
+		ui_window_box(BTN_X(i), BTN_Y, BTN_W, BTN_H, 0.6f);
+		pause_hud_tab(i, BTN_X(i) + BTN_W / 2, BTN_Y, i == pressed);
+	}
 }
 
 /* Context prompt, top-centre of the top screen: the A button icon and the game's icon for what A does here

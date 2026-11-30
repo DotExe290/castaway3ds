@@ -185,7 +185,6 @@ static float cam_yaw = CAM_YAW;
 #define FP_LOOK_DEG   2.0f
 #define FP_PITCH_MAX  1.0f   /* radians */
 static bool fp, zl_held, zr_held;
-static float night_veil; /* 0 day .. 1 dark: touch-screen night veil */
 static float fp_yaw, fp_pitch, fp_blend;
 static bool paused; /* pause menu (pause.c) open on the top screen */
 /* Tree-shaking minigame (3DS, touch screen; the Wii swings both controllers): each stylus swipe that turns back after
@@ -194,7 +193,7 @@ static bool paused; /* pause menu (pause.c) open on the top screen */
 #define SHAKES_NEEDED 6
 static struct { bool on, taught; int shakes, dir, anchor, kind; float sway; } sh;
 #define KIND_TWIGS 63 /* item name "Twigs" (TextLink section 5): hung on broadleaf trees, not palms */
-static bool menu_pressed; /* touch Menu button held */
+static int menu_pressed = -1; /* touch shortcut button held: 0 Items, 1 Make, 2 Save, 3 Menu */
 static int dbg_hobo_clip __attribute__((unused)); /* DEBUG_HOBO_CLIPS */
 static int fp_aim = -1; /* hung coconut the first-person view points at */
 #define AIM_COS   0.985f  /* shortcut: ~10 degree pointing cone and 260-unit reach, 3DS stand-ins for the Wii */
@@ -612,8 +611,12 @@ static void game_draw(void)
 	float lit[3];
 	light_mix(0, sky_w, lit); /* time-of-day light on the island (dark blue at night) */
 	render_set_light(lit);
-	/* the whole touch-screen HUD darkens under a night-blue veil as the island light drops (user) */
-	night_veil = 1.0f - (lit[0] + lit[1] + lit[2]) / 3.0f;
+	{ /* only the touch screen's sand darkens with the island light, towards night blue; the HUD stays bright (user).
+	   * shortcut: strength (x1.2 of the light drop, cap 0.75) by eye, a 3DS presentation */
+		float a = (1.0f - (lit[0] + lit[1] + lit[2]) / 3.0f) * 1.2f;
+		a = a < 0.0f ? 0.0f : a > 0.75f ? 0.75f : a;
+		ui_sand_tint(C2D_Color32f(1.0f - a * 0.98f, 1.0f - a * 0.96f, 1.0f - a * 0.88f, 1.0f));
+	}
 	render_texanim(osGetTime(), true); /* beach whitewash flipbook */
 	render_mesh(&stage, &view);
 	render_texanim(0, false);
@@ -717,12 +720,9 @@ overlay:
 	if (fire_active()) fire_draw();
 	else if (dig_active()) dig_draw();
 	else if (sh.on) hud_shake_draw(sh.sway, (float)sh.shakes / SHAKES_NEEDED, sh.kind == KIND_TWIGS);
-	else hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
+	else hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw, NULL); /* NULL: Lucy has not joined (later story) */
 	if (!sh.on && !dig_active() && !fire_active()) {
-		hud_menu_button(menu_pressed);
-		/* shortcut: veil strength (x1.2, cap 0.75) by eye, a 3DS presentation */
-		float a = night_veil * 1.2f;
-		if (a > 0.0f) C2D_DrawRectSolid(0, 0, 0.95f, 320, 240, C2D_Color32f(0.02f, 0.04f, 0.12f, a > 0.75f ? 0.75f : a));
+		hud_buttons(menu_pressed);
 	}
 	ui_say_draw(false);
 }
@@ -1263,12 +1263,15 @@ int main(void)
 				}
 				if (want_scene && !ui_start_reading() && pick_t < 0.0f && !xf_to) { xf_to = want_scene; want_scene = 0; }
 				if ((down & KEY_START) && !dig_active() && !fire_active() && !sh.on) paused = pause_open(); /* 3DS: START = the Wii pause button */
-				menu_pressed = false;
+				menu_pressed = -1;
 				if (held & KEY_TOUCH) {
 					touchPosition tp;
 					hidTouchRead(&tp);
-					menu_pressed = hud_menu_hit(tp.px, tp.py) && !dig_active() && !fire_active() && !sh.on; /* minigames own the touch screen */
-					if ((down & KEY_TOUCH) && menu_pressed && !ui_start_reading()) paused = pause_open();
+					menu_pressed = !dig_active() && !fire_active() && !sh.on ? hud_button_hit(tp.px, tp.py) : -1; /* minigames own the touch screen */
+					if ((down & KEY_TOUCH) && menu_pressed >= 0 && !ui_start_reading()) {
+						static bool (*const open[4])(void) = { pause_open_items, pause_open_make, pause_open_save, pause_open };
+						paused = open[menu_pressed]();
+					}
 				}
 			}
 		}

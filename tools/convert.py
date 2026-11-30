@@ -528,6 +528,8 @@ PAUSE_SCREENS = {  # sheet name -> groups drawn together
     "p_main": [6, 9, 10, 11, 12, 13, 14],          # MENU title bar + Item/Make/Break/Save/Treasure/Return tabs
     "p_item": [29, 30, 32, 33, 35, 51],                 # ITEM title, bag slots, slot highlight, cursor, icon/count parts
     "p_make": [42, 43, 44, 46, 47, 48, 49],         # MAKE title, category tabs, recipe frames, bag rows, MAKE button
+    "p_hud": [8, 7, 9, 10, 12, 11, 13, 14],  # touch-screen HUD (always loaded, small): location plate, Day / time digits, and the
+                                 # Item / Make / Save tabs as shortcut buttons
 }
 PAUSE_MAKE_TITLE = 15  # group 6 TPL index of PM_TITLE_MAKE02 ("Make Tools")
 PAUSE_FIRE_TITLE = 3   # group 6 TPL index of F_TITLE_FIRE ("Campfire")

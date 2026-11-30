@@ -178,6 +178,8 @@ bool game_save_exists(void);
 int item_use(int slot); /* eat / drink the item in a bag slot: 1 done, 0 not edible raw, 2 empty bottle */
 /* pause.c */
 bool pause_load(void);
+void pause_hud_info(float lx, float ly, float dx, float dy); /* touch screen: location plate at (lx, ly), Day / time at (dx, dy) */
+void pause_hud_tab(int t, float cx, float y, bool pressed); /* touch screen: button t (0 Items, 1 Make, 2 Save, 3 Menu) art centred at cx */
 bool pause_open(void); /* loads the menu art; false if it could not */
 bool pause_open_items(void); /* same, straight to the Items page */
 bool pause_open_make(void);  /* ... the Make Tools categories */
@@ -197,12 +199,12 @@ void pause_draw(void);
 void pause_debug_screen(int s);
 /* hud.c */
 bool hud_load(void);
-void hud_draw(float px, float pz, float yaw);
+void hud_draw(float px, float pz, float yaw, const float *lucy); /* lucy: her stats once she has joined, else NULL */
+int hud_button_hit(int x, int y); /* 0 Items, 1 Make, 2 Save, 3 Menu, -1 */
+void hud_buttons(int pressed);
 void hud_badge_draw(bool first_person, bool pressed);
-bool hud_menu_hit(int x, int y);
 void hud_sprint_draw(bool pressed); /* top-right ZR sprint tab */
 void ui_window_box(float x, float y, float w, float h, float depth);
-void hud_menu_button(bool pressed);
 void sea_draw(const C3D_Mtx *view);
 bool skel_bone_pos(const Skel *s, const char *name, float out[3]);
 typedef struct Anim Anim;

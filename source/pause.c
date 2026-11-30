@@ -44,6 +44,7 @@ static float fade_a = 1.0f; /* overall alpha (title Load list cross-fade) */
 void pause_set_fade(float a) { fade_a = a; } /* the title screen's Load (same list, "Load" title, loads a slot) */
 enum { ST_NODATA, ST_DAY, ST_SELECT, ST_SLOTFMT, ST_AIDAN, ST_ASK_SAVE, ST_ASK_OVER, ST_SAVING, ST_YES, ST_NO, ST_OK, ST_BACK, ST_CLOSE, ST_ASK_LOAD, ST_LOADING };
 static C2D_SpriteSheet icons;
+static Lay lhud; /* touch-screen HUD art (ui/p_hud: groups 8, 7, 9, 10, 12), always loaded: small */
 static int scr, tab, slot, cat, row, top_row;
 static float depth;
 static const El *slot_el[32];
@@ -161,7 +162,8 @@ static void icon(int kind, float x, float y, float alpha, float scale) /* item i
 bool pause_load(void)
 {
 	if (!lay_load(&lmain, "p_main") || !lay_load(&litem, "p_item") || !lay_load(&lmake, "p_make") ||
-	    !lay_load(&lbg, "p_bg") || !lay_load(&lsave, "p_save")) return false;
+	    !lay_load(&lbg, "p_bg") || !lay_load(&lsave, "p_save") || !lay_load(&lhud, "p_hud")) return false;
+	if (!(lhud.sheet = sheet_load("p_hud"))) return false;
 	FILE *f = fopen("romfs:/ui/save.txt", "r");
 	if (f) {
 		for (int i = 0; i < 15 && fgets(stext[i], sizeof(stext[i]), f); i++) {
@@ -545,6 +547,64 @@ static void draw_info(void)
 	float st[4];
 	for (int i = 0; i < 4; i++) st[i] = survival_stat(i);
 	draw_status(7.5f, -74.5f, st);
+}
+
+/* Touch-screen HUD, from the pause menu's own art (ui/p_hud): group 8 (Current Location + area name) with its canvas
+ * (0, 96) at (lx, ly), group 7 (Day and the clock, canvas row at x 19, y 185) at (dx, dy). */
+void pause_hud_info(float lx, float ly, float dx, float dy)
+{
+	static const int g[] = { 8 };
+	depth = 0.6f;
+	C2D_ViewReset();
+	C2D_ViewTranslate(lx - OX, ly - 96.0f);
+	draw_groups(&lhud, g, 1);
+	C2D_ViewReset();
+	C2D_ViewTranslate(dx - OX - 19.0f, dy - 185.0f);
+	draw_el(&lhud, find(&lhud, 7, "P_DATE", 0), 0, 1);
+	draw_el(&lhud, find(&lhud, 7, "P_COLON", 0), 0, 1);
+	digits(&lhud, 7, "P_TIME_0", survival_day(), 0, 0, 0, 70);
+	u32 m = survival_time_ms() / 60000;
+	int hh = m / 60 % 24, mm = m % 60;
+	digits(&lhud, 7, "P_TIME_0", hh, 0, 0, 70, 90);
+	const El *t[2];
+	int n = 0;
+	for (int k = 0; n < 2; k++) {
+		const El *e = find(&lhud, 7, "P_TIME_0", k);
+		if (!e) break;
+		if (e->x >= 95) t[n++] = e;
+	}
+	if (n == 2) {
+		if (t[0]->x > t[1]->x) { const El *x = t[0]; t[0] = t[1]; t[1] = x; }
+		draw_el(&lhud, t[0], mm / 10, 1);
+		draw_el(&lhud, t[1], mm % 10, 1);
+	}
+	C2D_ViewReset();
+}
+
+/* Button art from the pause tabs' OFF art (groups 9 Item / 10 Make / 12 Save; Menu = group 14 Back's icon over "Menu"
+ * in the game font, tinted to the tab names' blue: the Wii has no Menu tab), icon over name, scaled to sit inside a
+ * 44 px button (tools/hud_preview.py ICON_S / NAME_S); pressed = darker. */
+#define HUD_ICON_S 0.8f
+#define HUD_NAME_S 0.8f
+void pause_hud_tab(int t, float cx, float y, bool pressed)
+{
+	static const int grp[4] = { 9, 10, 12, 14 };
+	const El *ic = find(&lhud, grp[t], NULL, 0), *tx = find(&lhud, grp[t], NULL, 1);
+	if (!ic || !tx || !lhud.sheet) return;
+	C2D_ImageTint dim;
+	C2D_PlainImageTint(&dim, C2D_Color32(0, 0, 0, 255), 0.25f);
+	C2D_Image a = C2D_SpriteSheetGetImage(lhud.sheet, ic->image);
+	float ah = a.subtex->height * HUD_ICON_S;
+	C2D_DrawImageAt(a, cx - a.subtex->width * HUD_ICON_S / 2, y + 5, 0.62f, pressed ? &dim : NULL, HUD_ICON_S, HUD_ICON_S);
+	if (t == 3) {
+		const float fs = 0.55f;
+		u32 c = pressed ? C2D_Color32(68, 150, 172, 255) : C2D_Color32(90, 200, 230, 255);
+		font_draw("Menu", cx - font_width("Menu", fs) / 2, y + 6 + ah, 0.62f, fs, c);
+		return;
+	}
+	C2D_Image b = C2D_SpriteSheetGetImage(lhud.sheet, tx->image);
+	float bs = 66.0f / b.subtex->width < HUD_NAME_S ? 66.0f / b.subtex->width : HUD_NAME_S;
+	C2D_DrawImageAt(b, cx - b.subtex->width * bs / 2, y + 6 + ah, 0.62f, pressed ? &dim : NULL, bs, bs);
 }
 
 static void slot_line(int i, float y, bool open)
