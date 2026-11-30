@@ -54,7 +54,10 @@ Confirmed by the user ✔, built but not confirmed ○.
   Key Items screen (Lighter) ○.
 - Fire-starting minigame (CMiniGameHiokosi logic, the Wii's own 3D scene on the touch screen) ✔ look.
 - Sleep at the bed (to 06:00, Wii sleep rates, fire burns overnight, "too cold" if out) ✔.
-- Cooking + campfire tutorials on first visit ○. Walk-through bushes that sway + PC_ACT_GRASS ○ (latest).
+- Cooking + campfire tutorials on first visit ○.
+- Session 3 (2026-12-01): **Cooking menu** at the kitchen rock (EVBOX_002, A): Cooking Method (cut / grill) ->
+  bag + Ingredients row + Cook, Wii rules and recipe/generic-dish matcher in cook.c (host self-test passes:
+  `-DCOOK_SELFTEST`) ○. Cook currently closes the menu and only sets dbg_phase to the dish name (nothing consumed). Walk-through bushes that sway + PC_ACT_GRASS ○ (latest).
 
 - Session 2 (2026-12-01), all ✔ unless noted: ZR sprint + mirrored tab, touch-screen HUD grid (Aidan block + Lucy
   slot via hud_draw(..., lucy), pause-art location/day row, Items/Make/Save/Menu shortcut buttons that also switch pages
@@ -66,10 +69,11 @@ Confirmed by the user ✔, built but not confirmed ○.
   DEBUG_PERF (cpu/gpu ms), DEBUG_GUARD (aim-label overwrite check). Baseline: ~50.7 MB linear free, ~2.2 MB heap used.
 
 ## Open / next (priority)
-1. **Cooking** (next): user refs - video 28:09 cutting board (seaweed, berries), 29:45 cooking cutscene; effects of
-   each dish and what can be cooked from the Wii code.
-2. **Cooking** details: (6 minigames MG_Cook00-06, Cooking Method/ingredient menus, generic-dish rule not found) – see
-   REFERENCE.md "Cooking". Expensive trace: confirm with the user before going deep.
+1. **Cooking part 2** (next): Cutting Board minigame (CMiniGameCook00, video 28:09; assets + vtable in REFERENCE.md
+   "Cooking"), stars -> dish values (FUN_800d1494 / 800d6e8c / 800883a8), dish result plate (Cooking_NNN model,
+   name + stars), consume ingredients + dish into the bag, eat scene 6109C (video 29:45; picker not found), dishes
+   eaten with their own fullness/hydration (items.c item_use). pause_cook_request() hands main.c kinds/method/dish.
+2. Cooking part 3: Grilling minigame (Cook01, video 29:30) and the rest; kitchen upgrades.
 3. Fire Starter needs Tree Bark, which does not exist on Area00 (Wii data) – later areas.
 4. Changelist leftovers: camera faces Aidan on tall ledge drops; climb prompt missing when too close (need user repro).
 5. Unknown in Wii code: game start hour on Area00 (port uses 07:00), what starts the story rain, field A-at-campfire

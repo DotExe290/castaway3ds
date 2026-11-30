@@ -97,6 +97,15 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-01 (session 3, cooking part 1)
+- **Cooking menu at the kitchen rock:** press A there to open Cooking. First the Cooking Method screen (Cutting Board
+  always, Grilling only while the campfire has fuel; the two kitchen upgrades show as not built yet), then the bag with
+  the Ingredients row and the Cook button, all from the Wii's own art. Usable ingredients are highlighted; A puts one
+  on the row, Up moves into the row (A takes an ingredient back, or presses Cook).
+- **Wii cooking rules:** which ingredients each method takes, at most four foods and one seasoning, the Wii's recipe
+  list per method, and the generic dish when nothing matches (??? / Veggie / Fruit / Meat / Seafood ...).
+- Not yet: the cooking minigames (Cutting Board first), the dish result with stars, eating it, the dish's effects.
+
 ### 2026-12-01 (session 2, started 2026-11-30 late)
 - **ZR sprint:** hold ZR to run faster (stamina, water and food drain a little quicker while sprinting); a "ZR > runner" tab in the top-right mirrors the ZL tab.
 - **Square minimap** with a slim brown border and drop shadow, as on the Wii; the tap-to-enlarge big map is gone.

@@ -106,6 +106,31 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
   move, whole rot, gravity circle, follow, gravity, billboard, rot, scale, fade, scrpos, texanim, colour).
 
 ## Cooking (partly traced)
+- Ported (source/cook.c, item/cook.bin): per-method recipe lists (count table 0x802b8638, list pointers 0x802edf30;
+  methods = minigames 0x13 Cook00, 0x14 Cook01, 0x16-0x19 Cook03-06; there is no Cook02), ingredient groups
+  1000-1008 at 0x802ecf40 + id*4. Matcher FUN_8017cbb8 (first recipe whose ingredient count = chosen count and every
+  chosen kind takes a slot). No match -> FUN_8017e8a0 switch: generic recipe 125 + 5*method + {0,1,3,2,4}[class],
+  class from FUN_8017f408 (1 = 0x71-0x78 / 0x7a-0x8b veg + mushrooms, 2 = 0x8c-0x99 fruit, 3 = 0x9f-0xb4 meat + egg,
+  4 = 0x119-0x140 seafood, mixed or other = 0). Quirk kept: for salads class 3 gives "Fruit Salad" (recipe 127),
+  class 2 "Seafood Salad" (the dish names run ??? / Veggie / Fruit / Seafood / Meat only for salads).
+- Dish item for a recipe = the category 9 row whose field 3 is the recipe index. Model: cook/Cooking_%03d.bin by the
+  recipe's sub (FUN_80153a74), e.g. Cooking_001 = ??? Salad.
+- Add rule FUN_8017beb0 (cooking case): <= 4 foods (categories 6/8/10), <= 1 seasoning (7); row byte +0x30 bit
+  1 << method; plus one Oil (0x5b) for Deep-Frying, one Water Bottle (0x144) for Boiling / Steaming.
+- Method screen FUN_80186604 (CysPauseMakeCookMethod, group 55): slot 0 cut always, 1 grill needs fire hours >= 1
+  (FUN_800ca66c), 2/3 need the kitchen level FUN_800ca98c(mgr, 8 or 9) (frame 4 = not built) and water / oil + fire;
+  +0x72 picks Boil/Steam (frames 0/1) vs Fry/Deep-Fry (2/3) art. Unavailable = colour 0x80 grey.
+- Cooking screen art: bag (group 30) at its own keys, title CO_TITLE_COOKIN (group 6 TPL 0), Ingredients row group 48
+  (PM_TITLE_GOSEI frame 2), Cook = group 49 PM_MAKE frame 2. Matches the reference video at 28:00 / 29:08.
+- Eaten dishes (kinds 0xb5-0x105) use the dish INSTANCE's own fullness (+0x10), hydration (+0x11), status (+0x12)
+  (FUN_8006f6e8), not the row. Cooking class FUN_800d6e8c: stars at +0x136f4 (0-5), sums the ingredients' row
+  fields 8/9 into FUN_800883a8; stars set in FUN_800d1494 (score vs table 0x802d6e15 + id*7, multiplier table
+  0x802d6e44). Not traced yet: how stars scale the sums into the dish values.
+- Eat scenes: Scene/ENG 6109C / 6114c / 6414C / 6514C hold "Meh, I guess it's food, at least." (video 29:45);
+  which code picks the scene number is not found yet (no 0x17xx constants).
+- Cutting Board assets: minigame/MG_Cook00.bin (BG_yuka rock board, mg20_cam01 camera, knife + knife_cut01-03,
+  gauge CAEs gage250/350/500, cut text, TEB effect). Ingredient models: MG_Cooking/k/%sG_0.. by item (FUN_80123458),
+  cut stages MG_Cooking/a/. Cook00 vtable 0x802f46dc (FUN_80121ad8 ctor, 80121bdc init, 80122408 update).
 - Minigames (minigame/MG_CookNN.bin + Eng/_lang titles): 00 Cutting Board, 01 Grilling, 03 Pan-Frying, 04 Boiling,
   05 Steaming, 06 Deep-Frying; one class CMiniGameCooking (RTTI 0x802d6f54, code ~0x800d0000-0x800d3000, data
   minigame/MG_Cooking/). Music / sounds not mapped yet.
@@ -114,8 +139,6 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
 - Dishes are items with row field 0 = 9 and field 1 = the dish sub (e.g. 181 "??? Salad" sub 1, 196 "??? Roast" sub 21;
   named recipes follow: Potato Salad = sub 6). Item row field 0 = category (6 veg/fruit, 10 seafood, 4 material),
   field 12 bits 24-29 = which cooking methods the ingredient allows.
-- Not found yet: the code that picks the dish for a method + ingredients when no recipe matches (the generic
-  Veggie / Fruit / Seafood / Meat dishes), the Cooking Method / ingredient menus (CysPauseMakeCook*, CookMethod).
 
 ## Dead ends (checked: NOT what they first looked like - don't re-trace)
 - FUN_800ca758(mgr 0x9c0c, hours, fire id): campfire FUEL add (+0x8dc, cap 48 h), not a clock jump.
@@ -125,6 +148,8 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
 - FUN_800cbb64: equip / unequip (item rows type 0 / 1), not item use on a facility.
 - FUN_800ca968: reads and clears a result code at +0x36f4.
 - FUN_80178fa4 / FUN_8017955c: draw a recipe's ingredients in the Make/Cook menu (UI only).
+- FUN_80153b9c: counts a recipe's ingredients. FUN_80134ef0 / 80136224 / 80136578 / 80136818: encyclopedia /
+  recipe-book UI (trap models, recipe pages), not cooking logic.
 - FUN_8018be24: maps an ingredient id / group (1000-1007) to the item whose icon represents it (UI only).
 - FUN_800cecc8 / FUN_800cedf4: set "recipe discovered" flags (+0x8f8 / +0xa96), not recipe matching.
 - FUN_80180380 / 80180e30 / 801814c8 / 80181880: Make (crafting) menu code using recipe rows.
@@ -134,4 +159,4 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
 - Searches with no hit: literal 21600000 / 0x1499700 (06:00), 'Time Left' / 'Kindling' strings (they are images),
   weather class names (weather is clock +0x7c bits 28-31, rolled daily by FUN_800c7e90).
 - Still unknown (tried, not found): the field A-at-campfire handler (action boxes attr 6 -> FUN_8003b6dc), what
-  starts the story rain after 0005, the cooking generic-dish rule, the game's start hour on Area00.
+  starts the story rain after 0005, the game's start hour on Area00.
