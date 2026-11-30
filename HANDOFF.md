@@ -69,7 +69,9 @@ Confirmed by the user ✔, built but not confirmed ○.
   DEBUG_PERF (cpu/gpu ms), DEBUG_GUARD (aim-label overwrite check). Baseline: ~50.7 MB linear free, ~2.2 MB heap used.
 
 ## Open / next (priority)
-1. **Cooking part 2** (next): Cutting Board minigame (CMiniGameCook00, video 28:09; assets + vtable in REFERENCE.md
+1. **Cooking part 2** (next). 3DS controls (user, 2026-12-01): Cutting Board = swipe across the food on the touch
+   screen (replaces the Wiimote swing); Grilling = swipe on the items on the touch screen (replaces grab + twist).
+   Cutting Board minigame (CMiniGameCook00, video 28:09; assets + vtable in REFERENCE.md
    "Cooking"), stars -> dish values (FUN_800d1494 / 800d6e8c / 800883a8), dish result plate (Cooking_NNN model,
    name + stars), consume ingredients + dish into the bag, eat scene 6109C (video 29:45; picker not found), dishes
    eaten with their own fullness/hydration (items.c item_use). pause_cook_request() hands main.c kinds/method/dish.
