@@ -194,6 +194,7 @@ static float cam_yaw = CAM_YAW;
 static bool fp, zl_held, zr_held;
 static float cam_tilt; /* C-stick vertical orbit over Aidan, radians (0 = the Wii camera) */
 static bool cam_recentre; /* L: easing back behind Aidan */
+static float recentre_yaw; /* camera yaw the L recentre is heading for */
 static float fp_yaw, fp_pitch, fp_blend;
 static bool paused; /* pause menu (pause.c) open on the top screen */
 /* Tree-shaking minigame (3DS, touch screen; the Wii swings both controllers): each stylus swipe that turns back after
@@ -459,9 +460,11 @@ static void game_update(u32 down, u32 held)
 		pc.yaw += wrap_angle(target - pc.yaw) * PC_TURN_BLEND;
 	}
 	if (cam_lock) cam_yaw += wrap_angle(pc.yaw + (cam_lock > 0 ? TWO_PI / 2 : 0.0f) - cam_yaw) * CAM_LOCK_BLEND; /* smooth swing */
-	else if (down & KEY_L) cam_recentre = true; /* recentre behind the player, swung round over a few frames (user) */
+	/* L: swing round behind where Aidan faces at the press, over a few frames (user). The target is fixed at the press:
+	 * movement is camera-relative, so chasing his live facing turned him in circles while running (user). */
+	else if (down & KEY_L) { cam_recentre = true; recentre_yaw = pc.yaw + TWO_PI / 2; }
 	if (cam_recentre && !cam_lock) {
-		float d = wrap_angle(pc.yaw + TWO_PI / 2 - cam_yaw);
+		float d = wrap_angle(recentre_yaw - cam_yaw);
 		cam_yaw += d * CAM_RECENTRE_BLEND;
 		cam_tilt -= cam_tilt * CAM_RECENTRE_BLEND; /* and back to the Wii camera's height */
 		if (fabsf(d) < 0.01f && fabsf(cam_tilt) < 0.01f) cam_recentre = false;
