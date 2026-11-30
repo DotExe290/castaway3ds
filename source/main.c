@@ -48,6 +48,10 @@ typedef enum { ST_TITLE, ST_SCENE, ST_GAME } State;
  * 0x802d4d18, not traced yet). */
 static float spawn_x, spawn_z;
 static bool scene1_done, scene2_done, scene4_done;
+static bool camp_lit; /* the camp's fire burns (lit in scene 0006). shortcut: its burn-out timer is not traced yet */
+#define KIND_FIRE_STARTER      50 /* item rows 50 / 51: the hand drill (MG_Hiokosi) and bow drill (MG_HiokosiTool) */
+#define KIND_FIRE_STARTER_PLUS 51
+#define KIND_LIGHTER 341 /* item row 341 */
 /* Story trigger volumes (romfs:/stage/area00_evbox.bin, the layout's EVBOX_<id>): FUN_8018dba4(id) is true while Aidan
  * stands in one (collision hits of attribute 4 copied each frame by FUN_8004a580 / FUN_80042e70). */
 typedef struct { u32 id; float lo[3], hi[3]; } EvBox;
@@ -173,6 +177,7 @@ static float wrap_angle(float a)
 
 static void game_start(void)
 {
+	rain_set(false);
 	/* Start at the stage layout's CHR_00 marker (Stage/Area00.bin entry 2, read by FUN_80066b94).
 	 * shortcut: CHR_00 = player is inferred from index/placement; the opening scene will set the exact start. */
 	struct { char magic[4]; float x, y, z, yaw; } sp = {{0}};
@@ -181,7 +186,7 @@ static void game_start(void)
 	if (d && n == sizeof(sp)) memcpy(&sp, d, sizeof(sp));
 	free(d);
 	pc.x = sp.x; pc.y = sp.y; pc.z = sp.z; pc.yaw = sp.yaw;
-	spawn_x = pc.x; spawn_z = pc.z; scene1_done = scene2_done = scene4_done = false; want_scene = 0;
+	spawn_x = pc.x; spawn_z = pc.z; scene1_done = scene2_done = scene4_done = camp_lit = false; want_scene = 0;
 	log_set_down(false); pu.phase = PU_OFF; pu.taught = false; dig_reset(); dig_taught = false;
 	ground_height(pc.x, pc.z, pc.y + 50.0f, &pc.y);
 	cam_yaw = pc.yaw + TWO_PI / 2; /* camera behind the player */
@@ -260,6 +265,12 @@ static void game_update(u32 down, u32 held)
 	zl_held = held & KEY_ZL;
 	int ev;
 	/* A: climbing first (on the wall, or at a scalable wall / ledge with nothing to pick up), else items */
+	if (fire_active()) { /* touch-screen fire starting: the island waits, Aidan kneels at the fire */
+		skel_pose(player, anim_pick[1], 0.0f, true);
+		if (fire_update(down, held) == FIRE_EV_LIT) camp_lit = true;
+		if (!fire_active()) pick_t = anim_length(anim_pick[1]);
+		return;
+	}
 	if (dig_active()) { /* touch-screen dig: the island waits, Aidan kneels (crouch clips 9 / 10: down, then hold) */
 		static float kneel;
 		kneel += 1.0f / 30.0f;
@@ -276,6 +287,11 @@ static void game_update(u32 down, u32 held)
 #ifdef AUTOSTART_DIG_AUTO
 	{ static int f; if (++f == 30 || (f > 30 && f % 30 == 0 && !dig_active())) a_press = true; } /* A at the spot / through the tutorial */
 #endif
+	if (pu.phase == PU_OFF && a_press && !camp_lit && in_evbox(1, pc.x, pc.y, pc.z)) { /* the campfire, out */
+		int tool = inv_total(KIND_FIRE_STARTER_PLUS) ? 1 : inv_total(KIND_FIRE_STARTER) ? 0 : -1;
+		if (inv_total(KIND_LIGHTER)) { camp_lit = true; sound_play(snd_item[ITEM_EV_PICK], CH_ITEM, false, 1.0f); return; } /* the lighter needs no minigame */
+		if (tool >= 0 && fire_start(tool)) return;
+	}
 	if (pu.phase == PU_OFF && a_press && dig_near(pc.x, pc.z) >= 0 && dig_start(dig_near(pc.x, pc.z))) { /* dig spot */
 		if (!dig_taught) { dig_taught = true; ui_start_dig(); }
 		ui_sound(0);
@@ -571,6 +587,7 @@ static void game_draw(void)
 	C2D_SceneBegin(top);
 	if (paused) pause_draw();
 	else {
+		rain_draw();
 		hud_badge_draw(fp, zl_held);
 #ifdef AUTOSTART_LOG
 		{ extern void log_debug(char *, int); char m[96], m2[160]; log_debug(m, sizeof(m)); snprintf(m2, sizeof(m2), "%s pc %.0f %.1f %.0f ca %d", m, pc.x, pc.y, pc.z, climb_action(pc.x, pc.y, pc.z, pc.yaw)); font_draw(m2, 4, 224, 0.95f, 0.45f, C2D_Color32(255, 255, 0, 255)); }
@@ -602,10 +619,11 @@ static void game_draw(void)
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	C2D_SceneBegin(bottom);
-	if (dig_active()) dig_draw();
+	if (fire_active()) fire_draw();
+	else if (dig_active()) dig_draw();
 	else if (sh.on) hud_shake_draw(sh.sway, (float)sh.shakes / SHAKES_NEEDED, sh.kind == KIND_TWIGS);
 	else hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
-	if (!sh.on && !dig_active()) hud_menu_button(menu_pressed);
+	if (!sh.on && !dig_active() && !fire_active()) hud_menu_button(menu_pressed);
 	ui_say_draw(false);
 }
 
@@ -677,7 +695,7 @@ bool game_save(int slot)
 	if (ok) {
 		survival_state(buf);
 		items_state(buf + ns);
-		u32 flags = log_is_down() | (scene4_done << 1); /* appended after the v1 data: older saves just lack it */
+		u32 flags = log_is_down() | (scene4_done << 1) | (rain_on() << 2) | (camp_lit << 3); /* appended after the v1 data: older saves just lack it */
 		u8 dg[16] = {0};
 		dig_state(dg);
 		ok = fwrite(hdr, sizeof(hdr), 1, f) == 1 && fwrite(pos, sizeof(pos), 1, f) == 1 && fwrite(buf, ns + ni, 1, f) == 1
@@ -750,7 +768,7 @@ static bool game_load(void)
 	bool ok = buf && fread(hdr, sizeof(hdr), 1, f) == 1 && hdr[0] == 0x56415343u && hdr[1] == SAVE_VER
 	          && fread(pos, sizeof(pos), 1, f) == 1 && fread(buf, ns + ni, 1, f) == 1;
 	u32 flags = 0;
-	if (ok && fread(&flags, sizeof(flags), 1, f) == 1) { log_set_down(flags & 1); scene4_done = (flags >> 1 & 1) || (flags & 1); }
+	if (ok && fread(&flags, sizeof(flags), 1, f) == 1) { log_set_down(flags & 1); scene4_done = (flags >> 1 & 1) || (flags & 1); rain_set(flags >> 2 & 1); camp_lit = flags >> 3 & 1; }
 	u8 dg[16];
 	if (ok && fread(dg, dig_state(NULL), 1, f) == 1) dig_restore(dg);
 	fclose(f);
@@ -772,6 +790,7 @@ static bool scene_finish(void) /* true = back to play */
 {
 	int was = scene_ingame;
 	if (was == 10) { log_set_down(true); if (scene_load("0005")) { scene_ingame = 5; return false; } }
+	if (was == 5) rain_set(true); /* after "This is the same beach we washed up on!" it rains (reference video 25:00) */
 	if (was == 5 && scene_load("0006")) { scene_ingame = 6; return false; }
 	float p[3], yaw;
 	if (was == 6 && scene_actor_pos(0, p, &yaw)) {
@@ -784,9 +803,10 @@ static bool scene_finish(void) /* true = back to play */
 	scene_unload();
 	sound_play(amb_beach, CH_AMB_BEACH, true, AMB_GAME_VOL); /* the scene stopped its channels, ambience included */
 	sound_play(amb_waves, CH_AMB_WAVES, true, AMB_GAME_VOL);
+	rain_sound();
 	if (was == 1) { ui_start_tree(); sh.taught = true; }
 	else if (was == 2) ui_start_zl();
-	else if (was == 6) ui_start_sleep();
+	else if (was == 6) { camp_lit = true; ui_start_sleep(); } /* Aidan lit it with the lighter in 0006 */
 	scene_ingame = 0;
 	return true;
 }
@@ -798,6 +818,7 @@ static void scene_frame(bool on_stage)
 	scene_set_sky(w);
 	scene_set_extra(scene_ingame ? log_draw : NULL); /* the stage's log object (0010 watches it fall) */
 	scene_draw(top, on_stage ? &stage : NULL, &stage_objs);
+	if (scene_ingame && rain_on()) { C2D_Prepare(); C2D_SceneBegin(top); rain_draw(); }
 	if (intro_fade > 0.0f) {
 		C2D_Prepare();
 		C2D_SceneBegin(top);
@@ -931,6 +952,11 @@ int main(void)
 	ground_height(pc.x, pc.z, pc.y + 80.0f, &pc.y);
 	cam_yaw = pc.yaw + TWO_PI / 2;
 #endif
+#ifdef AUTOSTART_FIRE /* debug: skip the start, kneel straight into fire starting (AUTOSTART_FIRE = 0 hand / 1 bow drill) */
+	ui_start_reset(ui_start_count());
+	scene1_done = scene2_done = true;
+	fire_start(AUTOSTART_FIRE);
+#endif
 #ifdef AUTOSTART_EV4 /* debug: skip the start, stand in story box EVBOX_103 (scene 0004 fires) */
 	ui_start_reset(ui_start_count());
 	scene1_done = scene2_done = true;
@@ -1043,9 +1069,9 @@ int main(void)
 					if (down & KEY_TOUCH) {
 						touchPosition tp;
 						hidTouchRead(&tp);
-						if (hud_minimap_hit(tp.px, tp.py) && !ui_start_reading() && !sh.on && !dig_active()) { bigmap = true; ui_sound(0); down &= ~KEY_TOUCH; }
+						if (hud_minimap_hit(tp.px, tp.py) && !ui_start_reading() && !sh.on && !dig_active() && !fire_active()) { bigmap = true; ui_sound(0); down &= ~KEY_TOUCH; }
 					}
-					if (!bigmap) game_update(down, held);
+					if (!bigmap) { game_update(down, held); rain_tick(); }
 				}
 				bigmap_k += (bigmap ? 1.0f : -1.0f) / (30.0f * BIGMAP_SECONDS);
 				bigmap_k = bigmap_k < 0.0f ? 0.0f : bigmap_k > 1.0f ? 1.0f : bigmap_k;
@@ -1068,12 +1094,12 @@ int main(void)
 					else log_set_down(true);
 				}
 				if (want_scene && !ui_start_reading() && pick_t < 0.0f && !xf_to) { xf_to = want_scene; want_scene = 0; }
-				if ((down & KEY_START) && !dig_active() && !sh.on) paused = pause_open(); /* 3DS: START = the Wii pause button */
+				if ((down & KEY_START) && !dig_active() && !fire_active() && !sh.on) paused = pause_open(); /* 3DS: START = the Wii pause button */
 				menu_pressed = false;
 				if (held & KEY_TOUCH) {
 					touchPosition tp;
 					hidTouchRead(&tp);
-					menu_pressed = hud_menu_hit(tp.px, tp.py) && !dig_active() && !sh.on; /* minigames own the touch screen */
+					menu_pressed = hud_menu_hit(tp.px, tp.py) && !dig_active() && !fire_active() && !sh.on; /* minigames own the touch screen */
 					if ((down & KEY_TOUCH) && menu_pressed && !ui_start_reading()) paused = pause_open();
 				}
 			}

@@ -48,6 +48,13 @@ void expr_update(Expr *e, const u8 *entries, int n, float t, float dt);
 void skel_set_expression(Skel *s, int eye, int mouth);
 void skel_tex_anim(Skel *s, float t);
 bool sky_load(void);
+void sky_set_rain(bool r);
+/* rain.c */
+void rain_set(bool r);
+bool rain_on(void);
+void rain_sound(void);
+void rain_tick(void);
+void rain_draw(void);
 void sky_draw(const C3D_Mtx *view, float ex, float ey, float ez, const float weight[4]);
 /* survival.c */
 /* stat order at gamedata+0x9c08: 0 hydration (water +50 via FUN_8006e6bc), 1 fullness (food row field 8),
@@ -86,6 +93,12 @@ bool items_still_hung(int i);
 void items_knock(int i);
 bool hobo_fetch(int item);   /* send Hobo up the palm holding hung item 'item' */
 bool hobo_busy(void);
+/* fire.c: fire starting minigame (CMiniGameHiokosi); tool 0 Fire Starter, 1 Fire Starter + */
+enum { FIRE_EV_NONE, FIRE_EV_LIT, FIRE_EV_QUIT };
+bool fire_start(int tool);
+bool fire_active(void);
+int fire_update(u32 down, u32 held);
+void fire_draw(void);
 enum { DIG_EV_NONE, DIG_EV_TAKEN, DIG_EV_FULL, DIG_EV_DONE, DIG_EV_DONE_TAKEN };
 bool dig_load(void);
 void dig_reset(void);

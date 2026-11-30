@@ -263,6 +263,23 @@ def sky():
             n, o, sz = e[base + 4 + c]
             zab.convert(d[o:o + sz], os.path.join(OUT, "sky", "k%d_cloud%d.canm" % (k, c)))
     tpl_to_t3x(d, e[0][1], os.path.join(OUT, "sky", "cloud"))
+    # Rain set, sky table entries 8-11 (dawn/noon/evening/night; 4-7 cloudy, 12-15 storm): {dome, dome TPL, 1 cloud
+    # layer, cloud TPL, no cloud motion}. romfs:/sky/r<k>_dome.cskn/.t3x, r<k>_cloud.cskn, rcloud<k>.t3x.
+    from dol import Dol
+    dl = Dol(os.path.join(SRC, "..", "sys", "main.dol"))
+    for k in range(4):
+        ent = dl.u32(0x802c31e0 + (8 + k) * 48, 12)
+        dome, dome_tpl, ncl, cl0, cl_tpl = ent[0], ent[1], ent[2], ent[3], ent[6]
+        zmb.convert_skinned(d[e[dome][1]:e[dome][1] + e[dome][2]], os.path.join(OUT, "sky", "r%d_dome.cskn" % k))
+        tpl_to_t3x(d, e[dome_tpl][1], os.path.join(OUT, "sky", "r%d_dome" % k))
+        zmb.convert_skinned(d[e[cl0][1]:e[cl0][1] + e[cl0][2]], os.path.join(OUT, "sky", "r%d_cloud.cskn" % k))
+        tpl_to_t3x(d, e[cl_tpl][1], os.path.join(OUT, "sky", "rcloud%d" % k))
+    # Rain streak: Effect/ef_Cmn.bin TPL image 2 (32x32 alpha streak) -> romfs:/ui/rain.t3x
+    fx = read("Effect/ef_Cmn.bin")
+    w, h, _, px = list(tpl.images(fx, wiiarc.parse(fx)[1][1]))[2]
+    png = os.path.join(TMP, "rain.png")
+    tpl.write_png(png, w, h, px)
+    tex3ds(["-f", "rgba8888", png], os.path.join(OUT, "ui", "rain.t3x"))
 
 def title_scene():
     """Wii title 3D scene (select_ENG.bin top entry 1, set up by CSelect init FUN_8002e6c8): model 0 sky dome/beach/ocean
@@ -289,7 +306,13 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              "item_land": "G_ITEM_HIT_GROUND", "txt_one": "UI_TXTONE",
              **{"walk%02d" % i: "PC_ACT_WALK%02d" % i for i in range(1, 11)},
              "win_open": "UI_WINDOW_OPEN",
-             "climb01": "PC_ACT_CLIMB01", "climb02": "PC_ACT_CLIMB02", "jumpdown": "PC_ACT_JUMPDOWN"}
+             "climb01": "PC_ACT_CLIMB01", "climb02": "PC_ACT_CLIMB02", "jumpdown": "PC_ACT_JUMPDOWN",
+             "rain01": "WEATHER_RAIN01", "rain02": "WEATHER_RAIN02",
+             # fire starting: G02 = MG_Hiokosi (hand drill), G03 = MG_HiokosiTool (bow drill)
+             "fire_stick_a": "G02_FIRE_STICK_A", "fire_stick_b": "G02_FIRE_STICK_B", "fire_flare": "G02_FIRE_FLARE_UP",
+             "fire_fast": "G02_FIRE_FAST", "fire_take": "G02_FIRE_TAKE",
+             "bow_push": "G03_FIRE_BOW_PUSH", "bow_pull": "G03_FIRE_BOW_PULL", "bow_flare": "G03_FIRE_FLARE_UP",
+             "bow_fast": "G03_FIRE_FAST", "bow_take": "G03_FIRE_TAKE"}
 # Aidan's item lines, Text/ENG/TextLink.bin section 1 by index: bag full, can't eat raw, empty bottle
 ITEM_MESSAGES = (65, 73, 74)
 CLIMB_CLIPS = {# ledges by height (root trans keys): up 10 = 3, up 20 = 5, down 10 = 4, down 20 = 6
@@ -307,7 +330,7 @@ ZL_TUTORIAL = 6  # first-person view + Hobo coconut, shown after scene 0002 (ref
 # Wii button icons in the game text -> the 3DS controls this port maps them to
 TUTORIAL_BUTTONS = {"#ba": "A", "#bj": "the Circle Pad", "#bd": "ZL", "#bg": "START", "#bk": "the C-Stick",
                     "#bl": "the Circle Pad"}
-BGM_SOUNDS = {"b_title": "B_TITLE", "b_search": "B_M01_SEARCH", "b_menu01": "B_MENU01"}  # title, dig minigame, pause menu
+BGM_SOUNDS = {"b_title": "B_TITLE", "b_search": "B_M01_SEARCH", "b_menu01": "B_MENU01", "b_fire01": "B_M02_FIRE01", "b_fire02": "B_M03_FIRE02"}  # title, dig minigame, pause menu
 
 def audio():
     """lib_ENG.brsar: every sound is an RSEQ. UI clips are one note on one instrument, so the instrument's DSP-ADPCM
@@ -372,6 +395,7 @@ def main():
     print("sea texture scroll:", sea_uv_scroll())
     print("dig spots / art:", dig_assets())
     print("event boxes:", evboxes())
+    print("fire starting art:", fire_assets())
     title_scene()
     sky()
     print("hud images/elements:", hud_assets())
@@ -1108,6 +1132,37 @@ def evboxes():
         for lo, hi, ident in box.values():
             f.write(struct.pack("<I6f", ident, *lo, *hi))
     return len(box)
+
+def fire_assets():
+    """Fire starting (CMiniGameHiokosi, minigame/MG_Hiokosi.bin + Eng/MG_Hiokosi_lang.bin) -> romfs:/ui/fire.t3x:
+    0 "Fire Starting" title, 1 "Start fire.", 2 "Fan flame." (lang TPLs, G_F01_TITLE / G_F_ORDER01 / 02),
+    3 stone ground, 4 bark, 5 bark (stick), 6 stick end, 7 tinder leaf, 8 / 9 smoke, 10 ember glow, 11 sparks,
+    12 power gauge fill, 13 gauge frame, 14 fire icon (G_POWAER_*), 15.. the fire flipbook (every 2nd of 48 frames).
+    MG_Hiokosi TPL order: 0-1 bark, 2-49 fire, 50 sparks, 51 stone, 52 hands skin, 53 leaf, 54-55 smoke, 56 dark,
+    57 stick end, 58 glow, 59-62 gauge fill, 63-66 icon, 67 gauge frame."""
+    def images(path):
+        g = read(path); ims = []
+        def walk(off, depth=0):
+            if g[off:off + 4] == b"\x00\x20\xaf\x30":
+                ims.extend(tpl.images(g, off)); return
+            if depth > 5: return
+            try: es = wiiarc.parse(g, off) or []
+            except Exception: return
+            for en in es:
+                if en[1] != off: walk(en[1], depth + 1)
+        walk(0)
+        return ims
+    mg, lang = images("minigame/MG_Hiokosi.bin"), images("minigame/Eng/MG_Hiokosi_lang.bin")
+    pick = lang[:3] + [mg[k] for k in (51, 0, 1, 57, 53, 54, 55, 58, 50, 59, 67, 63)] + mg[2:50:2]
+    t3s = os.path.join(TMP, "fire.t3s")
+    with open(t3s, "w") as f:
+        f.write("--atlas -f rgba8888 -z auto --border edge\n")
+        for j, (w, h, fm, px) in enumerate(pick):
+            png = os.path.join(TMP, "fire_%02d.png" % j)
+            tpl.write_png(png, w, h, px)
+            f.write(os.path.basename(png) + "\n")
+    tex3ds(["-i", t3s], os.path.join(OUT, "ui", "fire.t3x"))
+    return len(pick)
 
 if __name__ == "__main__":
     main()

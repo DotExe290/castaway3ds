@@ -15,6 +15,9 @@ static float uv_off[SEA_MAX_BATCH][2];
 #define SKY_ENTRIES 4 /* clear dawn / day / evening / night (sky table 0x802c31e0 entries 0-3) */
 static Skel *dome[SKY_ENTRIES], *cloud[SKY_ENTRIES][2], *sea;
 static Anim *cloud_anim[SKY_ENTRIES][2];
+static Skel *rdome[SKY_ENTRIES], *rcloud[SKY_ENTRIES]; /* rain set: table entries 8-11, one still cloud layer */
+static bool raining;
+void sky_set_rain(bool r) { raining = r; }
 
 bool sky_load(void)
 {
@@ -28,6 +31,17 @@ bool sky_load(void)
 			snprintf(a, sizeof(a), "romfs:/sky/k%d_cloud%d.canm", k, c);
 			if (!(cloud[k][c] = skel_load(m, "romfs:/sky/cloud")) || !(cloud_anim[k][c] = anim_load(a))) return false;
 		}
+	}
+	for (int k = 0; k < SKY_ENTRIES; k++) {
+		snprintf(m, sizeof(m), "romfs:/sky/r%d_dome.cskn", k);
+		snprintf(t, sizeof(t), "romfs:/sky/r%d_dome", k);
+		rdome[k] = skel_load(m, t);
+		snprintf(m, sizeof(m), "romfs:/sky/r%d_cloud.cskn", k);
+		snprintf(t, sizeof(t), "romfs:/sky/rcloud%d", k);
+		rcloud[k] = skel_load(m, t);
+		if (!rdome[k] || !rcloud[k]) return false;
+		skel_pose(rcloud[k], NULL, 0, false);
+		skel_pose(rdome[k], NULL, 0, false);
 	}
 	/* Area00 sea surface (stage entry 3, ZDRAW_zat* layers with animated wave/sun-glint textures) */
 	size_t n;
@@ -96,6 +110,11 @@ void sky_draw(const C3D_Mtx *view, float ex, float ey, float ez, const float wei
 	for (int k = 0; k < SKY_ENTRIES; k++) {
 		if (weight[k] <= 0.0f) continue;
 		render_set_alpha(weight[k]);
+		if (raining) { /* the rain set: its dome and still cloud layer (entries with no cloud motion, ZAB -1) */
+			render_mesh(skel_mesh(rdome[k]), &mv);
+			render_mesh(skel_mesh(rcloud[k]), &mv);
+			continue;
+		}
 		render_mesh(skel_mesh(dome[k]), &mv);
 		for (int c = 0; c < 2; c++) {
 			skel_pose(cloud[k][c], cloud_anim[k][c], t, true);
