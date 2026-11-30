@@ -395,6 +395,7 @@ def main():
     print("sea texture scroll:", sea_uv_scroll())
     print("dig spots / art:", dig_assets())
     print("event boxes:", evboxes())
+    print("camp props:", camp_objects())
     print("fire starting art:", fire_assets())
     print("fire starting 3D scene:", fire_models())
     title_scene()
@@ -1189,6 +1190,26 @@ def fire_models():
     with open(os.path.join(out, "cam.bin"), "wb") as f:
         f.write(struct.pack("<6f", *pos["Camera01"], *pos["Camera01.Target"]))
     return len(FIRE_MODELS)
+
+# The camp's story props (Stage/Area00.bin model entries, TPL 28 later), in the order of romfs:/stage/camp.bin
+CAMP_OBJECTS = [("basebed", 20), ("basecamp", 21), ("baserock", 22), ("basefire", 23), ("campfirelig", 37)]
+
+def camp_objects():
+    """romfs:/stage/camp_<name>.cskn / _NN.t3x and romfs:/stage/camp.bin ('CCMP', u32 n, n x f32 world[12] row-major
+    3x4) for the camp props placed by the layout's OBJSET_<name>_01 markers. The bed, fire pit and kitchen rock are
+    parked at y -300 until the story shows them (object state, FUN_8003a25c); the game drops them onto the ground."""
+    a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
+    lz = zmb.Zmb(a[e[2][1]:e[2][1] + e[2][2]]); W = lz.world_matrices()
+    mats = []
+    for name, k in CAMP_OBJECTS:
+        n, o, sz = e[k]
+        zmb.convert_skinned(a[o:o + sz], os.path.join(OUT, "stage", "camp_%s.cskn" % name))
+        tpl_to_t3x(a, e[k + 28][1], os.path.join(OUT, "stage", "camp_%s" % name))
+        m = W[lz.node_index["OBJSET_%s_01" % name]]
+        mats.append([m[r][c] for r in range(3) for c in range(4)])
+    with open(os.path.join(OUT, "stage", "camp.bin"), "wb") as f:
+        f.write(b"CCMP" + struct.pack("<I", len(mats)) + b"".join(struct.pack("<12f", *m) for m in mats))
+    return len(mats)
 
 if __name__ == "__main__":
     main()

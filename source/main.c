@@ -569,6 +569,7 @@ static void game_draw(void)
 	render_texanim(0, false);
 	render_mesh(&stage_objs, &view);
 	log_draw(&view);
+	camp_draw(&view, scene4_done, camp_lit);
 	dig_draw_world(&view);
 	sunshadow_draw(&view, sky_w);
 	items_draw(&view);
@@ -839,12 +840,14 @@ static bool scene_finish(void) /* true = back to play */
 	return true;
 }
 
+static void world_extras(const C3D_Mtx *view) { log_draw(view); camp_draw(view, scene4_done, camp_lit); }
+
 static void scene_frame(bool on_stage)
 {
 	float w[4] = { 0.0f, 1.0f, 0.0f, 0.0f }; /* the opening's beach: clear day */
 	if (scene_ingame) survival_sky_weights(w); /* in-game scenes: the island's time of day */
 	scene_set_sky(w);
-	scene_set_extra(scene_ingame ? log_draw : NULL); /* the stage's log object (0010 watches it fall) */
+	scene_set_extra(scene_ingame ? world_extras : NULL); /* the stage's log (0010 watches it fall) and the camp */
 	scene_draw(top, on_stage ? &stage : NULL, &stage_objs);
 	if (scene_ingame && rain_on()) { C2D_Prepare(); C2D_SceneBegin(top); rain_draw(); }
 	if (intro_fade > 0.0f) {
@@ -941,6 +944,7 @@ int main(void)
 	snd_climb[2] = sound_load("romfs:/snd/climb02.cdsp");
 	snd_climb[3] = sound_load("romfs:/snd/jumpdown.cdsp");
 	evbox_load();
+	camp_load();
 	if (!ok) {
 		consoleInit(GFX_BOTTOM, NULL);
 		printf("Missing romfs assets.\nRun: python tools/convert.py\nthen make.\n\nSTART to exit.\n");

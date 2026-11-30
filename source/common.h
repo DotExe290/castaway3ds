@@ -48,6 +48,9 @@ void expr_update(Expr *e, const u8 *entries, int n, float t, float dt);
 void skel_set_expression(Skel *s, int eye, int mouth);
 void skel_tex_anim(Skel *s, float t);
 bool sky_load(void);
+/* camp.c */
+bool camp_load(void);
+void camp_draw(const C3D_Mtx *view, bool found, bool lit);
 void sky_set_rain(bool r);
 /* rain.c */
 void rain_set(bool r);
