@@ -1217,7 +1217,7 @@ int main(void)
 		C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 		if (st == ST_TITLE) {
 			menu_draw(top, bottom);
-			if (loading) { C2D_SceneBegin(top); pause_draw(); }
+			if (loading) { C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255)); C2D_SceneBegin(top); pause_draw(); } /* over the faded-out title (its black is drawn in front) */
 		}
 		else if (st == ST_SCENE) scene_frame(scene_ingame || strcmp(opening[scene_idx], "0000") == 0);
 		else game_draw();
