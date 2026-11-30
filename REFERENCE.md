@@ -101,3 +101,15 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
 - Effects: rain streak texture = ef_Cmn TPL image 2 (32x32 alpha streak). Part draw FUN_801f9d90 (texture index from
   the part descriptor +0x17c, table at r13-0x6d30 +0x1e8); part calc steps named by strings 0x802e1fd8.. (interval,
   move, whole rot, gravity circle, follow, gravity, billboard, rot, scale, fade, scrpos, texanim, colour).
+
+## Cooking (partly traced)
+- Minigames (minigame/MG_CookNN.bin + Eng/_lang titles): 00 Cutting Board, 01 Grilling, 03 Pan-Frying, 04 Boiling,
+  05 Steaming, 06 Deep-Frying; one class CMiniGameCooking (RTTI 0x802d6f54, code ~0x800d0000-0x800d3000, data
+  minigame/MG_Cooking/). Music / sounds not mapped yet.
+- Recipes 0x802b5f08 records 74+: {12, dish sub, -1, ingredient[5]}; ingredient ids 1000-1007 are groups
+  (FUN_8018be24 maps them to a representative item: 1000->50, 1001->114, 1002->162, 1003->169, 1004->177, ...).
+- Dishes are items with row field 0 = 9 and field 1 = the dish sub (e.g. 181 "??? Salad" sub 1, 196 "??? Roast" sub 21;
+  named recipes follow: Potato Salad = sub 6). Item row field 0 = category (6 veg/fruit, 10 seafood, 4 material),
+  field 12 bits 24-29 = which cooking methods the ingredient allows.
+- Not found yet: the code that picks the dish for a method + ingredients when no recipe matches (the generic
+  Veggie / Fruit / Seafood / Meat dishes), the Cooking Method / ingredient menus (CysPauseMakeCook*, CookMethod).
