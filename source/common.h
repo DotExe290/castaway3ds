@@ -167,6 +167,7 @@ size_t items_state(void *out);
 void items_restore(const void *in);
 /* main.c: save / load the running game (sdmc:/3ds/castaway3ds/save.bin) */
 #define SAVE_SLOTS 10
+bool game_delete(int slot);
 bool game_save(int slot); /* slot 1..SAVE_SLOTS */
 bool game_slot_info(int slot, u32 *ms, int *day, float st[4]);
 int game_save_slot(void); /* last saved / loaded slot */

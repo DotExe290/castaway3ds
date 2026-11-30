@@ -110,6 +110,8 @@ romfs/         Converted data (generated, git-ignored)
 - **Hobo up a palm:** climbs along the (leaning) trunk, pressed against it, instead of straight up beside it.
 - **High ledge drops:** the camera rises over the cliff top and tilts down instead of being blocked by the wall.
 - **ZR tab** laid out exactly like the ZL tab on the mirrored art.
+- **Delete saves:** press X on a slot in the Save or Load list; "OK to delete data?" (No pre-selected) removes it.
+- **Load Game** plays one click instead of 3-4 stacked sounds.
 - **Night on the touch screen:** the whole status screen darkens under a night-blue veil with the island's light, sunsets included.
 
 ### 2026-12-01

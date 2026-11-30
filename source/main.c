@@ -773,6 +773,14 @@ static void slot_path(char *out, size_t n, int slot)
 	if (slot == 1) snprintf(out, n, SAVE_DIR "/save.bin");
 	else snprintf(out, n, SAVE_DIR "/save%02d.bin", slot);
 }
+/* 3DS: delete a slot's save file (user request; the Wii list has no delete) */
+bool game_delete(int slot)
+{
+	char path[64];
+	slot_path(path, sizeof(path), slot);
+	return remove(path) == 0;
+}
+
 bool game_save(int slot)
 {
 	char path[64];

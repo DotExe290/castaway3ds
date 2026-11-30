@@ -39,6 +39,7 @@ static int sslot, ask_yes, saving_t, fire_req = -1; /* save list: selected slot 
 static struct { bool has; u32 ms; int day; float st[4]; } info[SAVE_SLOTS];
 static char stext[15][64]; /* ui/save.txt */
 static bool load_mode; static int load_slot;
+static bool ask_del; /* the Yes / No window is asking to delete the slot (3DS: X on the list) */
 static float fade_a = 1.0f; /* overall alpha (title Load list cross-fade) */
 void pause_set_fade(float a) { fade_a = a; } /* the title screen's Load (same list, "Load" title, loads a slot) */
 enum { ST_NODATA, ST_DAY, ST_SELECT, ST_SLOTFMT, ST_AIDAN, ST_ASK_SAVE, ST_ASK_OVER, ST_SAVING, ST_YES, ST_NO, ST_OK, ST_BACK, ST_CLOSE, ST_ASK_LOAD, ST_LOADING };
@@ -180,22 +181,26 @@ bool pause_load(void)
 	return true;
 }
 
-bool pause_open(void)
+/* music: false for the title's Load list (the title music carries on, and the title already played its OK sound) */
+static bool open_menu(bool music)
 {
 	/* only the art a screen uses is in memory (several MB each): background + icons always, the rest per screen */
 	lbg.sheet = sheet_load("p_bg"); icons = sheet_load("p_icons");
 	if (!lbg.sheet || !icons || !sheets_for(SCR_MAIN)) { sheets_free(); ui_sound(3); return false; }
-	scr = SCR_MAIN; tab = TAB_ITEM; ui_sound(0);
+	scr = SCR_MAIN; tab = TAB_ITEM;
+	if (!music) return true;
+	ui_sound(0);
 	if (!bgm) bgm = sound_load("romfs:/bgm/b_menu01.cpcm"); /* B_MENU01, the menu music */
 	if (bgm) sound_play(bgm, BGM_CH, true, 0.6f);
 	return true;
 }
+bool pause_open(void) { return open_menu(true); }
 
 static void slots_read(void)
 {
 	for (int i = 0; i < SAVE_SLOTS; i++) info[i].has = game_slot_info(i + 1, &info[i].ms, &info[i].day, info[i].st);
 }
-static void save_open(void) { slots_read(); sslot = game_save_slot() - 1; scr = SCR_SAVE; ui_sound(0); }
+static void save_open(void) { slots_read(); sslot = game_save_slot() - 1; scr = SCR_SAVE; }
 /* Kindling (CysPauseFire): the bag with "Kindling" (group 6 F_TITLE_FIRE) and Time Left (group 51); A burns an
  * item (Firewood 8 h, Twigs 4 h, FUN_8015525c) or, with the fire out, lights it with the Lighter or a Fire Starter. */
 bool pause_open_fire(void)
@@ -212,17 +217,15 @@ bool pause_open_make(void) { if (!pause_open()) return false; scr = SCR_MAKE_CAT
  * "Loading." and pause_update returns PAUSE_LOAD (slot from pause_load_slot). No menu music (the title's plays on). */
 bool pause_open_load(void)
 {
-	if (!pause_open()) return false;
+	if (!open_menu(false)) return false;
 	fade_a = 0.0f;
-	sound_stop(BGM_CH);
-	if (bgm) { sound_free(bgm); bgm = NULL; }
 	load_mode = true;
-	save_open();
+	save_open(); /* one click in all (user: it played 3-4 times) */
 	if (!sheets_for(scr)) { load_mode = false; sheets_free(); ui_sound(3); return false; }
 	return true;
 }
 int pause_load_slot(void) { return load_slot; }
-bool pause_open_save(void) { if (!pause_open()) return false; tab = TAB_SAVE; save_open(); if (!sheets_for(scr)) { sheets_free(); ui_sound(3); return false; } return true; }
+bool pause_open_save(void) { if (!open_menu(true)) return false; tab = TAB_SAVE; save_open(); if (!sheets_for(scr)) { sheets_free(); ui_sound(3); return false; } return true; }
 void pause_debug_screen(int s) { scr = s; tab = s ? TAB_MAKE : TAB_ITEM; cat = 3; row = top_row = 0; slot = 0; } /* AUTOSTART_PAUSE */
 
 static int dir(u32 down, u32 neg, u32 pos) { return (down & pos) ? 1 : (down & neg) ? -1 : 0; }
@@ -239,7 +242,7 @@ static int input(u32 down)
 			if (tab == TAB_ITEM) { scr = SCR_ITEM; slot = 0; ui_sound(0); }
 			else if (tab == TAB_MAKE) { scr = SCR_MAKE_CAT; cat = 0; ui_sound(0); }
 			else if (tab == TAB_RETURN) { ui_sound(1); return PAUSE_CLOSED; }
-			else if (tab == TAB_SAVE) save_open();
+			else if (tab == TAB_SAVE) { save_open(); ui_sound(0); }
 			else if (tab == TAB_TREASURE) { scr = SCR_KEY; slot = 0; ui_sound(0); } /* Key Items */
 			else ui_sound(3);
 		}
@@ -248,13 +251,24 @@ static int input(u32 down)
 		if (down & KEY_B) { ui_sound(1); if (load_mode) { load_mode = false; return PAUSE_CLOSED; } scr = SCR_MAIN; }
 		if (down & KEY_A) {
 			if (load_mode && !info[sslot].has) ui_sound(3);
-			else { scr = SCR_SAVE_ASK; ask_yes = 1; ui_sound(0); }
+			else { scr = SCR_SAVE_ASK; ask_yes = 1; ask_del = false; ui_sound(0); }
+		}
+		if (down & KEY_X) { /* delete: confirm first, No selected so a stray A keeps the data */
+			if (!info[sslot].has) ui_sound(3);
+			else { scr = SCR_SAVE_ASK; ask_yes = 0; ask_del = true; ui_sound(0); }
 		}
 	} else if (scr == SCR_SAVE_ASK) {
 		if (dx || dy) { ask_yes ^= 1; ui_sound(2); }
 		if (down & KEY_B) { scr = SCR_SAVE; ui_sound(1); }
 		if (down & KEY_A) {
-			if (ask_yes) { scr = SCR_SAVING; saving_t = 0; ui_sound(0); }
+			if (ask_yes && ask_del) {
+				bool ok = game_delete(sslot + 1);
+				ui_sound(ok ? 0 : 3);
+				if (!ok) ui_say_text("Couldn't delete the data.");
+				slots_read();
+				scr = SCR_SAVE;
+			}
+			else if (ask_yes) { scr = SCR_SAVING; saving_t = 0; ui_sound(0); }
 			else { scr = SCR_SAVE; ui_sound(1); }
 		}
 	} else if (scr == SCR_SAVING) {
@@ -502,7 +516,7 @@ static void draw_hints(void)
 	draw_el(&lbg, find(&lbg, 2, "P_T_WAKU", 0), 0, 1);
 	const El *a = find(&lbg, 2, "COM_B_A", 0);
 	char b[160];
-	snprintf(b, sizeof(b), "B %s   START %s", stext[ST_BACK], stext[ST_CLOSE]);
+	snprintf(b, sizeof(b), scr == SCR_SAVE ? "X Delete   B %s   START %s" : "B %s   START %s", stext[ST_BACK], stext[ST_CLOSE]);
 	float wb = font_width(b, 0.42f * 1.2f), x = 300 - wb;
 	text(b, x, 207, 0.42f, WHITE);
 	x -= font_width(stext[ST_OK], 0.42f * 1.2f) + 14;
@@ -582,7 +596,8 @@ static void draw_save(void)
 		depth += 0.01f;
 		if (scr == SCR_SAVING) text(stext[load_mode ? ST_LOADING : ST_SAVING], 60, 84, 0.45f, WHITE);
 		else {
-			const char *q = stext[load_mode ? ST_ASK_LOAD : info[sslot].has ? ST_ASK_OVER : ST_ASK_SAVE];
+			const char *q = ask_del ? "OK to delete data?" /* 3DS addition, worded as the game's own questions */
+			              : stext[load_mode ? ST_ASK_LOAD : info[sslot].has ? ST_ASK_OVER : ST_ASK_SAVE];
 			text(q, 160 - font_width(q, 0.5f * 1.2f) / 2, 92, 0.5f, WHITE);
 			u32 on = C2D_Color32(0xff, 0xd8, 0x40, 255);
 			text(stext[ST_YES], 110, 128, 0.5f, ask_yes ? on : WHITE);
