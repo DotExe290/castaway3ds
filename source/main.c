@@ -731,6 +731,7 @@ overlay:
 			else if (pu.phase || near_log()) hud_context_draw(CTX_HAND, pu.phase == PU_WAIT || pu.phase == PU_PUSH); /* push the log: keep pressing A */
 			else if (log_is_down() && in_evbox(0, pc.x, pc.y, pc.z)) hud_context_draw(CTX_SLEEP, false); /* the bed: the Wii's Zz action icon */
 			else if (log_is_down() && near_fire_at(pc.x, pc.y, pc.z)) hud_context_draw(CTX_FIRE, false); /* the campfire icon */
+			else if (log_is_down() && near_kitchen_at(pc.x, pc.y, pc.z)) hud_context_draw(CTX_COOK, false); /* the kitchen rock: cooking pot */
 			else hud_context_draw(on_wall ? CTX_CLIMB : ia == ITEM_ACT_PICK ? CTX_HAND : ia == ITEM_ACT_SHAKE ? CTX_PALM : ca != CLIMB_NONE ? CTX_CLIMB : CTX_NONE, on_wall);
 		}
 #ifdef DEBUG_CLIMB
