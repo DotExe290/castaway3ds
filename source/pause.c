@@ -510,18 +510,13 @@ static void draw_bg(void)
 	draw_groups(&lbg, g, 4);
 }
 
-/* Button-hint bar (group 2 P_T_WAKU): A (COM_B_A frame 0) OK, then the 3DS buttons for Back / Close as text */
+/* Button-hint bar (group 2 P_T_WAKU): the 3DS buttons for OK / Back / Close as text */
 static void draw_hints(void)
 {
 	draw_el(&lbg, find(&lbg, 2, "P_T_WAKU", 0), 0, 1);
-	const El *a = find(&lbg, 2, "COM_B_A", 0);
-	char b[160];
-	snprintf(b, sizeof(b), scr == SCR_SAVE ? "X Delete   B %s   START %s" : "B %s   START %s", stext[ST_BACK], stext[ST_CLOSE]);
-	float wb = font_width(b, 0.42f * 1.2f), x = 300 - wb;
-	text(b, x, 207, 0.42f, WHITE);
-	x -= font_width(stext[ST_OK], 0.42f * 1.2f) + 14;
-	text(stext[ST_OK], x, 207, 0.42f, WHITE);
-	if (a) draw_img(lbg.sheet, a->image, x - 8, 214, a->px, a->py, 1, 1, 0, 1);
+	char b[160]; /* all as text: the A icon alone among lettered buttons looked off (user) */
+	snprintf(b, sizeof(b), scr == SCR_SAVE ? "A %s   X Delete   B %s   START %s" : "A %s   B %s   START %s", stext[ST_OK], stext[ST_BACK], stext[ST_CLOSE]);
+	text(b, 300 - font_width(b, 0.42f * 1.2f), 207, 0.42f, WHITE);
 }
 
 /* MENU's info: Current Location + area name (frame 0 Aidan's Island), Day and the clock, the status block */

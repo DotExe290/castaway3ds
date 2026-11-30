@@ -636,17 +636,19 @@ static void game_draw(void)
 	Mtx_Multiply(&mv, &view, &model);
 	render_set_alpha(SHADOW_ALPHA);
 	render_mesh(&shadow, &mv);
-	float hp[3];
-	hobo_pos(hp);
-	Mtx_Identity(&model);
-	Mtx_Translate(&model, hp[0], hp[1] + SHADOW_LIFT, hp[2], true);
-	Mtx_Scale(&model, SHADOW_R * HOBO_SHADOW, 1.0f, SHADOW_R * HOBO_SHADOW);
-	Mtx_Multiply(&mv, &view, &model);
-	render_mesh(&shadow, &mv);
+	if (!hobo_riding()) { /* on Aidan's back, Aidan's shadow is his */
+		float hp[3];
+		hobo_pos(hp);
+		Mtx_Identity(&model);
+		Mtx_Translate(&model, hp[0], hp[1] + SHADOW_LIFT, hp[2], true);
+		Mtx_Scale(&model, SHADOW_R * HOBO_SHADOW, 1.0f, SHADOW_R * HOBO_SHADOW);
+		Mtx_Multiply(&mv, &view, &model);
+		render_mesh(&shadow, &mv);
+	}
 	render_set_alpha(1.0f);
 	light_mix(1, sky_w, lit); /* characters */
 	render_set_light(lit);
-	hobo_draw(&view);
+	hobo_draw(&view, player, pc.x, pc.y, pc.z, pc.yaw);
 	Mtx_Identity(&model);
 	Mtx_Translate(&model, pc.x, pc.y, pc.z, true);
 	Mtx_RotateY(&model, pc.yaw, true);

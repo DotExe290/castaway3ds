@@ -112,6 +112,8 @@ romfs/         Converted data (generated, git-ignored)
 - **ZR tab** laid out exactly like the ZL tab on the mirrored art.
 - **Delete saves:** press X on a slot in the Save or Load list; "OK to delete data?" (No pre-selected) removes it.
 - **Load Game** plays one click instead of 3-4 stacked sounds.
+- **Hobo rides on Aidan's back** (on the same back bone and pose the cutscenes use); he jumps off to fetch a coconut, or where a cutscene leaves him, then runs back and gets on again.
+- **Menu hint bar:** "A OK" is text like the other buttons (no lone A icon).
 - **Night on the touch screen:** the whole status screen darkens under a night-blue veil with the island's light, sunsets included.
 
 ### 2026-12-01

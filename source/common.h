@@ -89,7 +89,8 @@ void hobo_start(float px, float py, float pz, float pyaw);
 void hobo_place(float x, float y, float z, float yaw); /* exactly there (after a scene) */
 bool hobo_update(float px, float pz); /* true = knocked a coconut loose this frame */
 void hobo_pos(float out[3]);
-void hobo_draw(const C3D_Mtx *view);
+void hobo_draw(const C3D_Mtx *view, const Skel *aidan, float ax, float ay, float az, float ayaw); /* riding: on Aidan's back bone */
+bool hobo_riding(void);
 /* items.c */
 bool items_load(void);
 void items_reset(void);

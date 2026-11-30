@@ -42,6 +42,14 @@ static void trunk_at(float y, float *x, float *z)
 	*z = fe.mz + (fe.tz - fe.mz) * k;
 }
 static struct { float x, y, z, yaw, t; const Anim *cur; } h;
+/* Riding: Hobo hangs on Aidan's back whenever he isn't fetching or left on the ground by a scene (user; the whole
+ * reference video). As the scenes do it (0004 / 0005 / 7105 Mdl tracks): attached to Aidan's bone 43 chr_01_Bone01
+ * (chr01.cskn = kind0.cskn bone order) with an identity local transform, playing pet clip 0, at scale 1.
+ * shortcut: he mounts the moment he's caught up (no hop clip); the Wii pet code that hops him on is not found. */
+#define RIDE_BONE 43
+static bool riding;
+static float ride_m[12]; /* his world 3x4 while riding, from the last draw (the dismount starts there) */
+bool hobo_riding(void) { return riding; }
 
 bool hobo_load(void)
 {
@@ -68,6 +76,7 @@ void hobo_start(float px, float py, float pz, float pyaw)
 	ground_height(h.x, h.z, py + 50.0f, &h.y);
 	h.yaw = pyaw;
 	h.t = 0.0f;
+	riding = true; /* starts on Aidan's back */
 	h.cur = a_idle;
 }
 
@@ -76,6 +85,11 @@ bool hobo_busy(void) { return fe.st != F_NONE; }
 bool hobo_fetch(int item)
 {
 	if (fe.st != F_NONE || !items_still_hung(item)) return false;
+	if (riding) { /* off Aidan's back onto the ground under where he hung */
+		riding = false;
+		h.x = ride_m[3]; h.z = ride_m[11];
+		ground_height(h.x, h.z, ride_m[7] + 20.0f, &h.y);
+	}
 	float p[3];
 	items_hung_pos(item, p);
 	fe.st = F_RUN; fe.item = item; fe.tx = p[0]; fe.ty = p[1]; fe.tz = p[2]; fe.top = p[1] - FETCH_BELOW; fe.v = 0.0f; fe.climb = 0.0f;
@@ -127,7 +141,14 @@ static bool fetch_update(void)
 bool hobo_update(float px, float pz)
 {
 	if (fe.st != F_NONE) return fetch_update();
+	if (riding) {
+		if (h.cur != a_idle) { h.cur = a_idle; h.t = 0.0f; }
+		h.t += 1.0f / 30.0f;
+		skel_pose(pet, a_idle, h.t, true);
+		return false;
+	}
 	float dx = px - h.x, dz = pz - h.z, d = sqrtf(dx * dx + dz * dz);
+	if (d < HOBO_STOP_AT) { riding = true; h.cur = a_idle; h.t = 0.0f; skel_pose(pet, a_idle, 0.0f, true); return false; } /* caught up: back on */
 	const Anim *want = h.cur;
 	float step = 0.0f;
 	if (d > HOBO_RUN_FROM) want = a_run;
@@ -173,9 +194,23 @@ static float pose_floor(void)
 	return lo < 1e8f ? lo : 0.0f;
 }
 
-void hobo_draw(const C3D_Mtx *view)
+void hobo_draw(const C3D_Mtx *view, const Skel *aidan, float ax, float ay, float az, float ayaw)
 {
 	C3D_Mtx model, mv;
+	Mtx34 bw;
+	if (riding && skel_bone_world(aidan, RIDE_BONE, &bw)) { /* Aidan's placement x his back bone */
+		C3D_Mtx a, b;
+		Mtx_Identity(&a);
+		Mtx_Translate(&a, ax, ay, az, true);
+		Mtx_RotateY(&a, ayaw, true);
+		Mtx_Identity(&b);
+		for (int r = 0; r < 3; r++) { b.r[r].x = bw.m[r][0]; b.r[r].y = bw.m[r][1]; b.r[r].z = bw.m[r][2]; b.r[r].w = bw.m[r][3]; }
+		Mtx_Multiply(&model, &a, &b);
+		for (int r = 0; r < 3; r++) { ride_m[r * 4] = model.r[r].x; ride_m[r * 4 + 1] = model.r[r].y; ride_m[r * 4 + 2] = model.r[r].z; ride_m[r * 4 + 3] = model.r[r].w; }
+		Mtx_Multiply(&mv, view, &model);
+		render_mesh(skel_mesh(pet), &mv);
+		return;
+	}
 	Mtx_Identity(&model);
 	Mtx_Translate(&model, h.x, h.y + fe.climb - pose_floor() * HOBO_DRAW_SCALE, h.z, true); /* lowest point on the ground (or at his climb height) */
 	Mtx_RotateY(&model, h.yaw, true);
@@ -212,4 +247,5 @@ void hobo_place(float x, float y, float z, float yaw)
 	hobo_start(x, y, z, yaw);
 	h.x = x; h.z = z; h.y = y;
 	ground_height(h.x, h.z, y + 50.0f, &h.y);
+	riding = false; /* a scene left him on the ground: he runs back and hops on */
 }
