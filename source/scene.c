@@ -43,6 +43,7 @@ static Slot slot[MAX_SLOTS];
 static Sound *snd[32];
 static int cut;
 static float t, fade, far_plane;
+static struct { bool ok; float p[3], yaw; } last_actor[8]; /* character kinds 0..7: last placement in any cut */
 static float sky_w[4] = { 0.0f, 1.0f, 0.0f, 0.0f }; /* in-game scenes: the island's time-of-day sky weights */
 void scene_set_sky(const float w[4]) { memcpy(sky_w, w, sizeof(sky_w)); }
 static void (*extra_draw)(const C3D_Mtx *view); /* game objects drawn with the stage (the log) */
@@ -165,6 +166,7 @@ bool scene_load(const char *id)
 	}
 	far_plane = (id[0] == '7' && id[1] == '1') ? FAR_SHIP : FAR_DEFAULT;
 	t = 0.0f; fade = 0.0f; fade_white = false; done = false; subtitle = NULL;
+	memset(last_actor, 0, sizeof(last_actor));
 	enter_cut(first);
 	return true;
 }
@@ -218,6 +220,20 @@ static void set_anim(Slot *s, const Seg *g)
 
 /* Returns false once the last cut has finished. */
 static float tex_t; /* material texture-animation clock (runs across cuts) */
+
+static void note_actors(void)
+{
+	const Cut *ct = &cuts[cut];
+	for (u32 i = 0; i < ct->n; i++) {
+		const Track *tr = &ct->t[i];
+		if (tr->type != T_MDL || !tr->has_world || tr->cur < 0 || tr->slot < 0 || (u32)tr->slot >= nslots) continue;
+		int k = slot[tr->slot].kind;
+		if (k < 0 || k >= 8) continue;
+		for (int c = 0; c < 3; c++) last_actor[k].p[c] = tr->world.m[c][3];
+		last_actor[k].yaw = atan2f(tr->world.m[0][2], tr->world.m[2][2]);
+		last_actor[k].ok = true;
+	}
+}
 
 bool scene_update(float dt)
 {
@@ -288,6 +304,7 @@ bool scene_update(float dt)
 				}
 		}
 	}
+	note_actors(); /* where each character stands, for play to resume there */
 	return true;
 }
 
@@ -382,24 +399,21 @@ int scene_subtitle_speaker(void) { return subtitle_speaker; }
  * (atan2 of its model z axis, the player's yaw convention). The story places the player there after the scene. */
 bool scene_actor_pos(int kind, float out[3], float *yaw)
 {
-	if (!cuts) return false;
-	const Cut *ct = &cuts[cut];
-	for (u32 i = 0; i < ct->n; i++) {
-		const Track *tr = &ct->t[i];
-		if (tr->type != T_MDL || !tr->has_world || tr->slot < 0 || (u32)tr->slot >= nslots || slot[tr->slot].kind != kind) continue;
-		for (int c = 0; c < 3; c++) out[c] = tr->world.m[c][3];
-		*yaw = atan2f(tr->world.m[0][2], tr->world.m[2][2]);
-		return true;
-	}
-	return false;
+	if (kind < 0 || kind >= 8 || !last_actor[kind].ok) return false;
+	memcpy(out, last_actor[kind].p, sizeof(last_actor[kind].p));
+	*yaw = last_actor[kind].yaw;
+	return true;
 }
 
 /* Debug skip: jump to the last cut's end so the scene's final positions are what play resumes from. */
 void scene_skip_to_end(void)
 {
 	if (!cuts) return;
-	for (int guard = 0; guard < 64 && cuts[cut].next >= 0 && (u32)cuts[cut].next < ncuts; guard++) enter_cut(cuts[cut].next);
-	t = cuts[cut].dur - 0.001f;
-	scene_update(0.0f); /* pose the last frame */
+	for (int guard = 0; guard < 64; guard++) { /* each remaining cut at its last frame: placements are noted */
+		t = cuts[cut].dur - 0.001f;
+		scene_update(0.0f);
+		if (cuts[cut].next < 0 || (u32)cuts[cut].next >= ncuts) break;
+		enter_cut(cuts[cut].next);
+	}
 	done = true;
 }
