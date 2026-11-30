@@ -48,6 +48,10 @@ void expr_update(Expr *e, const u8 *entries, int n, float t, float dt);
 void skel_set_expression(Skel *s, int eye, int mouth);
 void skel_tex_anim(Skel *s, float t);
 bool sky_load(void);
+/* bush.c: walk-through bushes that rustle */
+bool bush_load(void);
+void bush_update(float x, float z, float dx, float dz);
+void bush_draw(const C3D_Mtx *view);
 /* camp.c */
 bool camp_load(void);
 void camp_set(bool rock, bool camp, bool lit);

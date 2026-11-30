@@ -595,6 +595,7 @@ static void game_draw(void)
 	render_mesh(&stage_objs, &view);
 	log_draw(&view);
 	camp_draw(&view);
+	bush_draw(&view);
 	dig_draw_world(&view);
 	sunshadow_draw(&view, sky_w);
 	items_draw(&view);
@@ -873,7 +874,7 @@ static bool scene_finish(void) /* true = back to play */
 
 /* In-game scenes draw the stage's log and camp with the stage; 0010 brings its own falling log (slot 1 prop), so the
  * stage log is left out there and set down on the beach when 0010 ends (scene_finish). */
-static void world_extras(const C3D_Mtx *view) { if (scene_ingame != 10) log_draw(view); camp_draw(view); }
+static void world_extras(const C3D_Mtx *view) { if (scene_ingame != 10) log_draw(view); camp_draw(view); bush_draw(view); }
 
 static void scene_frame(bool on_stage)
 {
@@ -978,6 +979,7 @@ int main(void)
 	snd_climb[3] = sound_load("romfs:/snd/jumpdown.cdsp");
 	evbox_load();
 	camp_load();
+	bush_load();
 	if (!ok) {
 		consoleInit(GFX_BOTTOM, NULL);
 		printf("Missing romfs assets.\nRun: python tools/convert.py\nthen make.\n\nSTART to exit.\n");
@@ -1180,7 +1182,9 @@ int main(void)
 					}
 					if (!bigmap) {
 						u32 before = survival_time_ms();
+						float px0 = pc.x, pz0 = pc.z;
 						game_update(down, held);
+						bush_update(pc.x, pc.z, pc.x - px0, pc.z - pz0); /* walked-through bushes rustle */
 						rain_tick();
 						u32 now = survival_time_ms(), el = now >= before ? now - before : now + 86400000u - before;
 						if (camp_lit) { camp_fuel = camp_fuel > el ? camp_fuel - el : 0; if (!camp_fuel) camp_lit = false; } /* FUN_800c9ca4 */

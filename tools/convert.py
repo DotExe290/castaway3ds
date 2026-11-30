@@ -307,6 +307,7 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              **{"walk%02d" % i: "PC_ACT_WALK%02d" % i for i in range(1, 11)},
              "win_open": "UI_WINDOW_OPEN",
              "climb01": "PC_ACT_CLIMB01", "climb02": "PC_ACT_CLIMB02", "jumpdown": "PC_ACT_JUMPDOWN",
+             "grass": "PC_ACT_GRASS",  # moving through a bush
              "rain01": "WEATHER_RAIN01", "rain02": "WEATHER_RAIN02",
              # fire starting: G02 = MG_Hiokosi (hand drill), G03 = MG_HiokosiTool (bow drill)
              "fire_stick_a": "G02_FIRE_STICK_A", "fire_stick_b": "G02_FIRE_STICK_B", "fire_flare": "G02_FIRE_FLARE_UP",
@@ -720,6 +721,7 @@ STAGE_OBJECTS = {"bush01": 11, "bush02": 12, "lowyashi01": 13, "lowyashi02": 14,
 # Ground shadows that follow the sun: model entry + its ZAB (Dummy bones sweep the shadow parts across 200 frames, longest
 # at frames 0/199 and shortest at ~100, i.e. sunrise -> noon -> sunset). Drawn animated, not baked (source/sunshadow.c).
 BUSH_HULL_SCALE = 0.5  # 3DS: bushes / small trees block within half their hull radius
+WALKTHROUGH_BUSHES = ("bush01", "bush02")  # user: the small bushes are walked through (rustle + PC_ACT_GRASS)
 SUN_SHADOWS = {"treeshdw01": (30, 69), "yashisdw01": (33, 70), "yashisdw02": (34, 71)}
 
 # Item tables in main.dol (CkyEventManager / item manager):
@@ -881,7 +883,21 @@ def stage_objects(a, e, lz, world):
             f.write(b"CINS" + struct.pack("<I", len(inst.get(name, []))))
             for w in inst.get(name, []):
                 f.write(struct.pack("<12f", *[w[r][c] for r in range(3) for c in range(4)]))
-    for name in sorted(n for n in inst if n in STAGE_OBJECTS):
+    for name in WALKTHROUGH_BUSHES:  # drawn and swayed one by one (source/bush.c), no hull
+        k = STAGE_OBJECTS[name]
+        zm = zmb.Zmb(a[e[k][1]:e[k][1] + e[k][2]]); mw = zm.world_matrices()
+        hull = [zmb.xform(mw[ni], v[2]) for ni, mat, tri in zm.corners() if zm.node_name(zm.nodes[ni]).startswith("OBJCOL_") for v in tri]
+        base = os.path.join(OUT, "stage", "bush_" + name)
+        zmb.convert_skinned(a[e[k][1]:e[k][1] + e[k][2]], base + ".cskn", skip=("OBJCOL_", "OBJLINE_", "POINTINGBOX"))
+        tpl_to_t3x(a, e[k + 28][1], base)
+        with open(base + ".bin", "wb") as f:  # 'CBSH', u32 n, n x {f32 world[12], f32 touch radius (the hull's)}
+            f.write(b"CBSH" + struct.pack("<I", len(inst.get(name, []))))
+            for w in inst.get(name, []):
+                pts = [zmb.xform(w, q) for q in hull] or [(w[0][3], 0, w[2][3])]
+                cx, cz = sum(q[0] for q in pts) / len(pts), sum(q[2] for q in pts) / len(pts)
+                r = max(((q[0] - cx) ** 2 + (q[2] - cz) ** 2) ** 0.5 for q in pts)
+                f.write(struct.pack("<13f", *[w[rr][c] for rr in range(3) for c in range(4)], r))
+    for name in sorted(n for n in inst if n in STAGE_OBJECTS and n not in WALKTHROUGH_BUSHES):
         k = STAGE_OBJECTS[name]
         zm = zmb.Zmb(a[e[k][1]:e[k][1] + e[k][2]])
         mw = zm.world_matrices()
