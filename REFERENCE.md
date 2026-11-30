@@ -113,3 +113,22 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
   field 12 bits 24-29 = which cooking methods the ingredient allows.
 - Not found yet: the code that picks the dish for a method + ingredients when no recipe matches (the generic
   Veggie / Fruit / Seafood / Meat dishes), the Cooking Method / ingredient menus (CysPauseMakeCook*, CookMethod).
+
+## Dead ends (checked: NOT what they first looked like - don't re-trace)
+- FUN_800ca758(mgr 0x9c0c, hours, fire id): campfire FUEL add (+0x8dc, cap 48 h), not a clock jump.
+- FUN_8015525c: the shared camp-facility menu (campfire / water barrel / ...), cases by facility type byte +0x104c;
+  items 0x141-0x144 (Plastic / Water / Glass bottles) there fill or use the WATER BARREL (+0xba0, cap 50,
+  FUN_800ca900 / FUN_800ca928), nothing to do with lighting the fire. Fuel branch: Firewood 0x44 +8 h, Twigs 0x3f +4 h.
+- FUN_800cbb64: equip / unequip (item rows type 0 / 1), not item use on a facility.
+- FUN_800ca968: reads and clears a result code at +0x36f4.
+- FUN_80178fa4 / FUN_8017955c: draw a recipe's ingredients in the Make/Cook menu (UI only).
+- FUN_8018be24: maps an ingredient id / group (1000-1007) to the item whose icon represents it (UI only).
+- FUN_800cecc8 / FUN_800cedf4: set "recipe discovered" flags (+0x8f8 / +0xa96), not recipe matching.
+- FUN_80180380 / 80180e30 / 801814c8 / 80181880: Make (crafting) menu code using recipe rows.
+- FUN_800c987c: true for area ids 7, 15-20 (not a rain query).
+- FUN_8018dba4(id): "is the player in event box EVBOX_<id>" (via FUN_8006e588), not a general flag test.
+- FUN_8003a25c / FUN_8003a558: switch map objects on (+0x98) by group / the +0x210 object, not item spawns.
+- Searches with no hit: literal 21600000 / 0x1499700 (06:00), 'Time Left' / 'Kindling' strings (they are images),
+  weather class names (weather is clock +0x7c bits 28-31, rolled daily by FUN_800c7e90).
+- Still unknown (tried, not found): the field A-at-campfire handler (action boxes attr 6 -> FUN_8003b6dc), what
+  starts the story rain after 0005, the cooking generic-dish rule, the game's start hour on Area00.
