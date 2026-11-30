@@ -107,6 +107,7 @@ static bool in_evbox(u32 id, float x, float y, float z)
 }
 #define FIRE_REACH 8.0f /* PC_RADIUS + an arm's length past the pit's hull */
 static bool near_fire_at(float x, float y, float z) { return in_evbox(1, x, y, z) || camp_near_fire(x, z, FIRE_REACH); }
+static bool near_kitchen_at(float x, float y, float z) { return in_evbox(2, x, y, z) || camp_near_rock(x, z, FIRE_REACH); }
 static void evbox_load(void)
 {
 	size_t n;
@@ -353,7 +354,7 @@ static void game_update(u32 down, u32 held)
 		else { paused = pause_open_fire(); dbg_phase = "kindling menu"; }
 		return;
 	}
-	if (pu.phase == PU_OFF && a_press && log_is_down() && in_evbox(2, pc.x, pc.y, pc.z)) { /* the kitchen rock (EVBOX_002) */
+	if (pu.phase == PU_OFF && a_press && log_is_down() && near_kitchen_at(pc.x, pc.y, pc.z)) { /* the kitchen rock (EVBOX_002) */
 		paused = pause_open_cook(); dbg_phase = "cooking menu";
 		return;
 	}
@@ -1276,7 +1277,7 @@ int main(void)
 				if (!scene4_done && !ui_start_reading() && in_evbox(103, pc.x, pc.y, pc.z)) { scene4_done = true; want_scene = 4; }
 				/* camp tutorials the first time Aidan reaches the kitchen area / the campfire (reference video 26:20) */
 				if (log_is_down() && !ui_start_reading() && !paused) {
-					if (!cook_taught && in_evbox(2, pc.x, pc.y, pc.z)) { cook_taught = true; ui_start_cook(); }
+					if (!cook_taught && near_kitchen_at(pc.x, pc.y, pc.z)) { cook_taught = true; ui_start_cook(); }
 					else if (!campfire_taught && near_fire_at(pc.x, pc.y, pc.z)) { campfire_taught = true; ui_start_campfire(); }
 				}
 				if (scene5_pending) { /* the log scene starts on the beach: wait until Aidan is down there too */

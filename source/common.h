@@ -59,6 +59,7 @@ bool camp_load(void);
 void camp_set(bool rock, bool camp, bool lit);
 void camp_push(float *x, float *z, float y, float r);
 bool camp_near_fire(float x, float z, float reach); /* up against the pit from any side */
+bool camp_near_rock(float x, float z, float reach); /* up against the kitchen rock */
 void camp_draw(const C3D_Mtx *view);
 void sky_set_rain(bool r);
 /* rain.c */

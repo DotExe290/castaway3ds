@@ -61,6 +61,14 @@ bool camp_near_fire(float x, float z, float reach)
 	float dx = x - c[0], dz = z - c[1], m = c[2] + reach;
 	return dx * dx + dz * dz <= m * m;
 }
+/* The same for the kitchen rock: its hull keeps Aidan out of EVBOX_2 (user: couldn't open Cooking at the rock). */
+bool camp_near_rock(float x, float z, float reach)
+{
+	const float *c = hull[C_ROCK];
+	if (!shown[C_ROCK] || c[2] <= 0.0f) return false;
+	float dx = x - c[0], dz = z - c[1], m = c[2] + reach;
+	return dx * dx + dz * dz <= m * m;
+}
 
 /* Push a body out of the shown pieces' hulls (called from objcol_push, so Aidan and Hobo both). */
 void camp_push(float *x, float *z, float y, float r)
