@@ -33,6 +33,7 @@ enum { TAB_ITEM, TAB_MAKE, TAB_BREAK, TAB_SAVE, TAB_TREASURE, TAB_RETURN, TAB_CO
 #define INK_DIM C2D_Color32(0x4a, 0x30, 0x18, 110)  /* PI_IWAKU_USUALL frames in group 46 */
 
 static Lay lmain, litem, lmake, lbg, lsave;
+static bool sheets_for(int s);
 static Sound *bgm;
 static int sslot, ask_yes, saving_t, fire_req = -1; /* save list: selected slot 0..9, Yes highlighted, Saving window timer */
 static struct { bool has; u32 ms; int day; float st[4]; } info[SAVE_SLOTS];
@@ -77,6 +78,20 @@ static C2D_SpriteSheet sheet_load(const char *base)
 	return s;
 }
 
+/* Per-screen sheets: free what the screen doesn't use first (lower peak), then load what it does. */
+static bool sheets_for(int s)
+{
+	bool make = s == SCR_MAKE_CAT || s == SCR_MAKE_LIST;
+	bool item = make || s == SCR_ITEM || s == SCR_FIRE || s == SCR_KEY;
+	bool save = s == SCR_MAIN || (s >= SCR_SAVE && s < SCR_FIRE);
+	struct { C2D_SpriteSheet *sh; bool want; const char *name; } t[] = {
+		{ &lmain.sheet, s == SCR_MAIN, "p_main" }, { &litem.sheet, item, "p_item" },
+		{ &lmake.sheet, make, "p_make" }, { &lsave.sheet, save, "p_save" } };
+	for (unsigned i = 0; i < 4; i++) if (!t[i].want && *t[i].sh) { C2D_SpriteSheetFree(*t[i].sh); *t[i].sh = NULL; }
+	for (unsigned i = 0; i < 4; i++) if (t[i].want && !*t[i].sh && !(*t[i].sh = sheet_load(t[i].name))) return false;
+	return true;
+}
+
 static void sheets_free(void)
 {
 	C2D_SpriteSheet *all[] = { &lmain.sheet, &litem.sheet, &lmake.sheet, &lbg.sheet, &lsave.sheet, &icons };
@@ -96,7 +111,7 @@ static const El *find(const Lay *l, int group, const char *prefix, int nth)
 static void draw_img(C2D_SpriteSheet sh, int image, float x, float y, float px, float py, float sx, float sy,
                      float rot, float alpha)
 {
-	if (image < 0 || image >= (int)C2D_SpriteSheetCount(sh)) return;
+	if (!sh || image < 0 || image >= (int)C2D_SpriteSheetCount(sh)) return;
 	C2D_Image im = C2D_SpriteSheetGetImage(sh, image);
 	C2D_ImageTint t;
 	C2D_AlphaImageTint(&t, alpha * fade_a);
@@ -167,9 +182,9 @@ bool pause_load(void)
 
 bool pause_open(void)
 {
-	lmain.sheet = sheet_load("p_main"); litem.sheet = sheet_load("p_item"); lmake.sheet = sheet_load("p_make");
-	lbg.sheet = sheet_load("p_bg"); lsave.sheet = sheet_load("p_save"); icons = sheet_load("p_icons");
-	if (!lmain.sheet || !litem.sheet || !lmake.sheet || !lbg.sheet || !lsave.sheet || !icons) { sheets_free(); ui_sound(3); return false; }
+	/* only the art a screen uses is in memory (several MB each): background + icons always, the rest per screen */
+	lbg.sheet = sheet_load("p_bg"); icons = sheet_load("p_icons");
+	if (!lbg.sheet || !icons || !sheets_for(SCR_MAIN)) { sheets_free(); ui_sound(3); return false; }
 	scr = SCR_MAIN; tab = TAB_ITEM; ui_sound(0);
 	if (!bgm) bgm = sound_load("romfs:/bgm/b_menu01.cpcm"); /* B_MENU01, the menu music */
 	if (bgm) sound_play(bgm, BGM_CH, true, 0.6f);
@@ -183,7 +198,13 @@ static void slots_read(void)
 static void save_open(void) { slots_read(); sslot = game_save_slot() - 1; scr = SCR_SAVE; ui_sound(0); }
 /* Kindling (CysPauseFire): the bag with "Kindling" (group 6 F_TITLE_FIRE) and Time Left (group 51); A burns an
  * item (Firewood 8 h, Twigs 4 h, FUN_8015525c) or, with the fire out, lights it with the Lighter or a Fire Starter. */
-bool pause_open_fire(void) { if (!pause_open()) return false; scr = SCR_FIRE; slot = 0; fire_req = -1; return true; }
+bool pause_open_fire(void)
+{
+	if (!pause_open()) return false;
+	scr = SCR_FIRE; slot = 0; fire_req = -1;
+	if (!sheets_for(SCR_FIRE)) { sheets_free(); sound_stop(BGM_CH); ui_sound(3); return false; }
+	return true;
+}
 int pause_fire_request(void) { int r = fire_req; fire_req = -1; return r; }
 bool pause_open_items(void) { if (!pause_open()) return false; scr = SCR_ITEM; slot = 0; return true; }
 bool pause_open_make(void) { if (!pause_open()) return false; scr = SCR_MAKE_CAT; cat = 0; return true; }
@@ -197,10 +218,11 @@ bool pause_open_load(void)
 	if (bgm) { sound_free(bgm); bgm = NULL; }
 	load_mode = true;
 	save_open();
+	if (!sheets_for(scr)) { load_mode = false; sheets_free(); ui_sound(3); return false; }
 	return true;
 }
 int pause_load_slot(void) { return load_slot; }
-bool pause_open_save(void) { if (!pause_open()) return false; tab = TAB_SAVE; save_open(); return true; }
+bool pause_open_save(void) { if (!pause_open()) return false; tab = TAB_SAVE; save_open(); if (!sheets_for(scr)) { sheets_free(); ui_sound(3); return false; } return true; }
 void pause_debug_screen(int s) { scr = s; tab = s ? TAB_MAKE : TAB_ITEM; cat = 3; row = top_row = 0; slot = 0; } /* AUTOSTART_PAUSE */
 
 static int dir(u32 down, u32 neg, u32 pos) { return (down & pos) ? 1 : (down & neg) ? -1 : 0; }
@@ -287,7 +309,9 @@ static int input(u32 down)
 
 int pause_update(u32 down)
 {
+	int prev = scr;
 	int r = input(down);
+	if (r == PAUSE_OPEN && scr != prev && !sheets_for(scr)) { scr = prev; sheets_for(prev); ui_sound(3); } /* no room: stay */
 	if (r == PAUSE_OPEN && (down & KEY_TOUCH)) { /* 3DS: tapping the Menu button again goes back to the game */
 		touchPosition tp;
 		hidTouchRead(&tp);

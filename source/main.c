@@ -12,7 +12,7 @@
  * (cutscene models and sea textures failed to load: black scenes, white water). The app region has ~96 MB and the
  * regular heap used little of its share, so the linear heap gets 72 MB (libctru reads this at startup; 64 MB ran out
  * again for the pause menu art once the window art, the log and more motions were resident). */
-u32 __ctru_linear_heap_size = 72 * 1024 * 1024;
+u32 __ctru_linear_heap_size = 80 * 1024 * 1024;
 
 /* CmaChara movement, FUN_8004d3dc / ctor FUN_8004bf40 (60 Hz video mode => 30 fps logic step) */
 #define PC_STEP          2.5f        /* r2-0x7ac4: units per logic frame */
@@ -1025,6 +1025,18 @@ int main(void)
 #endif
 #ifdef AUTOSTART_RAIN /* debug: raining from the start */
 	rain_set(true);
+#endif
+#ifdef MAKE_CAMP_SAVE /* one-off: rebuild a save in slot 1 at the camp after the first night (story so far), then play on */
+	ui_start_reset(ui_start_count());
+	scene1_done = scene2_done = scene4_done = cook_taught = campfire_taught = true;
+	log_set_down(true);
+	camp_lit = false; camp_fuel = 0;
+	survival_sleep(); /* Day 2, 06:00, after one night */
+	pc.x = 1416.0f; pc.z = -236.0f; pc.yaw = atan2f(1406.4f - pc.x, -226.9f - pc.z);
+	ground_height(pc.x, pc.z, 40.0f, &pc.y);
+	cam_yaw = pc.yaw + TWO_PI / 2;
+	hobo_start(pc.x, pc.y, pc.z, pc.yaw);
+	game_save(1);
 #endif
 #ifdef AUTOSTART_CAMP /* debug: at the camp fire (EVBOX 001), out and empty, with one Twigs and a Fire Starter */
 	ui_start_reset(ui_start_count());
