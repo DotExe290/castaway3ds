@@ -574,9 +574,14 @@ void pause_hud_info(float lx, float ly, float dx, float dy)
 		night = night < 0.0f ? 0.0f : night > 1.0f ? 1.0f : night / 0.75f;
 		u32 c = night > 0.5f ? C2D_Color32(255, 255, 255, (u8)(50 * (night - 0.5f) * 2)) : C2D_Color32(0x1c, 0x14, 0x0c, (u8)(120 * (1.0f - night * 2)));
 		const float w = 102.0f, h = 19.0f, x = dx - 4.0f, y = dy - 2.0f;
-		C2D_DrawRectSolid(x + h / 2, y, 0.59f, w - h, h, c);
-		C2D_DrawEllipseSolid(x, y, 0.59f, h, h, c);
-		C2D_DrawEllipseSolid(x + w - h, y, 0.59f, h, h, c);
+		/* one pill from non-overlapping pieces: overlapping see-through shapes doubled up at the ends (user) */
+		const float r = h / 2, cy = y + r, xl = x + r, xr = x + w - r;
+		C2D_DrawRectSolid(xl, y, 0.59f, xr - xl, h, c);
+		for (int k = 0; k < 12; k++) { /* half-disc fans, 12 slices each */
+			float a0 = (float)M_PI * (0.5f + k / 12.0f), a1 = (float)M_PI * (0.5f + (k + 1) / 12.0f);
+			C2D_DrawTriangle(xl, cy, c, xl + r * cosf(a0), cy - r * sinf(a0), c, xl + r * cosf(a1), cy - r * sinf(a1), c, 0.59f);
+			C2D_DrawTriangle(xr, cy, c, xr - r * cosf(a0), cy - r * sinf(a0), c, xr - r * cosf(a1), cy - r * sinf(a1), c, 0.59f);
+		}
 	}
 	C2D_ViewTranslate(dx - OX - 19.0f, dy - 185.0f - 2.0f); /* 2 px up: centred in the backing (user) */
 	draw_el(&lhud, find(&lhud, 7, "P_DATE", 0), 0, 1);
