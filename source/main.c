@@ -319,8 +319,10 @@ static void game_update(u32 down, u32 held)
 		return;
 	}
 	bool a_press = (down & KEY_A) && !fp;
-#ifdef AUTOSTART_CAMP /* debug: A every 1.5 s (fuel, then light) */
-	{ static int k; if (++k % 45 == 0) a_press = true; }
+#ifdef AUTOSTART_CAMP /* debug: A every 1.5 s (Kindling, then light); once lit, to the bed and sleep */
+	{ static int k; static bool at_bed;
+	  if (++k % 45 == 0) a_press = true;
+	  if (camp_lit && !at_bed) { at_bed = true; pc.x = 1384.5f; pc.z = -226.6f; ground_height(pc.x, pc.z, 40.0f, &pc.y); k = 0; } }
 #endif
 #ifdef AUTOSTART_DIG_AUTO
 	{ static int f; if (++f == 30 || (f > 30 && f % 30 == 0 && !dig_active())) a_press = true; } /* A at the spot / through the tutorial */
@@ -1020,6 +1022,7 @@ int main(void)
 	while (inv_total(KIND_LIGHTER)) inv_take(KIND_LIGHTER);
 	inv_add(KIND_TWIGS_FUEL); inv_add(KIND_FIRE_STARTER);
 	camp_lit = false; camp_fuel = 0;
+	cook_taught = campfire_taught = true;
 #endif
 #ifdef AUTOSTART_EV4 /* debug: skip the start, stand in story box EVBOX_103 (scene 0004 fires) */
 	ui_start_reset(ui_start_count());
@@ -1127,6 +1130,9 @@ int main(void)
 			}
 		} else {
 			if (paused) { /* the world is frozen while the pause menu is up */
+#ifdef AUTOSTART_CAMP
+				{ static int k; if (++k % 45 == 0) down |= KEY_A; }
+#endif
 				int r = pause_update(down);
 				if (r) paused = false;
 				if (r) { int t = pause_fire_request(); if (t >= 0) fire_start(t); } /* Kindling chose a Fire Starter */

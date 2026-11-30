@@ -301,11 +301,14 @@ static void draw_item(void)
 		if (litem.el[i].group == 29 && litem.el[i].visible && !(scr == SCR_FIRE && !strcmp(litem.el[i].name, "PI_TITLE_ITEM")))
 			draw_el(&litem, &litem.el[i], 0, 1.0f);
 	if (scr == SCR_FIRE) {
-		draw_el(&litem, find(&litem, 51, "F_TITLE_FIRE", 0), 0, 1.0f);
+		draw_el(&litem, find(&litem, 29, "F_TITLE_FIRE", 0), 0, 1.0f); /* placed where the bag's title sits (group 29) */
 		for (int i = 0; i < litem.n; i++) /* Time Left box: frame, firewood, flame, label, slash, h */
 			if (litem.el[i].group == 51 && litem.el[i].visible && strcmp(litem.el[i].name, "PI_NUMBER0")) draw_el(&litem, &litem.el[i], 0, 1.0f);
-		int h = camp_hours(), v[4] = { h / 10, h % 10, 4, 8 };
-		for (int k = 0; k < 4; k++) draw_el(&litem, find(&litem, 51, "PI_NUMBER0", k), v[k], 1.0f); /* hh / 48 */
+		const El *d[4];
+		int n = 0, h = camp_hours(), v[4] = { h / 10, h % 10, 4, 8 };
+		for (int k = 0; k < 4 && (d[n] = find(&litem, 51, "PI_NUMBER0", k)); k++) n++;
+		for (int i = 1; i < n; i++) for (int j = i; j > 0 && d[j]->x < d[j - 1]->x; j--) { const El *t = d[j]; d[j] = d[j - 1]; d[j - 1] = t; }
+		for (int k = 0; k < n; k++) draw_el(&litem, d[k], v[k], 1.0f); /* hh / 48, left to right */
 	}
 	draw_groups(&litem, g, 1);
 	const El *num = find(&litem, 35, "PI_NUMBER0", 0), *on = find(&litem, 32, NULL, 0), *cur = find(&litem, 33, NULL, 0);
@@ -519,7 +522,7 @@ void pause_draw(void)
 	depth = 0.5f;
 	draw_bg();
 	if (scr == SCR_MAIN) { draw_info(); draw_main(); }
-	else if (scr >= SCR_SAVE) draw_save();
+	else if (scr >= SCR_SAVE && scr != SCR_FIRE) draw_save();
 	else if (scr == SCR_ITEM || scr == SCR_FIRE) draw_item();
 	else if (scr == SCR_MAKE_CAT) draw_make_cat();
 	else draw_make_list();
