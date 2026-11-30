@@ -182,6 +182,7 @@ static float cam_yaw = CAM_YAW;
 #define FP_LOOK_DEG   2.0f
 #define FP_PITCH_MAX  1.0f   /* radians */
 static bool fp, zl_held, zr_held;
+static float night_veil; /* 0 day .. 1 dark: touch-screen night veil */
 static float fp_yaw, fp_pitch, fp_blend;
 static bool paused; /* pause menu (pause.c) open on the top screen */
 /* Tree-shaking minigame (3DS, touch screen; the Wii swings both controllers): each stylus swipe that turns back after
@@ -195,6 +196,7 @@ static int dbg_hobo_clip __attribute__((unused)); /* DEBUG_HOBO_CLIPS */
 static int fp_aim = -1; /* hung coconut the first-person view points at */
 #define AIM_COS   0.985f  /* shortcut: ~10 degree pointing cone and 260-unit reach, 3DS stand-ins for the Wii */
 #define AIM_RANGE 260.0f  /* pointer hit test (not traced) */
+#define AIM_KEEP_COS 0.94f /* shortcut: ~20 degrees, how far the hand follows a tree before letting go (3DS, by eye) */
 static bool pc_alpha_dbg_hide;
 /* Gameplay start (as in the original after the beach scene): fade in from black over the first tutorials, then
  * "You got a bag!" / "You got Key Item: Lighter!", each closed with A; the island waits until they are read.
@@ -357,10 +359,18 @@ static void game_update(u32 down, u32 held)
 	} else if (pu.phase == PU_WAIT && (down & KEY_A)) { pu.phase = PU_PUSH; pu.t = 0.0f; a_press = false; }
 	else if (pu.phase) a_press = false;
 	/* first person: the view centre points like the Wii pointer; A on a coconut palm sends Hobo up it */
+	int was_aim = fp_aim;
 	fp_aim = -1;
 	if (fp) {
 		float cp_ = cosf(fp_pitch), ex = pc.x, ey = pc.y + CAM_OFS_Y, ez = pc.z;
-		fp_aim = items_aim(ex, ey, ez, sinf(fp_yaw) * cp_, sinf(fp_pitch), cosf(fp_yaw) * cp_, AIM_COS, AIM_RANGE);
+		float dx = sinf(fp_yaw) * cp_, dy = sinf(fp_pitch), dz = cosf(fp_yaw) * cp_;
+		fp_aim = items_aim(ex, ey, ez, dx, dy, dz, AIM_COS, AIM_RANGE);
+		if (fp_aim < 0 && items_still_hung(was_aim)) { /* the hand stays on the tree a little past the cone (user) */
+			float p[3];
+			items_hung_pos(was_aim, p);
+			float vx = p[0] - ex, vy = p[1] - ey, vz = p[2] - ez, l = sqrtf(vx * vx + vy * vy + vz * vz);
+			if (l <= AIM_RANGE && (vx * dx + vy * dy + vz * dz) > AIM_KEEP_COS * l) fp_aim = was_aim;
+		}
 		if ((down & KEY_A) && fp_aim >= 0 && !hobo_busy() && hobo_fetch(fp_aim)) ui_sound(0);
 	}
 	if (sh.on) { /* minigame running: the stylus does the work, Aidan stands still */
@@ -592,7 +602,8 @@ static void game_draw(void)
 	float lit[3];
 	light_mix(0, sky_w, lit); /* time-of-day light on the island (dark blue at night) */
 	render_set_light(lit);
-	ui_sand_tint(C2D_Color32f(lit[0], lit[1], lit[2], 1.0f)); /* touch-screen sand follows it (user) */
+	/* the whole touch-screen HUD darkens under a night-blue veil as the island light drops (user) */
+	night_veil = 1.0f - (lit[0] + lit[1] + lit[2]) / 3.0f;
 	render_texanim(osGetTime(), true); /* beach whitewash flipbook */
 	render_mesh(&stage, &view);
 	render_texanim(0, false);
@@ -649,7 +660,13 @@ overlay:
 #ifdef AUTOSTART_LOG
 		{ extern void log_debug(char *, int); char m[96], m2[160]; log_debug(m, sizeof(m)); snprintf(m2, sizeof(m2), "%s pc %.0f %.1f %.0f ca %d", m, pc.x, pc.y, pc.z, climb_action(pc.x, pc.y, pc.z, pc.yaw)); font_draw(m2, 4, 224, 0.95f, 0.45f, C2D_Color32(255, 255, 0, 255)); }
 #endif
-		if (fp && fp_blend >= 1.0f && fp_aim >= 0) hud_aim_draw(NULL); /* "Coconut Tree" */
+		if (fp && fp_blend >= 1.0f && fp_aim >= 0) { /* "Coconut Tree", the hand on the tree's crown on screen */
+			float p[3];
+			items_hung_pos(fp_aim, p);
+			C3D_FVec v = Mtx_MultiplyFVec4(&view, FVec4_New(p[0], p[1], p[2], 1.0f));
+			float f = 120.0f / tanf(C3D_AngleFromDegrees(CAM_FOVY_DEG) / 2); /* px per unit at depth 1 */
+			if (v.z < -1.0f) hud_aim_draw(NULL, 200.0f + f * v.x / -v.z, 120.0f - f * v.y / -v.z);
+		}
 #if defined(DEBUG_HOBO_CLIPS) || defined(DEBUG_PC_CLIPS)
 		{ char m[32]; snprintf(m, sizeof(m), "clip %02d  (X/R next, Y/L back)", dbg_hobo_clip); font_draw(m, 150, 30, 0.95f, 1.0f, C2D_Color32(255, 255, 0, 255)); }
 #endif
@@ -681,7 +698,12 @@ overlay:
 	else if (dig_active()) dig_draw();
 	else if (sh.on) hud_shake_draw(sh.sway, (float)sh.shakes / SHAKES_NEEDED, sh.kind == KIND_TWIGS);
 	else hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw);
-	if (!sh.on && !dig_active() && !fire_active()) hud_menu_button(menu_pressed);
+	if (!sh.on && !dig_active() && !fire_active()) {
+		hud_menu_button(menu_pressed);
+		/* shortcut: veil strength (x1.2, cap 0.75) by eye, a 3DS presentation */
+		float a = night_veil * 1.2f;
+		if (a > 0.0f) C2D_DrawRectSolid(0, 0, 0.95f, 320, 240, C2D_Color32f(0.02f, 0.04f, 0.12f, a > 0.75f ? 0.75f : a));
+	}
 	ui_say_draw(false);
 }
 

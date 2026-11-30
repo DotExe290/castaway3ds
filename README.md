@@ -103,6 +103,9 @@ romfs/         Converted data (generated, git-ignored)
 - **Touch screen:** the Menu button no longer has a white box behind "Menu"; tapping anywhere on the touch screen closes the pause menu; the Menu and ZL tabs darken in place when pressed (no more gap at the screen edge); ZL tab text, arrow and eye share one centre line.
 - **Cutscene sound:** the beach and waves ambience keeps playing (at 60%) under the beach cutscenes.
 - **Smoother start to running** (longer stand/run blend).
+- **First person:** the hand and "Coconut Tree" plate sit on the tree on screen and follow it a little past the aim before letting go.
+- **Cutscene mouths:** Aidan's last mouth frame now loads (it drew untextured, which flickered on his face).
+- **Night on the touch screen:** the whole status screen darkens under a night-blue veil with the island's light, sunsets included.
 
 ### 2026-12-01
 - **Pause menu as on the Wii:** the island map under drifting clouds, Current Location / Aidan's Island, Day and clock, the status block (faces, Life bar, Water / Food / Stamina), the button-hint bar and the menu music.

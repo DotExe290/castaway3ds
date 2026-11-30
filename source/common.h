@@ -132,7 +132,7 @@ bool log_cut(float x, float z, float out[6]);
 void log_set_frame(float f);
 float log_frame(void);
 void log_offset(float out[3]);
-void hud_aim_draw(const char *label); /* first person: hand cursor + pointing label at the view centre */ /* item hung on the tree A would shake, or -1 */
+void hud_aim_draw(const char *label, float hx, float hy); /* first person: hand cursor + pointing label at the view centre */ /* item hung on the tree A would shake, or -1 */
 void hud_context_draw(int icon, bool mash);
 void hud_shake_draw(float sway, float progress, int trunk); /* touch-screen tree-shaking minigame */ /* mash: the A presses in and out (keep pressing A) */ /* top screen: A + context icon (CTX_*) for what A does */
 enum { CTX_NONE, CTX_HAND, CTX_PALM, CTX_HOBO, CTX_CLIMB };

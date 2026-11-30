@@ -309,10 +309,10 @@ void hud_sprint_draw(bool pressed)
 	C2D_DrawLine(lx + 7.0f, cy - 1.5f, c, lx + 3.5f, cy + 0.5f, c, 1.4f, 0.93f);
 }
 
-/* First-person pointing: the hand cursor at the view centre and the object's name plate beside it with a leader
+/* First-person pointing: the hand cursor on the aimed tree and the object's name plate beside it with a leader
  * line (reference video 8:20). Name from romfs:/ui/objnames.txt (main.dol table 0x802eedd8; NULL = Coconut Tree).
  * shortcut: the plate uses the tutorial window's frame; the Wii plate art is not identified yet. */
-void hud_aim_draw(const char *label)
+void hud_aim_draw(const char *label, float hx, float hy)
 {
 	static char names[7][24];
 	static bool loaded;
@@ -326,7 +326,6 @@ void hud_aim_draw(const char *label)
 	}
 	if (!label) label = names[1];
 	C2D_Image hand = C2D_SpriteSheetGetImage(ctx, CTX_HAND);
-	float hx = 200, hy = 120;
 	C2D_DrawImageAt(hand, hx - 4, hy - 4, 0.9f, NULL, 0.8f, 0.8f);
 	float tw = font_width(label, 0.55f), th = font_height(0.55f), px = hx - 30 - tw - 16, py = hy - 26;
 	C2D_DrawLine(px + tw + 16, py + th / 2 + 5, C2D_Color32(240, 230, 200, 255), hx, hy, C2D_Color32(240, 230, 200, 255), 1.5f, 0.88f);

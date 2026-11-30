@@ -140,7 +140,13 @@ Skel *skel_load(const char *path, const char *tex_prefix)
 	s->mesh.vbo = s->vbo[0];
 	BufInfo_Init(&s->mesh.buf);
 	BufInfo_Add(&s->mesh.buf, s->vbo[0], sizeof(Vertex), 4, 0x3210);
-	mesh_load_textures(&s->mesh, tex_prefix, h[2]);
+	/* the frame lists can reach past the header's texture count (Aidan: 24 names, last mouth frame = texture 24):
+	 * load every texture a frame uses, or that mouth frame drew untextured (user: mouth flicker in cutscenes) */
+	int ntex = h[2];
+	for (u32 i = 0; i < h[3]; i++)
+		for (u32 k = 0; k < s->expr[i][1] && k < SKIN_MAX_FRAMES; k++)
+			if ((int)s->expr[i][2 + k] >= ntex) ntex = s->expr[i][2 + k] + 1;
+	mesh_load_textures(&s->mesh, tex_prefix, ntex);
 	/* Eye / mouth frames are a second pass over the whole head on UV set 2 (FUN_801c7e58); only their own patch may
 	 * show, so they clamp to a clear border instead of repeating (repeating tiled the eyes onto the mouth). */
 	for (int i = 0; i < s->mesh.nbatch; i++) {
