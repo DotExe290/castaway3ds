@@ -18,7 +18,7 @@
 #define HOBO_DRAW_SCALE 1.3f   /* 3DS: drawn larger so he reads on the small screen (user) */
 
 static Skel *pet;
-static Anim *a_idle, *a_walk, *a_run, *a_leap, *a_climb, *a_down;
+static Anim *a_idle, *a_walk, *a_run, *a_leap, *a_climb, *a_down, *a_jump;
 /* Coconut fetch (3DS pointing + A): run to the palm, leap on (clip 11), climb (clip 12) with the climb-mode
  * acceleration of the animal AI FUN_801500ac (+0x1b88 = 1: speed += 0.03 x frame step, r2-0x52e8), knock the coconut
  * loose at the top, come down (clip 13) under the fall gravity (0.05 x frame step, r2-0x52ec). Frame step 2 = the
@@ -45,9 +45,11 @@ static struct { float x, y, z, yaw, t; const Anim *cur; } h;
 /* Riding: Hobo hangs on Aidan's back whenever he isn't fetching or left on the ground by a scene (user; the whole
  * reference video). As the scenes do it (0004 / 0005 / 7105 Mdl tracks): attached to Aidan's bone 43 chr_01_Bone01
  * (chr01.cskn = kind0.cskn bone order) with an identity local transform, playing pet clip 0, at scale 1.
- * shortcut: he mounts the moment he's caught up (no hop clip); the Wii pet code that hops him on is not found. */
+ * He jumps on with pet clip 16 (one of the filmed jumps). */
 #define RIDE_BONE 43
+#define MOUNT_ARC 8.0f /* shortcut: peak of the jump above the straight line, by eye (pet hop code not found) */
 static bool riding;
+static float mount_t = -1.0f, mount_from[3]; /* jumping up onto Aidan's back: clip 16 time, start point */
 static float ride_m[12]; /* his world 3x4 while riding, from the last draw (the dismount starts there) */
 bool hobo_riding(void) { return riding; }
 
@@ -58,7 +60,7 @@ bool hobo_load(void)
 	    && (a_walk = anim_load("romfs:/anim/hobo_walk.canm"))
 	    && (a_run = anim_load("romfs:/anim/hobo_run.canm"))
 	    && (a_leap = anim_load("romfs:/anim/hobo_11.canm")) && (a_climb = anim_load("romfs:/anim/hobo_12.canm"))
-	    && (a_down = anim_load("romfs:/anim/hobo_13.canm"));
+	    && (a_down = anim_load("romfs:/anim/hobo_13.canm")) && (a_jump = anim_load("romfs:/anim/hobo_16.canm"));
 }
 
 static float wrap(float a)
@@ -77,6 +79,7 @@ void hobo_start(float px, float py, float pz, float pyaw)
 	h.yaw = pyaw;
 	h.t = 0.0f;
 	riding = true; /* starts on Aidan's back */
+	mount_t = -1.0f;
 	h.cur = a_idle;
 }
 
@@ -85,6 +88,7 @@ bool hobo_busy(void) { return fe.st != F_NONE; }
 bool hobo_fetch(int item)
 {
 	if (fe.st != F_NONE || !items_still_hung(item)) return false;
+	if (mount_t >= 0.0f) { mount_t = -1.0f; ground_height(h.x, h.z, h.y + 20.0f, &h.y); } /* called off mid-jump */
 	if (riding) { /* off Aidan's back onto the ground under where he hung */
 		riding = false;
 		h.x = ride_m[3]; h.z = ride_m[11];
@@ -129,12 +133,17 @@ static bool fetch_update(void)
 		fe.climb += fe.v;
 		if (fe.climb <= 0.0f) { fe.climb = 0.0f; fe.st = F_NONE; h.cur = a_idle; h.t = 0.0f; }
 	}
-	if (fe.st == F_CLIMB || fe.st == F_DOWN) { /* held against the trunk at his height, facing it */
-		trunk_at(h.y + fe.climb, &bx, &bz);
-		h.x = bx - sinf(h.yaw) * FETCH_TRUNK; h.z = bz - cosf(h.yaw) * FETCH_TRUNK;
-	}
 	h.t += 1.0f / 30.0f;
 	skel_pose(pet, h.cur, h.t, h.cur == a_run || h.cur == a_climb);
+	if (fe.st == F_CLIMB || fe.st == F_DOWN) {
+		/* his BODY (Bip01) against the trunk at his height, facing it: the climb clips keep the body well off the model
+		 * origin, so placing the origin there left him floating beside the tree (user) */
+		float b[3] = { 0.0f, 0.0f, 0.0f };
+		skel_bone_pos(pet, "Bip01", b);
+		float c = cosf(h.yaw), s = sinf(h.yaw), ox = (c * b[0] + s * b[2]) * HOBO_DRAW_SCALE, oz = (-s * b[0] + c * b[2]) * HOBO_DRAW_SCALE;
+		trunk_at(h.y + fe.climb, &bx, &bz);
+		h.x = bx - s * FETCH_TRUNK - ox; h.z = bz - c * FETCH_TRUNK - oz;
+	}
 	return knocked;
 }
 
@@ -148,7 +157,19 @@ bool hobo_update(float px, float pz)
 		return false;
 	}
 	float dx = px - h.x, dz = pz - h.z, d = sqrtf(dx * dx + dz * dz);
-	if (d < HOBO_STOP_AT) { riding = true; h.cur = a_idle; h.t = 0.0f; skel_pose(pet, a_idle, 0.0f, true); return false; } /* caught up: back on */
+	if (mount_t >= 0.0f) { /* the jump: clip 16 while he arcs from where he took off to Aidan's back */
+		mount_t += 1.0f / 30.0f;
+		float len = anim_length(a_jump), k = mount_t / len;
+		if (k >= 1.0f) { mount_t = -1.0f; riding = true; h.cur = a_idle; h.t = 0.0f; skel_pose(pet, a_idle, 0.0f, true); return false; }
+		h.x = mount_from[0] + (ride_m[3] - mount_from[0]) * k;
+		h.z = mount_from[2] + (ride_m[11] - mount_from[2]) * k;
+		h.y = mount_from[1] + (ride_m[7] - mount_from[1]) * k + MOUNT_ARC * 4.0f * k * (1.0f - k);
+		h.yaw += wrap(atan2f(dx, dz) - h.yaw) * HOBO_TURN_BLEND;
+		h.cur = a_jump; h.t = mount_t;
+		skel_pose(pet, a_jump, mount_t, false);
+		return false;
+	}
+	if (d < HOBO_STOP_AT) { mount_t = 0.0f; mount_from[0] = h.x; mount_from[1] = h.y; mount_from[2] = h.z; return false; } /* caught up: jump on */
 	const Anim *want = h.cur;
 	float step = 0.0f;
 	if (d > HOBO_RUN_FROM) want = a_run;
@@ -198,7 +219,7 @@ void hobo_draw(const C3D_Mtx *view, const Skel *aidan, float ax, float ay, float
 {
 	C3D_Mtx model, mv;
 	Mtx34 bw;
-	if (riding && skel_bone_world(aidan, RIDE_BONE, &bw)) { /* Aidan's placement x his back bone */
+	if (skel_bone_world(aidan, RIDE_BONE, &bw)) { /* Aidan's placement x his back bone (kept for the jump target) */
 		C3D_Mtx a, b;
 		Mtx_Identity(&a);
 		Mtx_Translate(&a, ax, ay, az, true);
@@ -207,14 +228,18 @@ void hobo_draw(const C3D_Mtx *view, const Skel *aidan, float ax, float ay, float
 		for (int r = 0; r < 3; r++) { b.r[r].x = bw.m[r][0]; b.r[r].y = bw.m[r][1]; b.r[r].z = bw.m[r][2]; b.r[r].w = bw.m[r][3]; }
 		Mtx_Multiply(&model, &a, &b);
 		for (int r = 0; r < 3; r++) { ride_m[r * 4] = model.r[r].x; ride_m[r * 4 + 1] = model.r[r].y; ride_m[r * 4 + 2] = model.r[r].z; ride_m[r * 4 + 3] = model.r[r].w; }
-		Mtx_Multiply(&mv, view, &model);
-		render_mesh(skel_mesh(pet), &mv);
-		return;
+		if (riding) {
+			Mtx_Multiply(&mv, view, &model);
+			render_mesh(skel_mesh(pet), &mv);
+			return;
+		}
 	}
 	Mtx_Identity(&model);
-	Mtx_Translate(&model, h.x, h.y + fe.climb - pose_floor() * HOBO_DRAW_SCALE, h.z, true); /* lowest point on the ground (or at his climb height) */
+	float lift = mount_t >= 0.0f ? 0.0f : fe.climb - pose_floor() * HOBO_DRAW_SCALE; /* mid-jump: h.y is the arc itself */
+	Mtx_Translate(&model, h.x, h.y + lift, h.z, true); /* lowest point on the ground (or at his climb height) */
 	Mtx_RotateY(&model, h.yaw, true);
-	Mtx_Scale(&model, HOBO_DRAW_SCALE, HOBO_DRAW_SCALE, HOBO_DRAW_SCALE);
+	float sc = mount_t >= 0.0f ? HOBO_DRAW_SCALE + (1.0f - HOBO_DRAW_SCALE) * (mount_t / anim_length(a_jump)) : HOBO_DRAW_SCALE; /* to the riding scale 1 */
+	Mtx_Scale(&model, sc, sc, sc);
 	Mtx_Multiply(&mv, view, &model);
 	render_mesh(skel_mesh(pet), &mv);
 }
@@ -248,4 +273,5 @@ void hobo_place(float x, float y, float z, float yaw)
 	h.x = x; h.z = z; h.y = y;
 	ground_height(h.x, h.z, y + 50.0f, &h.y);
 	riding = false; /* a scene left him on the ground: he runs back and hops on */
+	mount_t = -1.0f;
 }
