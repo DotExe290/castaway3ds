@@ -50,6 +50,9 @@ Read this before tracing anything again. Wii addresses are `main.dol` (Ghidra). 
 - chr_mot_pet.bin set 000 = Hobo (monkey Saru01, kind2), 20 clips, no root motion (clip = motion id, FUN_8003e360).
   Filmed: 0-2 / 14-19 standing variants, 3 walk, 6/8/10 lying or curled, 7/16 jumps, 11 leap onto a trunk,
   12 hang/climb on the trunk (loop), 13 come down off the trunk. Set 001 = dog (unused).
+- Hobo on Aidan's back (scenes 0004/0005/7105 Mdl tracks): attached to Aidan bone 43 chr_01_Bone01 (bone 16 = Bip01
+  Head in 7105 cut 3), identity local keys, pet clip 0, scale 1. Aidan's chr01/kind0: 24 texture names but the last
+  mouth frame is texture 24 (25 files) - load the max frame index + 1.
 - Coconut thrown by Hobo: FUN_8014ee70 (gravity, monkey voice sound 71), slots managed by FUN_8014fad4 (10).
   Hobo climb state code: not found yet (try FUN_801519e0 / FUN_80153680). FUN_801500ac = generic animal AI.
 
