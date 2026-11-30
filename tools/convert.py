@@ -726,7 +726,8 @@ STAGE_OBJECTS = {"bush01": 11, "bush02": 12, "lowyashi01": 13, "lowyashi02": 14,
 # Ground shadows that follow the sun: model entry + its ZAB (Dummy bones sweep the shadow parts across 200 frames, longest
 # at frames 0/199 and shortest at ~100, i.e. sunrise -> noon -> sunset). Drawn animated, not baked (source/sunshadow.c).
 BUSH_HULL_SCALE = 0.5  # 3DS: bushes / small trees block within half their hull radius
-WALKTHROUGH_BUSHES = ("bush01", "bush02")  # user: the small bushes are walked through (rustle + PC_ACT_GRASS)
+# user: the small bushes and the bush-height minitrees (~27 tall) are walked through (rustle + PC_ACT_GRASS)
+WALKTHROUGH_BUSHES = ("bush01", "bush02", "minitree01", "minitree02", "minitree03", "minitree04")
 SUN_SHADOWS = {"treeshdw01": (30, 69), "yashisdw01": (33, 70), "yashisdw02": (34, 71)}
 
 # Item tables in main.dol (CkyEventManager / item manager):

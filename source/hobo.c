@@ -30,7 +30,17 @@ static Anim *a_idle, *a_walk, *a_run, *a_leap, *a_climb, *a_down;
 #define FETCH_TRUNK     3.0f  /* clings this far out from the trunk centre */
 #define FETCH_BELOW     8.0f  /* stops this far under the coconut */
 enum { F_NONE, F_RUN, F_LEAP, F_CLIMB, F_DOWN };
-static struct { int st, item; float tx, tz, top, v, climb; } fe;
+#define FETCH_FIND_TRUNK 40.0f /* the palm's trunk hull is looked for this far from the coconut */
+/* The trunk as a line (palms lean): through the hull's middle (mx, my, mz) and the coconut (tx, ty, tz), so Hobo
+ * climbs along it instead of straight up under the coconut (user: he floated beside the trunk; video 8:22 shows him
+ * pressed to it). */
+static struct { int st, item; float tx, ty, tz, mx, my, mz, top, v, climb; } fe;
+static void trunk_at(float y, float *x, float *z)
+{
+	float k = fe.ty != fe.my ? (y - fe.my) / (fe.ty - fe.my) : 0.0f;
+	*x = fe.mx + (fe.tx - fe.mx) * k;
+	*z = fe.mz + (fe.tz - fe.mz) * k;
+}
 static struct { float x, y, z, yaw, t; const Anim *cur; } h;
 
 bool hobo_load(void)
@@ -68,7 +78,10 @@ bool hobo_fetch(int item)
 	if (fe.st != F_NONE || !items_still_hung(item)) return false;
 	float p[3];
 	items_hung_pos(item, p);
-	fe.st = F_RUN; fe.item = item; fe.tx = p[0]; fe.tz = p[2]; fe.top = p[1] - FETCH_BELOW; fe.v = 0.0f; fe.climb = 0.0f;
+	fe.st = F_RUN; fe.item = item; fe.tx = p[0]; fe.ty = p[1]; fe.tz = p[2]; fe.top = p[1] - FETCH_BELOW; fe.v = 0.0f; fe.climb = 0.0f;
+	float hull[4];
+	if (objcol_nearest(p[0], p[2], FETCH_FIND_TRUNK, hull)) { fe.mx = hull[0]; fe.mz = hull[1]; fe.my = (hull[2] + hull[3]) / 2; }
+	else { fe.mx = p[0]; fe.mz = p[2]; fe.my = p[1]; } /* no hull: straight up under the coconut */
 	return true;
 }
 
@@ -76,7 +89,9 @@ bool hobo_fetch(int item)
 static bool fetch_update(void)
 {
 	bool knocked = false;
-	float dx = fe.tx - h.x, dz = fe.tz - h.z, d = sqrtf(dx * dx + dz * dz);
+	float bx, bz;
+	trunk_at(h.y + fe.climb, &bx, &bz); /* the trunk at his height */
+	float dx = bx - h.x, dz = bz - h.z, d = sqrtf(dx * dx + dz * dz);
 	if (fe.st == F_RUN) {
 		if (d > 0.01f) h.yaw += wrap(atan2f(dx, dz) - h.yaw) * HOBO_TURN_BLEND;
 		if (d > FETCH_TRUNK + 1.0f) {
@@ -99,6 +114,10 @@ static bool fetch_update(void)
 		fe.v -= FETCH_FALL_ACC;
 		fe.climb += fe.v;
 		if (fe.climb <= 0.0f) { fe.climb = 0.0f; fe.st = F_NONE; h.cur = a_idle; h.t = 0.0f; }
+	}
+	if (fe.st == F_CLIMB || fe.st == F_DOWN) { /* held against the trunk at his height, facing it */
+		trunk_at(h.y + fe.climb, &bx, &bz);
+		h.x = bx - sinf(h.yaw) * FETCH_TRUNK; h.z = bz - cosf(h.yaw) * FETCH_TRUNK;
 	}
 	h.t += 1.0f / 30.0f;
 	skel_pose(pet, h.cur, h.t, h.cur == a_run || h.cur == a_climb);

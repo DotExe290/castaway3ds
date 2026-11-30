@@ -142,6 +142,7 @@ enum { CLIMB_NONE, CLIMB_UP, CLIMB_DOWN };
 bool climb_load(Skel *player);
 int climb_action(float px, float py, float pz, float yaw);
 bool climb_active(void);
+bool climb_dropping(void); /* a ledge / wall drop is playing */
 int climb_cam_lock(void);
 void climb_cam_offset(float o[3]);
 int climb_press(float px, float py, float pz, float yaw);
@@ -230,6 +231,7 @@ bool ground_load(const char *path);
 bool ground_height(float x, float z, float from_y, float *out_y);
 u32 ground_attr(float x, float z, float from_y); /* COL_base surface code (beach sand 9, grass 4, ...), 0 if none */
 bool objcol_load(const char *path);
+bool objcol_nearest(float x, float z, float max_d, float out[4]); /* {x, z, y_min, y_max} */
 void objcol_push(float *x, float *z, float y, float r);
 
 /* menu.c */

@@ -160,6 +160,7 @@ int climb_action(float px, float py, float pz, float yaw)
 }
 
 bool climb_active(void) { return c.st != ST_NONE; }
+bool climb_dropping(void) { return c.st == ST_DROP; }
 /* the wall climb and the high ledges: the camera swings round and stays (main.c). 1 = behind Aidan, -1 = in front
  * (high drops: from behind, the cliff top would block the view as he goes over) */
 int climb_cam_lock(void)

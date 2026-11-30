@@ -106,6 +106,10 @@ romfs/         Converted data (generated, git-ignored)
 - **First person:** the hand and "Coconut Tree" plate sit on the tree on screen and follow it a little past the aim before letting go.
 - **Cutscene mouths:** Aidan's last mouth frame now loads (it drew untextured, which flickered on his face).
 - **Climbing:** ledge climbs and drops always land past the edge (no more sliding back down after a far climb, or standing stuck in the ground after a drop); the climb prompt also shows right up against a ledge.
+- **Walk-through plants:** the bush-height small trees (minitree01-04) now pass through and sway like the bushes; the rustle is at half volume.
+- **Hobo up a palm:** climbs along the (leaning) trunk, pressed against it, instead of straight up beside it.
+- **High ledge drops:** the camera rises over the cliff top and tilts down instead of being blocked by the wall.
+- **ZR tab** laid out exactly like the ZL tab on the mirrored art.
 - **Night on the touch screen:** the whole status screen darkens under a night-blue veil with the island's light, sunsets included.
 
 ### 2026-12-01

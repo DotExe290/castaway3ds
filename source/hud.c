@@ -301,8 +301,12 @@ void hud_badge_draw(bool first_person, bool pressed)
 /* Top-right mirror of the ZL tab (user): "ZR > running legs" for the hold-to-sprint button, gold while held. */
 void hud_sprint_draw(bool pressed)
 {
-	float lx = badge_base("ZR", 400.0f - BADGE_W + 3.0f, true, pressed) + 3.0f, cy = BADGE_CY;
-	u32 c = pressed ? C2D_Color32(0xf0, 0xb0, 0x20, 255) : C2D_Color32(255, 255, 255, 255);
+	/* the ZL tab's exact layout (text, arrow, a 15 px icon centred 8 px past the arrow), right-aligned with the same
+	 * 3 px margin on the mirrored panel */
+	float w = font_width("ZR", 0.5f) + 2.0f + 5.0f + 8.0f + 7.5f;
+	float ex = badge_base("ZR", 400.0f - 3.0f - w, true, pressed) + 8.0f, cy = BADGE_CY; /* icon centre, as the eye's */
+	u32 c = pressed ? C2D_Color32(0xf0, 0xb0, 0x20, 255) : C2D_Color32(255, 255, 255, 255); /* gold while held */
+	float lx = ex - 6.0f; /* the runner's 12 px box centred on the eye's spot */
 	C2D_DrawCircleSolid(lx + 8.0f, cy - 5.0f, 0.93f, 1.8f, c);                              /* head */
 	C2D_DrawLine(lx + 7.5f, cy - 3.0f, c, lx + 5.5f, cy + 2.0f, c, 1.8f, 0.93f);            /* leaning body */
 	C2D_DrawLine(lx + 5.5f, cy + 2.0f, c, lx + 9.0f, cy + 4.0f, c, 1.6f, 0.93f);            /* front thigh */

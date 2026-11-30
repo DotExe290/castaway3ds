@@ -1,4 +1,4 @@
-/* The small bushes (Stage/Area00.bin bush01 / bush02 at their OBJSET markers; tools/convert.py stage_objects writes
+/* The small bushes (Stage/Area00.bin bush01 / bush02 and the bush-height minitree01-04 at their OBJSET markers; tools/convert.py stage_objects writes
  * romfs:/stage/bush_<name>.cskn + .bin {world[12], touch radius from the OBJCOL_ hull}). User request: Aidan walks
  * through them; a bush he moves into rustles (PC_ACT_GRASS, the game's moving-through-grass sound) and sways.
  * shortcut: the stage has no bush sway animation (its ZABs are the island, the rolling log and the sun shadows), so the
@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define BUSH_KINDS   2
+#define BUSH_KINDS   6 /* = tools/convert.py WALKTHROUGH_BUSHES */
 #define SWAY_ANGLE   0.18f  /* radians at full kick */
 #define SWAY_SPEED   11.0f  /* rad / s of the wobble */
 #define SWAY_DECAY   0.93f  /* per frame */
@@ -22,7 +22,7 @@ static Sound *snd;
 
 bool bush_load(void)
 {
-	static const char *names[BUSH_KINDS] = { "bush01", "bush02" };
+	static const char *names[BUSH_KINDS] = { "bush01", "bush02", "minitree01", "minitree02", "minitree03", "minitree04" };
 	char p[64], t[64];
 	for (int k = 0; k < BUSH_KINDS; k++) {
 		snprintf(p, sizeof(p), "romfs:/stage/bush_%s.cskn", names[k]);
@@ -53,7 +53,7 @@ void bush_update(float x, float z, float dx, float dz)
 			float ox = x - b->w[3], oz = z - b->w[11];
 			bool in = ox * ox + oz * oz < b->r * b->r;
 			if (in && moving) {
-				if (!b->inside && snd) sound_play(snd, GRASS_CH, false, 1.0f); /* once per entry */
+				if (!b->inside && snd) sound_play(snd, GRASS_CH, false, 0.5f); /* once per entry; half volume (user: too loud) */
 				b->amp = 1.0f;
 				float l = sqrtf(dx * dx + dz * dz);
 				b->ax = dz / l; b->az = -dx / l; /* tilt about the axis across his step */

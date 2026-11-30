@@ -7,6 +7,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#ifdef DEBUG_MEM
+#include <malloc.h>
+#endif
 
 /* GPU (linear) memory: the default 32 MB ran out once the stage, trees, items, Hobo and a cutscene were all resident
  * (cutscene models and sea textures failed to load: black scenes, white water). The app region has ~96 MB and the
@@ -553,22 +556,29 @@ static void game_draw(void)
 	if (!f_init || fp_blend > 0.0f || (fabsf(tx - fx_) + fabsf(tz - fz_)) > 30.0f) { fx_ = tx; fy_ = ty; fz_ = tz; f_init = true; } /* teleports snap */
 	fx_ += (tx - fx_) * CAM_FOLLOW; fy_ += (ty - fy_) * CAM_FOLLOW; fz_ += (tz - fz_) * CAM_FOLLOW;
 	const struct { float x, y, z; } fc = { fx_, fy_, fz_ };
-	float boom = 0.0f;
+	float boom = 0.0f, rise = 0.0f;
+	bool dropping = climb_dropping();
 	for (int i = 1; i <= CAM_PROBES; i++) {
 		float f = (float)i / CAM_PROBES, d = -CAM_OFS_Z * f + CAM_PAD, gy;
 		float gx = fc.x + sinf(cam_yaw) * d, gz = fc.z + cosf(cam_yaw) * d;
-		if (!ground_height(gx, gz, fc.y + 1000.0f, &gy) || gy > fc.y + CAM_OFS_Y - CAM_CLEAR) break;
+		if (!ground_height(gx, gz, fc.y + 1000.0f, &gy)) break;
+		float over = gy - (fc.y + CAM_OFS_Y - CAM_CLEAR);
+		if (over > 0.0f && !dropping) break;
+		if (over > rise) rise = over; /* dropping: keep the boom, lift the eye over the cliff top instead (user) */
 		boom = f;
 	}
 	if (boom < CAM_MIN_BOOM) boom = CAM_MIN_BOOM;
+	static float cam_rise; /* eased, so the camera settles back down after the drop */
+	cam_rise += (rise - cam_rise) * CAM_FOLLOW;
 #ifdef DEBUG_HOBO_CLIPS
 	pc_alpha_dbg_hide = true; /* Aidan hidden: Hobo stands in his place */
 #endif
 	float pc_alpha = (boom - CAM_FADE_TO) / (CAM_FADE_FROM - CAM_FADE_TO);
 	pc_alpha = pc_alpha < 0.0f ? 0.0f : pc_alpha > 1.0f ? 1.0f : pc_alpha;
-	C3D_FVec eye = FVec3_New(fc.x + sinf(cam_yaw) * -CAM_OFS_Z * boom, fc.y + CAM_OFS_Y, fc.z + cosf(cam_yaw) * -CAM_OFS_Z * boom);
+	C3D_FVec eye = FVec3_New(fc.x + sinf(cam_yaw) * -CAM_OFS_Z * boom, fc.y + CAM_OFS_Y + cam_rise, fc.z + cosf(cam_yaw) * -CAM_OFS_Z * boom);
 	float hx = fc.x - eye.x, hz = fc.z - eye.z, hl = sqrtf(hx * hx + hz * hz);
-	C3D_FVec at = FVec3_New(eye.x + hx / hl * cosf(CAM_PITCH), eye.y + sinf(CAM_PITCH), eye.z + hz / hl * cosf(CAM_PITCH));
+	float pitch = CAM_PITCH - atan2f(cam_rise, hl); /* lifted: tilt down by as much, so Aidan stays in view */
+	C3D_FVec at = FVec3_New(eye.x + hx / hl * cosf(pitch), eye.y + sinf(pitch), eye.z + hz / hl * cosf(pitch));
 
 	if (fp_blend > 0.0f) { /* eye at the head bone, posed with Aidan's position and facing; eased glide */
 		float hb[3] = { 0.0f, CAM_OFS_Y, 0.0f };
@@ -657,6 +667,10 @@ overlay:
 		rain_draw();
 		hud_badge_draw(fp, zl_held);
 		hud_sprint_draw(zr_held);
+#ifdef DEBUG_MEM /* free memory during play (menu error after idling: watch which pool runs down) */
+		{ char m[64]; snprintf(m, sizeof(m), "linear %lu KB  heap %lu KB", (unsigned long)(linearSpaceFree() / 1024), (unsigned long)(mallinfo().fordblks / 1024));
+		  font_draw(m, 4, 224, 0.95f, 0.5f, C2D_Color32(0, 255, 0, 255)); }
+#endif
 #ifdef AUTOSTART_LOG
 		{ extern void log_debug(char *, int); char m[96], m2[160]; log_debug(m, sizeof(m)); snprintf(m2, sizeof(m2), "%s pc %.0f %.1f %.0f ca %d", m, pc.x, pc.y, pc.z, climb_action(pc.x, pc.y, pc.z, pc.yaw)); font_draw(m2, 4, 224, 0.95f, 0.45f, C2D_Color32(255, 255, 0, 255)); }
 #endif
