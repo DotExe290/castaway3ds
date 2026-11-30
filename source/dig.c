@@ -99,7 +99,14 @@ bool dig_start(int i)
 	if (!icons) icons = C2D_SpriteSheetLoad("romfs:/ui/p_icons.t3x");
 	if (!sand_rgba) sand_rgba = read_file("romfs:/ui/dig_sand.bin", &n);
 	if (!brush) brush = read_file("romfs:/ui/dig_brush.bin", &n);
-	if (!art || !icons || !sand_rgba || !C3D_TexInit(&sand_tex, TEX_W, TEX_H, GPU_RGBA8)) return false;
+	if (!art || !icons || !sand_rgba || !C3D_TexInit(&sand_tex, TEX_W, TEX_H, GPU_RGBA8)) {
+#ifdef DEBUG_MEM /* say which part failed (dig refused to start, user) */
+		static char why[96];
+		snprintf(why, sizeof(why), "Dig failed: art %d icons %d sand %d tex; linear free %lu KB", art != NULL, icons != NULL, sand_rgba != NULL, (unsigned long)(linearSpaceFree() / 1024));
+		ui_say_text(why);
+#endif
+		return false;
+	}
 	C3D_TexSetFilter(&sand_tex, GPU_LINEAR, GPU_LINEAR);
 	memset(sand_tex.data, 0, sand_tex.size);
 	memset(alpha, 255, sizeof(alpha));

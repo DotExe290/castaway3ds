@@ -698,7 +698,9 @@ overlay:
 		  font_draw(m, 4, 212, 0.95f, 0.5f, C2D_Color32(255, 255, 0, 255)); }
 #endif
 #ifdef DEBUG_MEM /* free memory during play (menu error after idling: watch which pool runs down) */
-		{ char m[64]; snprintf(m, sizeof(m), "linear %lu KB  heap %lu KB", (unsigned long)(linearSpaceFree() / 1024), (unsigned long)(mallinfo().fordblks / 1024));
+		{ extern u32 __ctru_heap_size; struct mallinfo mi = mallinfo(); char m[96];
+		  snprintf(m, sizeof(m), "linear free %lu KB   heap used %lu / %lu KB", (unsigned long)(linearSpaceFree() / 1024),
+		           (unsigned long)(mi.uordblks / 1024), (unsigned long)(__ctru_heap_size / 1024));
 		  font_draw(m, 4, 224, 0.95f, 0.5f, C2D_Color32(0, 255, 0, 255)); }
 #endif
 #ifdef AUTOSTART_LOG
