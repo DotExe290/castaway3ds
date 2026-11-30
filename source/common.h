@@ -81,6 +81,7 @@ void sunshadow_draw(const C3D_Mtx *view, const float sky_w[4]);
 /* hobo.c */
 bool hobo_load(void);
 void hobo_start(float px, float py, float pz, float pyaw);
+void hobo_place(float x, float y, float z, float yaw); /* exactly there (after a scene) */
 bool hobo_update(float px, float pz); /* true = knocked a coconut loose this frame */
 void hobo_pos(float out[3]);
 void hobo_draw(const C3D_Mtx *view);
@@ -171,8 +172,10 @@ bool pause_open(void); /* loads the menu art; false if it could not */
 bool pause_open_items(void); /* same, straight to the Items page */
 bool pause_open_make(void);  /* ... the Make Tools categories */
 bool pause_open_save(void);  /* ... the menu with Save selected */
-enum { PAUSE_OPEN, PAUSE_CLOSED, PAUSE_QUIT };
+enum { PAUSE_OPEN, PAUSE_CLOSED, PAUSE_QUIT, PAUSE_LOAD };
 int pause_update(u32 down); /* PAUSE_OPEN while up */
+bool pause_open_load(void);   /* title screen Load: the save list in load mode */
+int pause_load_slot(void);    /* after PAUSE_LOAD: the slot to load (1..) */
 bool pause_open_fire(void);   /* the Kindling menu (CysPauseFire), opened at the campfire */
 int pause_fire_request(void); /* after it closes: fire-starting minigame to start (0 / 1), else -1 */
 /* main.c: the camp fire for the Kindling menu */
@@ -238,7 +241,8 @@ void scene_unload(void); /* frees the scene's models (call when play resumes: th
 bool scene_update(float dt);
 void scene_set_extra(void (*fn)(const C3D_Mtx *view)); /* draw game objects with the stage */
 void scene_set_sky(const float w[4]); /* time-of-day sky weights for in-game scenes */
-bool scene_actor_pos(int kind, float out[3], float *yaw); /* character kind 0 Aidan / 2 Hobo in the current cut */
+bool scene_actor_pos(int kind, float out[3], float *yaw);
+void scene_skip_to_end(void); /* debug: to the last frame of the last cut */ /* character kind 0 Aidan / 2 Hobo in the current cut */
 void scene_draw(C3D_RenderTarget *top, const Mesh *stage, const Mesh *objs); /* objs: placed trees and shadows, may be NULL */
 const char *scene_subtitle(void);
 int scene_subtitle_speaker(void);

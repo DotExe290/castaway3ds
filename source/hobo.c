@@ -186,3 +186,11 @@ int hobo_debug_clips(float px, float py, float pz, float cam_yaw)
 	return k;
 }
 #endif
+
+/* Hobo exactly at (x, z) facing yaw, on the ground (where a scene leaves him). */
+void hobo_place(float x, float y, float z, float yaw)
+{
+	hobo_start(x, y, z, yaw);
+	h.x = x; h.z = z; h.y = y;
+	ground_height(h.x, h.z, y + 50.0f, &h.y);
+}

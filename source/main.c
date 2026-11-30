@@ -332,8 +332,12 @@ static void game_update(u32 down, u32 held)
 		else ui_say(MSG_TOO_COLD);
 		return;
 	}
-	if (pu.phase == PU_OFF && a_press && log_is_down() && in_evbox(1, pc.x, pc.y, pc.z)) { /* the campfire: Kindling */
-		paused = pause_open_fire();
+	if (pu.phase == PU_OFF && a_press && log_is_down() && in_evbox(1, pc.x, pc.y, pc.z)) {
+		/* "If you press A at a campfire that has gone out, and if you have a fire starter, you can light the fire."
+		 * (TextLink 0 #53): the Lighter is a Key Item, always carried after the start ("You got Key Item: Lighter!").
+		 * Otherwise the campfire menu (fuel, or another fire starter). */
+		if (!camp_lit && camp_fuel) { camp_lit = true; sound_play(snd_item[ITEM_EV_PICK], CH_ITEM, false, 1.0f); }
+		else paused = pause_open_fire();
 		return;
 	}
 	if (pu.phase == PU_OFF && a_press && dig_near(pc.x, pc.z) >= 0 && dig_start(dig_near(pc.x, pc.z))) { /* dig spot */
@@ -575,6 +579,7 @@ static void game_draw(void)
 	Mtx_LookAt(&view, eye, at, FVec3_New(0, 1, 0), false);
 
 	C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
+	if (paused) goto overlay; /* the pause menu covers the whole top screen: no island under it (frame rate) */
 	C3D_FrameDrawOn(top);
 	render_begin3d(&proj);
 	float sky_w[4];
@@ -628,6 +633,7 @@ static void game_draw(void)
 	}
 	render_set_light((const float[3]){ 1.0f, 1.0f, 1.0f });
 
+overlay:
 	C2D_Prepare();
 	C2D_SceneBegin(top);
 	if (paused) pause_draw();
@@ -797,12 +803,12 @@ bool game_slot_info(int slot, u32 *ms, int *day, float st[STAT_COUNT])
 }
 
 /* New game state, then the saved one on top. False (and a fresh game) if the file is missing or doesn't match. */
-static bool game_load(void)
+static bool game_load(int want) /* want: slot 1..SAVE_SLOTS, 0 = the newest */
 {
 	game_start();
 	ui_start_reset(ui_start_count()); /* no start tutorials when continuing */
 	scene1_done = scene2_done = true; /* shortcut: not in the save yet; a loaded game is past scenes 0001 / 0002 */
-	int slot = newest_slot();
+	int slot = want ? want : newest_slot();
 	char path[64];
 	if (!slot) return false;
 	save_last = slot;
@@ -841,13 +847,18 @@ static bool scene_finish(void) /* true = back to play */
 	if (was == 10) { log_set_down(true); if (scene_load("0005")) { scene_ingame = 5; return false; } }
 	if (was == 5) rain_set(true); /* after "This is the same beach we washed up on!" it rains (reference video 25:00) */
 	if (was == 5 && scene_load("0006")) { scene_ingame = 6; return false; }
+	/* play resumes where the scene leaves Aidan (kind 0) and Hobo (kind 2), on the ground under them */
 	float p[3], yaw;
-	if (was == 6 && scene_actor_pos(0, p, &yaw)) {
+	if (scene_actor_pos(0, p, &yaw)) {
 		float gy;
 		pc.x = p[0]; pc.z = p[2]; pc.yaw = yaw;
 		pc.y = ground_height(p[0], p[2], p[1] + 20.0f, &gy) ? gy : p[1];
 		cam_yaw = pc.yaw + TWO_PI / 2;
-		hobo_start(pc.x, pc.y, pc.z, pc.yaw);
+		float hp[3], hy;
+		if (scene_actor_pos(2, hp, &hy)) {
+			float hg;
+			hobo_place(hp[0], ground_height(hp[0], hp[2], hp[1] + 20.0f, &hg) ? hg : hp[1], hp[2], hy);
+		} else hobo_start(pc.x, pc.y, pc.z, pc.yaw);
 	}
 	scene_unload();
 	sound_play(amb_beach, CH_AMB_BEACH, true, AMB_GAME_VOL); /* the scene stopped its channels, ambience included */
@@ -976,6 +987,7 @@ int main(void)
 	}
 
 	State st = ST_TITLE;
+	bool loading = false; /* the Load list is up over the title */
 	int scene_idx = 0;
 #if !defined(AUTOSTART_GAME) && !defined(AUTOSTART_SCENE) && !defined(AUTOSTART_OPTIONS)
 	konami_splash();
@@ -1059,7 +1071,7 @@ int main(void)
 	{ extern void dig_debug_pos(float *x, float *z); dig_debug_pos(&pc.x, &pc.z); ground_height(pc.x, pc.z, pc.y + 200.0f, &pc.y); }
 #endif
 #ifdef AUTOSTART_LOADGAME /* debug: start by loading the save */
-	game_load();
+	game_load(0);
 #endif
 #ifdef AUTOSTART_NEAR_ITEM /* debug: skip the start messages and stand next to the beach water bottle (26, -2) */
 	ui_start_reset(ui_start_count());
@@ -1092,13 +1104,21 @@ int main(void)
 		u32 down = hidKeysDown(), held = hidKeysHeld();
 
 		if (st == ST_TITLE) {
-			int m = menu_update(down, 1.0f / 30.0f);
-			if (m == MENU_LOAD) { game_load(); st = ST_GAME; }
+			int m = -1;
+			if (loading) { /* the Load list owns the input; the title waits under it */
+				int r = pause_update(down);
+				if (r) loading = false;
+				if (r == PAUSE_LOAD) { game_load(pause_load_slot()); st = ST_GAME; }
+				else if (r) menu_start(); /* backed out: the title again */
+				down = 0;
+			} else m = menu_update(down, 1.0f / 30.0f);
+			if (m == MENU_LOAD) loading = pause_open_load(); /* the slot list (Load / Survival) */
 			if (m == 0) { scene_idx = 0; intro_fade = 1.0f; st = scene_load(opening[0]) ? ST_SCENE : ST_GAME; if (st == ST_GAME) game_start(); }
 			if (down & KEY_START) break;
 		} else if (st == ST_SCENE) {
 			/* START skips the current scene (3DS convenience; the Wii skip input is not ported yet) */
 			if (!scene_ingame && skip_pressed(down)) { scene_unload(); game_start(); st = ST_GAME; } /* 3DS: skip the whole opening */
+			else if (scene_ingame && (down & KEY_SELECT) && !xf_to) { scene_skip_to_end(); xf_to = -1; } /* debug for now: SELECT skips an in-game scene */
 #ifdef AUTOSTART_FREEZE
 			else if (!scene_update(0.0f)) {
 #else
@@ -1195,7 +1215,10 @@ int main(void)
 		camp_set(scene4_done, log_is_down(), camp_lit); /* the camp pieces by story step (camp.c) */
 		audio_update();
 		C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
-		if (st == ST_TITLE) menu_draw(top, bottom);
+		if (st == ST_TITLE) {
+			menu_draw(top, bottom);
+			if (loading) { C2D_SceneBegin(top); pause_draw(); }
+		}
 		else if (st == ST_SCENE) scene_frame(scene_ingame || strcmp(opening[scene_idx], "0000") == 0);
 		else game_draw();
 		if (xfade > 0.0f && st != ST_TITLE) {

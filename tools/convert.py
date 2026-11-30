@@ -525,7 +525,8 @@ PAUSE_SCREENS = {  # sheet name -> groups drawn together
     "p_make": [42, 43, 44, 46, 47, 48, 49],         # MAKE title, category tabs, recipe frames, bag rows, MAKE button
 }
 PAUSE_MAKE_TITLE = 15  # group 6 TPL index of PM_TITLE_MAKE02 ("Make Tools")
-PAUSE_FIRE_TITLE = 3   # group 6 TPL index of F_TITLE_FIRE ("Kindling")
+PAUSE_FIRE_TITLE = 3   # group 6 TPL index of F_TITLE_FIRE ("Campfire")
+PAUSE_KEY_TITLE = 16   # group 6 TPL index of PT_TITLE_TREASU ("Key Items")
 CONTEXT_ICONS = (0, 13, 19, 11, 17)  # A button, grab hand (pick up), palm (shake), monkey (Hobo), figure (climb)
 HUD_BUTTON_GROUPS = (9, 10, 12)  # touch buttons: Items, Make Tools, Save
 PAUSE_TITLE_KEEP = {"P_TITLE_DODAI_1", "P_TITLE_DODAI_2", "P_TITLE_MENU", "P_WAKU01_OFF_01", "P_WAKU01_OFF_02"}
@@ -628,13 +629,14 @@ def pause_assets():
                 els.append((k.get(12, 0), e["name"], img, nf, bool(k), gi, k.get(8, 0) / 2, k.get(9, 0) / 2,
                             k.get(6, 0) / 2, k.get(7, 0) / 2, k.get(14, 1), k.get(15, 1), k.get(24, 255), k.get(16, 0),
                             e["keys"][0].get(8, 0) / 2 if e["keys"] else 0, len(e["keys"])))
-        if name == "p_item":  # Kindling (CysPauseFire): group 6 F_TITLE_FIRE where the bag's PI_TITLE_ITEM sits, hidden
+        if name == "p_item":  # Campfire (CysPauseFire) / Key Items titles: group 6 TPLs where the bag's PI_TITLE_ITEM sits, hidden
             g6 = wiiarc.parse(d, gs[6][1])
             t6 = wiiarc.parse(d, [o for _, o, _ in g6 if d[o:o + 4] == b"WII\0"][0])
-            w, h, _, px = list(tpl.images(d, t6[PAUSE_FIRE_TITLE][1]))[0]
-            images.append(_half(w, h, px))
             ti = next(e for e in els if e[1] == "PI_TITLE_ITEM")
-            els.append(ti[:1] + ("F_TITLE_FIRE", len(images) - 1, 1, False) + ti[5:8] + (w / 4, h / 4) + ti[10:])
+            for tname, tix in (("F_TITLE_FIRE", PAUSE_FIRE_TITLE), ("PT_TITLE_TREASU", PAUSE_KEY_TITLE)):
+                w, h, _, px = list(tpl.images(d, t6[tix][1]))[0]
+                images.append(_half(w, h, px))
+                els.append(ti[:1] + (tname, len(images) - 1, 1, False) + ti[5:8] + (w / 4, h / 4) + ti[10:])
         if name == "p_make":  # group 42's own title frame 0 is untranslated: the ENG title is group 6 PM_TITLE_MAKE02
             g6 = wiiarc.parse(d, gs[6][1])
             t6 = wiiarc.parse(d, [o for _, o, _ in g6 if d[o:o + 4] == b"WII\0"][0])
@@ -700,7 +702,8 @@ def pause_assets():
         p = c.index(anchor)
         return [w.decode("latin1") for w in c[p:p + 400].split(b"\0") if w][:n]
     words = cstr(b"No Data\0Day %3d\0", 4) + cstr(b"Aidan\0Lucy\0", 1) + [cstr(b"OK to save data?\0", 4)[i] for i in (0, 1, 3)] + cstr(b"Gorilla\0Yes\0", 3)[1:] \
-            + cstr(b"Back\0\0OK\0\0Arrange\0", 2)[::-1] + cstr(b"Shelf\0Close\0", 2)[1:]  # hint bar: OK, Back, Close
+            + cstr(b"Back\0\0OK\0\0Arrange\0", 2)[::-1] + cstr(b"Shelf\0Close\0", 2)[1:] \
+            + [cstr(b"OK to save data?\0", 5)[i] for i in (2, 4)]  # hint bar: OK, Back, Close; then load: ask, Loading.
     with open(os.path.join(OUT, "ui", "save.txt"), "w", encoding="latin1") as f:
         f.write("\n".join(w.replace("\n", "|") for w in words) + "\n")
     return {n: len(g) for n, g in PAUSE_SCREENS.items()}, RECIPE_COUNT, len(icons)

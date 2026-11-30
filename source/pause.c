@@ -22,7 +22,7 @@ typedef struct { char name[16]; s32 image; u16 frames, visible, group, keys; flo
 typedef struct { C2D_SpriteSheet sheet; El *el; int n; } Lay;
 
 #define OX 40.0f /* (400 - 640 / 2) / 2: canvas centred on the top screen */
-enum { SCR_MAIN, SCR_ITEM, SCR_MAKE_CAT, SCR_MAKE_LIST, SCR_SAVE, SCR_SAVE_ASK, SCR_SAVING, SCR_FIRE };
+enum { SCR_MAIN, SCR_ITEM, SCR_MAKE_CAT, SCR_MAKE_LIST, SCR_SAVE, SCR_SAVE_ASK, SCR_SAVING, SCR_FIRE, SCR_KEY };
 #define SAVING_FRAMES 45
 #define BGM_CH 23
 #define WHITE C2D_Color32(255, 255, 255, 255)
@@ -36,8 +36,9 @@ static Lay lmain, litem, lmake, lbg, lsave;
 static Sound *bgm;
 static int sslot, ask_yes, saving_t, fire_req = -1; /* save list: selected slot 0..9, Yes highlighted, Saving window timer */
 static struct { bool has; u32 ms; int day; float st[4]; } info[SAVE_SLOTS];
-static char stext[13][64]; /* ui/save.txt */
-enum { ST_NODATA, ST_DAY, ST_SELECT, ST_SLOTFMT, ST_AIDAN, ST_ASK_SAVE, ST_ASK_OVER, ST_SAVING, ST_YES, ST_NO, ST_OK, ST_BACK, ST_CLOSE };
+static char stext[15][64]; /* ui/save.txt */
+static bool load_mode; static int load_slot; /* the title screen's Load (same list, "Load" title, loads a slot) */
+enum { ST_NODATA, ST_DAY, ST_SELECT, ST_SLOTFMT, ST_AIDAN, ST_ASK_SAVE, ST_ASK_OVER, ST_SAVING, ST_YES, ST_NO, ST_OK, ST_BACK, ST_CLOSE, ST_ASK_LOAD, ST_LOADING };
 static C2D_SpriteSheet icons;
 static int scr, tab, slot, cat, row, top_row;
 static float depth;
@@ -144,7 +145,7 @@ bool pause_load(void)
 	    !lay_load(&lbg, "p_bg") || !lay_load(&lsave, "p_save")) return false;
 	FILE *f = fopen("romfs:/ui/save.txt", "r");
 	if (f) {
-		for (int i = 0; i < 13 && fgets(stext[i], sizeof(stext[i]), f); i++) {
+		for (int i = 0; i < 15 && fgets(stext[i], sizeof(stext[i]), f); i++) {
 			stext[i][strcspn(stext[i], "\r\n")] = 0;
 			for (char *c = stext[i]; *c; c++) if (*c == '|') *c = '\n';
 		}
@@ -183,6 +184,18 @@ bool pause_open_fire(void) { if (!pause_open()) return false; scr = SCR_FIRE; sl
 int pause_fire_request(void) { int r = fire_req; fire_req = -1; return r; }
 bool pause_open_items(void) { if (!pause_open()) return false; scr = SCR_ITEM; slot = 0; return true; }
 bool pause_open_make(void) { if (!pause_open()) return false; scr = SCR_MAKE_CAT; cat = 0; return true; }
+/* Title screen Load (Load / Survival, group 62 LO_TITLE_SURVIV): pick a slot with data, "OK to load data?", then
+ * "Loading." and pause_update returns PAUSE_LOAD (slot from pause_load_slot). No menu music (the title's plays on). */
+bool pause_open_load(void)
+{
+	if (!pause_open()) return false;
+	sound_stop(BGM_CH);
+	if (bgm) { sound_free(bgm); bgm = NULL; }
+	load_mode = true;
+	save_open();
+	return true;
+}
+int pause_load_slot(void) { return load_slot; }
 bool pause_open_save(void) { if (!pause_open()) return false; tab = TAB_SAVE; save_open(); return true; }
 void pause_debug_screen(int s) { scr = s; tab = s ? TAB_MAKE : TAB_ITEM; cat = 3; row = top_row = 0; slot = 0; } /* AUTOSTART_PAUSE */
 
@@ -201,12 +214,16 @@ static int input(u32 down)
 			else if (tab == TAB_MAKE) { scr = SCR_MAKE_CAT; cat = 0; ui_sound(0); }
 			else if (tab == TAB_RETURN) { ui_sound(1); return PAUSE_CLOSED; }
 			else if (tab == TAB_SAVE) save_open();
+			else if (tab == TAB_TREASURE) { scr = SCR_KEY; slot = 0; ui_sound(0); } /* Key Items */
 			else ui_sound(3);
 		}
 	} else if (scr == SCR_SAVE) {
 		if (dy) { sslot = (sslot + dy + SAVE_SLOTS) % SAVE_SLOTS; ui_sound(2); }
-		if (down & KEY_B) { scr = SCR_MAIN; ui_sound(1); }
-		if (down & KEY_A) { scr = SCR_SAVE_ASK; ask_yes = 1; ui_sound(0); }
+		if (down & KEY_B) { ui_sound(1); if (load_mode) { load_mode = false; return PAUSE_CLOSED; } scr = SCR_MAIN; }
+		if (down & KEY_A) {
+			if (load_mode && !info[sslot].has) ui_sound(3);
+			else { scr = SCR_SAVE_ASK; ask_yes = 1; ui_sound(0); }
+		}
 	} else if (scr == SCR_SAVE_ASK) {
 		if (dx || dy) { ask_yes ^= 1; ui_sound(2); }
 		if (down & KEY_B) { scr = SCR_SAVE; ui_sound(1); }
@@ -215,13 +232,16 @@ static int input(u32 down)
 			else { scr = SCR_SAVE; ui_sound(1); }
 		}
 	} else if (scr == SCR_SAVING) {
-		if (++saving_t == SAVING_FRAMES) {
+		if (++saving_t == SAVING_FRAMES && load_mode) { load_mode = false; load_slot = sslot + 1; return PAUSE_LOAD; }
+		if (saving_t == SAVING_FRAMES) {
 			bool ok = game_save(sslot + 1);
 			ui_sound(ok ? 0 : 3);
 			if (!ok) ui_say_text("Couldn't save to the SD card.");
 			slots_read();
 			scr = SCR_SAVE;
 		}
+	} else if (scr == SCR_KEY) { /* Key Items: the Lighter (from the start) */
+		if (down & KEY_B) { scr = SCR_MAIN; ui_sound(1); }
 	} else if (scr == SCR_FIRE) {
 		int s = slot + dx + dy * 7;
 		if ((dx || dy) && s >= 0 && s < n_slots) { slot = s; ui_sound(2); }
@@ -324,6 +344,27 @@ static void draw_item(void)
 	}
 	if (slot < n_slots && cur) draw_img(litem.sheet, cur->image, slot_el[slot]->x + 10, slot_el[slot]->y + 10, cur->px, cur->py, 1, 1, 0, 1);
 	if (slot < inv_count()) text(item_name(inv_kind(slot)), 30, 210, 0.5f, INK); /* below the bag frame (bottom edge ~y 204) */
+}
+
+/* Key Items (PT_TITLE_TREASU title in the bag's frame): the Lighter.
+ * shortcut: the key-item list is the Lighter only (the only key item before the camp); the Wii's key-item store is
+ * not traced. */
+#define KIND_LIGHTER 341
+static void draw_key(void)
+{
+	for (int i = 0; i < litem.n; i++)
+		if (litem.el[i].group == 29 && litem.el[i].visible && strcmp(litem.el[i].name, "PI_TITLE_ITEM")) draw_el(&litem, &litem.el[i], 0, 1.0f);
+	draw_el(&litem, find(&litem, 29, "PT_TITLE_TREASU", 0), 0, 1.0f);
+	static const int g[] = { 30 };
+	draw_groups(&litem, g, 1);
+	const El *on = find(&litem, 32, NULL, 0), *cur = find(&litem, 33, NULL, 0);
+	if (n_slots) {
+		const El *s = slot_el[0];
+		if (on) draw_img(litem.sheet, on->image, s->x, s->y, on->px, on->py, 1, 1, 0, 1);
+		icon(KIND_LIGHTER, s->x, s->y, 1.0f, 1.0f);
+		if (cur) draw_img(litem.sheet, cur->image, s->x + 10, s->y + 10, cur->px, cur->py, 1, 1, 0, 1);
+	}
+	text(item_name(KIND_LIGHTER), 30, 210, 0.5f, INK);
 }
 
 static void draw_make_cat(void)
@@ -488,8 +529,15 @@ static void slot_line(int i, float y, bool open)
 
 static void draw_save(void)
 {
-	static const int g[] = { 62, 67, 68, 66, 64, 63 };
-	draw_groups(&lsave, g, 6);
+	static const int g[] = { 67, 68, 66, 64, 63 };
+	draw_groups(&lsave, g, 5);
+	for (int i = 0; i < lsave.n; i++) /* group 62: the Save / Survival title, or Load / Survival in its place */
+		if (lsave.el[i].group == 62 && lsave.el[i].visible && !(load_mode && !strcmp(lsave.el[i].name, "SE_TITLE_SURVIV")))
+			draw_el(&lsave, &lsave.el[i], 0, 1.0f);
+	if (load_mode) {
+		const El *se = find(&lsave, 62, "SE_TITLE_SURVIV", 0), *lo = find(&lsave, 62, "LO_TITLE_SURVIV", 0);
+		if (se && lo) draw_img(lsave.sheet, lo->image, se->x, se->y, se->px, se->py, 1, 1, 0, 1);
+	}
 	draw_el(&lsave, find(&lsave, 65, NULL, 0), 0, 1);
 	int up = (sslot + SAVE_SLOTS - 1) % SAVE_SLOTS, dn = (sslot + 1) % SAVE_SLOTS;
 	slot_line(up, 55, false);
@@ -506,9 +554,9 @@ static void draw_save(void)
 		depth += 0.01f;
 		ui_window_box(80, 70, 240, 100, depth);
 		depth += 0.01f;
-		if (scr == SCR_SAVING) text(stext[ST_SAVING], 60, 84, 0.45f, WHITE);
+		if (scr == SCR_SAVING) text(stext[load_mode ? ST_LOADING : ST_SAVING], 60, 84, 0.45f, WHITE);
 		else {
-			const char *q = stext[info[sslot].has ? ST_ASK_OVER : ST_ASK_SAVE];
+			const char *q = stext[load_mode ? ST_ASK_LOAD : info[sslot].has ? ST_ASK_OVER : ST_ASK_SAVE];
 			text(q, 160 - font_width(q, 0.5f * 1.2f) / 2, 92, 0.5f, WHITE);
 			u32 on = C2D_Color32(0xff, 0xd8, 0x40, 255);
 			text(stext[ST_YES], 110, 128, 0.5f, ask_yes ? on : WHITE);
@@ -522,8 +570,9 @@ void pause_draw(void)
 	depth = 0.5f;
 	draw_bg();
 	if (scr == SCR_MAIN) { draw_info(); draw_main(); }
-	else if (scr >= SCR_SAVE && scr != SCR_FIRE) draw_save();
+	else if (scr >= SCR_SAVE && scr < SCR_FIRE) draw_save();
 	else if (scr == SCR_ITEM || scr == SCR_FIRE) draw_item();
+	else if (scr == SCR_KEY) draw_key();
 	else if (scr == SCR_MAKE_CAT) draw_make_cat();
 	else draw_make_list();
 	if (scr != SCR_SAVE_ASK && scr != SCR_SAVING) draw_hints();

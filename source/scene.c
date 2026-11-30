@@ -393,3 +393,13 @@ bool scene_actor_pos(int kind, float out[3], float *yaw)
 	}
 	return false;
 }
+
+/* Debug skip: jump to the last cut's end so the scene's final positions are what play resumes from. */
+void scene_skip_to_end(void)
+{
+	if (!cuts) return;
+	for (int guard = 0; guard < 64 && cuts[cut].next >= 0 && (u32)cuts[cut].next < ncuts; guard++) enter_cut(cuts[cut].next);
+	t = cuts[cut].dur - 0.001f;
+	scene_update(0.0f); /* pose the last frame */
+	done = true;
+}
