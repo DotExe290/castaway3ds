@@ -34,15 +34,16 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
 #define MAP_HALF    64.0f
 #define MAP_WORLD   2600.0f
 #define MARKER_DIV  5.0f
-/* 3DS circle in the bottom-right corner (tools/convert.py MM_*): the Wii's 128-map-px window is shown scaled
- * into the MM_MASK square, so markers scale by MM_MASK / 128 too */
-#define MM_CX 254.0f /* top-right, without the wreath (3DS layout) */
+/* 3DS square window top-right, as the Wii's square CysMiniMap (user): the 128-map-px window is shown scaled
+ * into the MM_MASK square, so markers scale by MM_MASK / 128 too; a slim brown border and a drop shadow around it */
+#define MM_CX 254.0f
 #define MM_CY 62.0f
-#define MM_R  58.0f
-#define MM_MASK 120.0f
+#define MM_MASK 112.0f
+#define MM_BORDER 3.0f
+#define MM_SHADOW 3.0f
 #define MM_SCALE (MM_MASK / (MAP_WINDOW * MAP_PX))
 
-static C2D_SpriteSheet hud, map, icons, mask, frame, badge, items_btn, ctx, bark;
+static C2D_SpriteSheet hud, map, icons, badge, items_btn, ctx, bark;
 /* 3DS touch-screen layout (after the user's sketch): status display at 80% top-left with room below for the second
  * character's, the round map top-right with a brown rim and drop shadow, and a Menu button bottom-left: the pause
  * menu's own "Menu" title bar (romfs:/ui/btn_menu.t3x), which opens the pause menu. */
@@ -57,14 +58,12 @@ bool hud_load(void)
 	hud = C2D_SpriteSheetLoad("romfs:/ui/hud.t3x");
 	map = C2D_SpriteSheetLoad("romfs:/ui/minimap.t3x");
 	icons = C2D_SpriteSheetLoad("romfs:/ui/mmicons.t3x");
-	mask = C2D_SpriteSheetLoad("romfs:/ui/mmmask.t3x");
-	frame = C2D_SpriteSheetLoad("romfs:/ui/mmframe.t3x");
 	badge = C2D_SpriteSheetLoad("romfs:/ui/badge.t3x");
 	items_btn = C2D_SpriteSheetLoad("romfs:/ui/btn_menu.t3x");
 	ctx = C2D_SpriteSheetLoad("romfs:/ui/ctx.t3x");
 	size_t n;
 	u8 *d = read_file("romfs:/ui/hud.lay", &n);
-	bool ok = hud && map && icons && mask && frame && badge && items_btn && ctx && d && n >= 8 && !memcmp(d, "CHUD", 4);
+	bool ok = hud && map && icons && badge && items_btn && ctx && d && n >= 8 && !memcmp(d, "CHUD", 4);
 	if (ok) {
 		u32 cnt;
 		memcpy(&cnt, d + 4, 4);
@@ -167,20 +166,13 @@ static void draw_minimap(float px, float pz, float yaw)
 	if (v0 < 0.0f) { oy = MAP_PX * v0; v0 = 0.0f; }
 	if (u0 + MAP_WINDOW > 1.0f) { ox = MAP_PX * (u0 + MAP_WINDOW - 1.0f); u0 = 1.0f - MAP_WINDOW; }
 	if (v0 + MAP_WINDOW > 1.0f) { oy = MAP_PX * (v0 + MAP_WINDOW - 1.0f); v0 = 1.0f - MAP_WINDOW; }
-	draw_sub(C2D_SpriteSheetGetImage(map, 0), u0, v0, u0 + MAP_WINDOW, v0 + MAP_WINDOW,
-	         MM_CX - MM_MASK / 2, MM_CY - MM_MASK / 2, MM_MASK, MM_MASK, 0.40f);
-	C2D_ImageTint st;
-	const C2D_ImageTint *stp = ui_sand_tint_get(&st); /* the mask is sand too: same night tint */
-	if (stp) C2D_SetTintMode(C2D_TintMult);
-	C2D_DrawImageAt(C2D_SpriteSheetGetImage(mask, 0), MM_CX - MM_MASK / 2, MM_CY - MM_MASK / 2, 0.42f, stp, 1.0f, 1.0f);
-	if (stp) C2D_SetTintMode(C2D_TintSolid);
+	float x = MM_CX - MM_MASK / 2, y = MM_CY - MM_MASK / 2, b = MM_BORDER;
+	C2D_DrawRectSolid(x - b + MM_SHADOW, y - b + MM_SHADOW, 0.38f, MM_MASK + 2 * b, MM_MASK + 2 * b, C2D_Color32(0, 0, 0, 90));
+	C2D_DrawRectSolid(x - b, y - b, 0.39f, MM_MASK + 2 * b, MM_MASK + 2 * b, C2D_Color32(0x4a, 0x3c, 0x26, 255));
+	draw_sub(C2D_SpriteSheetGetImage(map, 0), u0, v0, u0 + MAP_WINDOW, v0 + MAP_WINDOW, x, y, MM_MASK, MM_MASK, 0.40f);
 	/* player marker: arrow at the centre (plus the edge offset), pointing where Aidan faces */
 	C2D_Image mk = C2D_SpriteSheetGetImage(icons, 0);
 	C2D_DrawImageAtRotated(mk, MM_CX + ox * MM_SCALE, MM_CY + oy * MM_SCALE, 0.45f, (float)M_PI - yaw, NULL, 1.0f, 1.0f);
-	/* brown bevelled rim with a soft drop shadow (tools/mapart.py frame, wreath off) */
-	C2D_Image ring = C2D_SpriteSheetGetImage(frame, 0);
-	C2D_DrawImageAt(ring, MM_CX - ring.subtex->width / 2.0f, MM_CY - ring.subtex->height / 2.0f, 0.46f, NULL, 1.0f, 1.0f);
-	/* frame over the map: vine wreath base, bevelled rim and inner shadow (tools/mapart.py frame) */
 }
 
 void hud_draw(float px, float pz, float yaw)
@@ -200,8 +192,8 @@ void hud_menu_button(bool pressed)
 {
 	C2D_ImageTint dim;
 	C2D_PlainImageTint(&dim, C2D_Color32(0, 0, 0, 255), 0.25f);
-	C2D_DrawImageAt(C2D_SpriteSheetGetImage(items_btn, 0), pressed ? 1 : 0, 240 - MENU_H + (pressed ? 1 : 0), 0.6f,
-	                pressed ? &dim : NULL, MENU_SCALE, MENU_SCALE);
+	/* pressed = darker in place: the 1 px shift pulled it off the screen edge (user) */
+	C2D_DrawImageAt(C2D_SpriteSheetGetImage(items_btn, 0), 0, 240 - MENU_H, 0.6f, pressed ? &dim : NULL, MENU_SCALE, MENU_SCALE);
 }
 
 /* Context prompt, top-centre of the top screen: the A button icon and the game's icon for what A does here
@@ -272,56 +264,49 @@ void hud_shake_draw(float sway, float progress, int trunk)
 	font_draw(b, 312 - font_width(b, 0.5f), 226, 0.6f, 0.5f, C2D_Color32(0x3a, 0x2c, 0x1e, 200));
 }
 
-/* Top-screen corner tab for the first-person toggle (3DS control hint, after the user's sketch): slim panel with a
- * vine edge (tools/mapart.py corner_tab) and "ZL > eye". The eye's pupil turns gold in first person.
- * Call inside a top-screen C2D scene. */
-void hud_badge_draw(bool first_person, bool pressed)
+#define BADGE_W  48.0f /* tools/convert.py BADGE_W x BADGE_H art, panel interior ~45 x 17 */
+#define BADGE_CY 8.5f
+/* Panel (mirrored for the right corner) with "<button> >" from x; pressed = darker in place (a 1 px shift pulled it
+ * off the screen edge, user). Returns the x after the arrow. The text is centred on its capitals' ink, not its cell. */
+static float badge_base(const char *btn, float x, bool mirror, bool pressed)
 {
-	float o = pressed ? 1.0f : 0.0f; /* pressed in: one pixel down/right and darker */
 	C2D_ImageTint dim;
 	C2D_PlainImageTint(&dim, C2D_Color32(0, 0, 0, 255), 0.25f);
-	C2D_DrawImageAt(C2D_SpriteSheetGetImage(badge, 0), o, o, 0.9f, pressed ? &dim : NULL, 1.0f, 1.0f);
-	/* contents centred on one line inside the panel (48 x 20 art, panel interior ~45 x 17) */
-	const float cy = 8.5f + o, scale = 0.5f;
-	float tw = font_width("ZL", scale), th = font_height(scale);
+	C2D_DrawImageAt(C2D_SpriteSheetGetImage(badge, 0), mirror ? 400.0f : 0.0f, 0, 0.9f, pressed ? &dim : NULL, mirror ? -1.0f : 1.0f, 1.0f);
+	const float scale = 0.5f;
+	/* shortcut: capitals' ink centre at ~0.55 of the 20 px cell, by eye; measure from font.wid if still off */
+	float tw = font_width(btn, scale), ty = BADGE_CY - font_height(scale) * 0.55f;
 	u32 white = C2D_Color32(255, 255, 255, 255), dark = C2D_Color32(0x2a, 0x1e, 0x10, 255);
-	float tx = 3.0f + o, ty = cy - th / 2.0f;
-	font_draw("ZL", tx + 1, ty + 1, 0.91f, scale, dark);   /* shadow for weight */
-	font_draw("ZL", tx, ty, 0.92f, scale, white);
-	float ax = tx + tw + 2.0f;                                                     /* arrow */
-	C2D_DrawTriangle(ax, cy - 3.5f, white, ax, cy + 3.5f, white, ax + 5.0f, cy, white, 0.92f);
-	float ex = ax + 13.0f;                                                         /* eye, same centre line */
-	C2D_DrawEllipseSolid(ex - 7.5f, cy - 5.0f, 0.92f, 15, 10, dark);
-	C2D_DrawEllipseSolid(ex - 6.5f, cy - 4.0f, 0.93f, 13, 8, white);
-	C2D_DrawCircleSolid(ex, cy, 0.94f, 2.8f, first_person ? C2D_Color32(0xf0, 0xb0, 0x20, 255) : dark);
+	font_draw(btn, x + 1, ty + 1, 0.91f, scale, dark); /* shadow for weight */
+	font_draw(btn, x, ty, 0.92f, scale, white);
+	float ax = x + tw + 2.0f;
+	C2D_DrawTriangle(ax, BADGE_CY - 3.5f, white, ax, BADGE_CY + 3.5f, white, ax + 5.0f, BADGE_CY, white, 0.92f);
+	return ax + 5.0f;
 }
 
-/* Big map (3DS: tap the minimap): the whole area map (the same Game2D/area00.tpl art) in the tutorial window's frame
- * on the top screen, with the player marker; k 0..1 is the open animation (eased zoom from the middle + dim).
- * shortcut: a 3DS presentation the user asked for; the Wii has no big-map screen. */
-bool hud_minimap_hit(int x, int y)
+/* Top-left tab for the first-person toggle (3DS control hint, after the user's sketch): "ZL > eye", the pupil gold
+ * in first person. Call inside a top-screen C2D scene. */
+void hud_badge_draw(bool first_person, bool pressed)
 {
-	float dx = x - MM_CX, dy = y - MM_CY;
-	return dx * dx + dy * dy <= MM_R * MM_R;
+	float ex = badge_base("ZL", 3.0f, false, pressed) + 8.0f; /* eye centre, on the arrow's line */
+	u32 white = C2D_Color32(255, 255, 255, 255), dark = C2D_Color32(0x2a, 0x1e, 0x10, 255);
+	C2D_DrawEllipseSolid(ex - 7.5f, BADGE_CY - 5.0f, 0.92f, 15, 10, dark);
+	C2D_DrawEllipseSolid(ex - 6.5f, BADGE_CY - 4.0f, 0.93f, 13, 8, white);
+	C2D_DrawCircleSolid(ex, BADGE_CY, 0.94f, 2.8f, first_person ? C2D_Color32(0xf0, 0xb0, 0x20, 255) : dark);
 }
 
-void hud_bigmap_draw(float px, float pz, float yaw, float k)
+/* Top-right mirror of the ZL tab (user): "ZR > running legs" for the hold-to-sprint button, gold while held. */
+void hud_sprint_draw(bool pressed)
 {
-	if (k <= 0.0f) return;
-	float e = 1.0f - (1.0f - k) * (1.0f - k) * (1.0f - k); /* ease out */
-	C2D_DrawRectSolid(0, 0, 0.7f, 400, 240, C2D_Color32(0, 0, 0, (u8)(140 * e)));
-	const float full = 206.0f, frame = 14.0f;
-	float size = full * (0.6f + 0.4f * e), x = 200 - size / 2, y = 120 - size / 2;
-	ui_window_box(x - frame, y - frame, size + 2 * frame, size + 2 * frame, 0.72f);
-	C2D_Image m = C2D_SpriteSheetGetImage(map, 0);
-	C2D_ImageTint fade;
-	C2D_PlainImageTint(&fade, C2D_Color32(255, 255, 255, (u8)(255 * e)), 0.0f);
-	C2D_DrawImageAt(m, x, y, 0.74f, &fade, size / m.subtex->width, size / m.subtex->height);
-	if (k < 1.0f) return;
-	/* player: the minimap window centre (FUN_80057ef0 origin + half a window), on the whole map */
-	float u = (MAP_ORIGIN_X - MAP_HALF) / MAP_PX + px / MAP_WORLD + MAP_WINDOW / 2;
-	float v = (MAP_ORIGIN_Z - MAP_HALF) / MAP_PX + pz / MAP_WORLD + MAP_WINDOW / 2;
-	C2D_DrawImageAtRotated(C2D_SpriteSheetGetImage(icons, 0), x + u * size, y + v * size, 0.76f, (float)M_PI - yaw, NULL, 1.2f, 1.2f);
+	float lx = badge_base("ZR", 400.0f - BADGE_W + 3.0f, true, pressed) + 3.0f, cy = BADGE_CY;
+	u32 c = pressed ? C2D_Color32(0xf0, 0xb0, 0x20, 255) : C2D_Color32(255, 255, 255, 255);
+	C2D_DrawCircleSolid(lx + 8.0f, cy - 5.0f, 0.93f, 1.8f, c);                              /* head */
+	C2D_DrawLine(lx + 7.5f, cy - 3.0f, c, lx + 5.5f, cy + 2.0f, c, 1.8f, 0.93f);            /* leaning body */
+	C2D_DrawLine(lx + 5.5f, cy + 2.0f, c, lx + 9.0f, cy + 4.0f, c, 1.6f, 0.93f);            /* front thigh */
+	C2D_DrawLine(lx + 9.0f, cy + 4.0f, c, lx + 9.5f, cy + 7.0f, c, 1.6f, 0.93f);            /* front shin */
+	C2D_DrawLine(lx + 5.5f, cy + 2.0f, c, lx + 2.0f, cy + 6.5f, c, 1.6f, 0.93f);            /* back leg */
+	C2D_DrawLine(lx + 7.0f, cy - 1.5f, c, lx + 10.5f, cy - 0.5f, c, 1.4f, 0.93f);           /* arms */
+	C2D_DrawLine(lx + 7.0f, cy - 1.5f, c, lx + 3.5f, cy + 0.5f, c, 1.4f, 0.93f);
 }
 
 /* First-person pointing: the hand cursor at the view centre and the object's name plate beside it with a leader

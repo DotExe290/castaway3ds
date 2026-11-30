@@ -665,6 +665,8 @@ def pause_assets():
     for e in sorted(els6, key=lambda e: -e["keys"][-1].get(12, 0)):  # larger priority value further back
         k = e["keys"][-1]; w, h, _, px = t6[e["tex"]]
         src = np.frombuffer(px, np.uint8).reshape(h, w, 4).astype(np.float32)
+        if e["name"] == "P_TITLE_MENU":  # its texture is the lettering on an opaque white card: key the card out (user: white box)
+            src[src[..., :3].min(axis=2) > 235, 3] = 0  # shortcut: the Wii blend that hides the card is not traced
         sx, sy = k.get(14, 1), k.get(15, 1)
         x0 = k[8] - k[6] * sx; y0 = k[9] - k[7] * sy - 113
         xs, ys = sorted((x0, x0 + w * sx)), sorted((y0, y0 + h * sy))

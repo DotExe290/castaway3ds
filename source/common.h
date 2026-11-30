@@ -71,6 +71,7 @@ void sky_draw(const C3D_Mtx *view, float ex, float ey, float ez, const float wei
 enum { STAT_HYDRATION, STAT_FULLNESS, STAT_STAMINA, STAT_STRENGTH, STAT_COUNT };
 void survival_start(void);
 void survival_tick(void);
+void survival_sprint(bool on); /* 3DS ZR sprint: heavier activity drain */
 float survival_stat(int i);
 size_t survival_state(void *out); /* raw state for the save file; returns its size */
 void survival_restore(const void *in);
@@ -194,8 +195,7 @@ bool hud_load(void);
 void hud_draw(float px, float pz, float yaw);
 void hud_badge_draw(bool first_person, bool pressed);
 bool hud_menu_hit(int x, int y);
-bool hud_minimap_hit(int x, int y);
-void hud_bigmap_draw(float px, float pz, float yaw, float k); /* top screen, k = open 0..1 */
+void hud_sprint_draw(bool pressed); /* top-right ZR sprint tab */
 void ui_window_box(float x, float y, float w, float h, float depth);
 void hud_menu_button(bool pressed);
 void sea_draw(const C3D_Mtx *view);

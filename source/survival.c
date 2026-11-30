@@ -23,9 +23,12 @@
 /* Per-character base rates per game hour, table 0x802c1b60 (Aidan row), order Hydration, Stamina, Fullness,
  * Strength (Strength gains EMPTY_DRAIN when stat 0 or 2 is empty, matching the tutorial text). */
 static const float base_rate[4] = { -5.0f, -4.0f, -3.0f, 0.0f };
-/* Activity factors 0x802c1c70 (13 motion states at player+0x374). shortcut: the Wii motion ids for our two
- * animations are not traced; row 0 (1,1,1,1) is used for both standing and running. */
-static const float motion_factor[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+/* Activity factors 0x802c1c70 (13 motion states at player+0x374), rows 0 and 2 of them.
+ * shortcut: the Wii motion ids are not traced; row 0 is used for standing and running, row 2 (the next heavier
+ * activity) for the 3DS ZR sprint the user asked for. Upgrade once the player+0x374 states are mapped. */
+static const float motion_rows[2][4] = { { 1.0f, 1.0f, 1.0f, 1.0f }, { 1.4f, 1.3f, 1.5f, 1.0f } };
+static const float *motion_factor = motion_rows[0];
+void survival_sprint(bool on) { motion_factor = motion_rows[on]; }
 /* Weather factors 0x802c1e20, row = clock +0x7c >> 28; a new game leaves row 0. */
 static const float weather_factor[4] = { 1.2f, 1.0f, 1.0f, 1.0f };
 

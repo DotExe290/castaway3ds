@@ -312,11 +312,8 @@ int pause_update(u32 down)
 	int prev = scr;
 	int r = input(down);
 	if (r == PAUSE_OPEN && scr != prev && !sheets_for(scr)) { scr = prev; sheets_for(prev); ui_sound(3); } /* no room: stay */
-	if (r == PAUSE_OPEN && (down & KEY_TOUCH)) { /* 3DS: tapping the Menu button again goes back to the game */
-		touchPosition tp;
-		hidTouchRead(&tp);
-		if (hud_menu_hit(tp.px, tp.py)) { ui_sound(1); r = PAUSE_CLOSED; }
-	}
+	/* 3DS: a tap anywhere on the touch screen goes back to the game (user), except on the title's Load list */
+	if (r == PAUSE_OPEN && (down & KEY_TOUCH) && !load_mode && scr != SCR_SAVING) { ui_sound(1); r = PAUSE_CLOSED; }
 	if (r != PAUSE_OPEN) {
 		fade_a = 1.0f;
 		sheets_free();

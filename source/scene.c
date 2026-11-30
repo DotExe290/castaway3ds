@@ -17,8 +17,8 @@ enum { T_ROOT = 0, T_MDL = 1, T_EFF = 2, T_MSG = 3, T_CAM = 4, T_FADE = 5, T_SND
 #define FAR_DEFAULT  11000.0f/* r2-0x5fe4 */
 #define MAX_SLOTS    32
 #define MAX_ANIMS    24
-#define SND_CH_FIRST 1       /* scene Snd tracks use NDSP channels 1..22 (0 = SFX, 23 = BGM) */
-#define SND_CH_COUNT 22
+#define SND_CH_FIRST 1       /* scene Snd tracks use NDSP channels 1..13 (0 = SFX, 23 = BGM) */
+#define SND_CH_COUNT 13 /* 1..13: 14-16 and 20-22 are grass, fire, rain and the beach ambience */
 
 typedef struct { float t0, t1; u32 interp; s32 bone; u32 nkeys; s32 anim; u32 loop, blend, force, start, nexpr; const u8 *expr; const float *keys; } Seg;
 typedef struct { float t0, t1; u32 a, b, c; } Entry;     /* Fade {type, enabled}, Snd {mode, volume, ramp} */

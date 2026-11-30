@@ -157,12 +157,15 @@ enum { CH_AMB_BEACH = 21, CH_AMB_WAVES = 20 };
 #define SHADOW_LIFT 0.3f
 #define HOBO_SHADOW (0.45f * 1.3f) /* shortcut: monkey shadow relative to Aidan's, by eye; x HOBO_DRAW_SCALE */
 #define AMB_GAME_VOL 0.25f /* user request: beach ambience at a quarter of full volume */
+#define AMB_SCENE_VOL (AMB_GAME_VOL * 0.6f) /* user request: quieter (60%) ambience under beach cutscenes */
 
 
 static struct { float x, y, z, yaw, anim_t; bool moving; Expr expr; } pc;
 #define STEP_VOLUME 0.25f
 #define STEP_UP     5.0f  /* largest ground rise per movement step (higher = a ledge to climb with A) */
-#define RUN_BLEND_FRAMES 6 /* shortcut: stand/run crossfade length, by eye (3DS polish the user asked for) */
+/* shortcut: 3DS ZR sprint (user request, no Wii equivalent): step and run cycle sped up by this, by eye */
+#define SPRINT_SCALE 1.4f
+#define RUN_BLEND_FRAMES 10 /* shortcut: stand/run crossfade length, by eye (3DS polish the user asked for) */
 #define CAM_FOLLOW  0.35f /* shortcut: per-frame ease of the camera onto Aidan's body, by eye (smooths the climb clips) */
 #define CAM_LOCK_BLEND 0.12f /* shortcut: per-frame swing behind Aidan while climbing, by eye (3DS-only aid) */
 #define STEP_DOWN   6.0f  /* largest drop walked off (deeper = climb down with A) */
@@ -178,7 +181,7 @@ static float cam_yaw = CAM_YAW;
  * limit are 3DS choices. */
 #define FP_LOOK_DEG   2.0f
 #define FP_PITCH_MAX  1.0f   /* radians */
-static bool fp, zl_held;
+static bool fp, zl_held, zr_held;
 static float fp_yaw, fp_pitch, fp_blend;
 static bool paused; /* pause menu (pause.c) open on the top screen */
 /* Tree-shaking minigame (3DS, touch screen; the Wii swings both controllers): each stylus swipe that turns back after
@@ -193,8 +196,6 @@ static int fp_aim = -1; /* hung coconut the first-person view points at */
 #define AIM_COS   0.985f  /* shortcut: ~10 degree pointing cone and 260-unit reach, 3DS stand-ins for the Wii */
 #define AIM_RANGE 260.0f  /* pointer hit test (not traced) */
 static bool pc_alpha_dbg_hide;
-static bool bigmap; static float bigmap_k; /* 3DS big map: open, open animation 0..1 */
-#define BIGMAP_SECONDS 0.25f /* open / close time (3DS presentation, by eye) */
 /* Gameplay start (as in the original after the beach scene): fade in from black over the first tutorials, then
  * "You got a bag!" / "You got Key Item: Lighter!", each closed with A; the island waits until they are read.
  * shortcut: fade length by eye; the Wii fade and message window timing are not traced. */
@@ -298,6 +299,7 @@ static void game_update(u32 down, u32 held)
 		cp.dx = cp.dy = 0; /* no walking while looking */
 	}
 	zl_held = held & KEY_ZL;
+	zr_held = held & KEY_ZR;
 	int ev;
 	/* A: climbing first (on the wall, or at a scalable wall / ledge with nothing to pick up), else items */
 	if (fire_active()) { /* touch-screen fire starting: the island waits, Aidan kneels at the fire */
@@ -418,7 +420,8 @@ static void game_update(u32 down, u32 held)
 		float rx = -fz, rz = fx;
 		dx = fx * sy + rx * sx;
 		dz = fz * sy + rz * sx;
-		float nx = pc.x + dx * PC_STEP * PC_STEP_SCALE, nz = pc.z + dz * PC_STEP * PC_STEP_SCALE, ny;
+		float step = PC_STEP * PC_STEP_SCALE * (zr_held ? SPRINT_SCALE : 1.0f);
+		float nx = pc.x + dx * step, nz = pc.z + dz * step, ny;
 		objcol_push(&nx, &nz, pc.y, PC_RADIUS);
 		/* no walking up or off cliffs: those are climbed (climb.c). shortcut: step limit by eye, Wii value not traced */
 		/* the ground a body-width ahead must be walkable too, so Aidan stops before his body enters a wall */
@@ -439,7 +442,8 @@ static void game_update(u32 down, u32 held)
 	}
 
 	if (!reading) survival_tick(); /* the clock and stats wait while the start messages are read */
-	pc.anim_t += 1.0f / 30.0f;
+	survival_sprint(pc.moving && zr_held);
+	pc.anim_t += (pc.moving && zr_held ? SPRINT_SCALE : 1.0f) / 30.0f;
 	const Anim *a = pc.moving ? anim_run : anim_stand;
 	float at = pc.anim_t;
 	bool loop = true;
@@ -641,6 +645,7 @@ overlay:
 	else {
 		rain_draw();
 		hud_badge_draw(fp, zl_held);
+		hud_sprint_draw(zr_held);
 #ifdef AUTOSTART_LOG
 		{ extern void log_debug(char *, int); char m[96], m2[160]; log_debug(m, sizeof(m)); snprintf(m2, sizeof(m2), "%s pc %.0f %.1f %.0f ca %d", m, pc.x, pc.y, pc.z, climb_action(pc.x, pc.y, pc.z, pc.yaw)); font_draw(m2, 4, 224, 0.95f, 0.45f, C2D_Color32(255, 255, 0, 255)); }
 #endif
@@ -667,7 +672,6 @@ overlay:
 #endif
 	}
 	if (!paused) ui_start_draw(); /* tutorial window / got-item banner, top screen */
-	if (!paused) hud_bigmap_draw(pc.x, pc.z, pc.yaw, bigmap_k);
 	ui_say_draw(true);
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
@@ -842,6 +846,13 @@ static bool game_load(int want) /* want: slot 1..SAVE_SLOTS, 0 = the newest */
 /* After an in-game scene (screen black): back to play and that scene's tutorial; 0005 (the log falls) goes straight
  * on to 0006 (night, the camp under the rock), which leaves Aidan where it ends, by the fire, then the sleep tutorial
  * (TextLink section 0 #15) as in the reference video. */
+/* Beach ambience on at volume v (starts it if a scene or the title stopped it) */
+static void amb_keep(float v)
+{
+	if (!sound_active(CH_AMB_WAVES)) { sound_play(amb_beach, CH_AMB_BEACH, true, v); sound_play(amb_waves, CH_AMB_WAVES, true, v); }
+	else { sound_volume(CH_AMB_BEACH, v); sound_volume(CH_AMB_WAVES, v); }
+}
+
 static bool scene_finish(void) /* true = back to play */
 {
 	int was = scene_ingame;
@@ -862,8 +873,7 @@ static bool scene_finish(void) /* true = back to play */
 		} else hobo_start(pc.x, pc.y, pc.z, pc.yaw);
 	}
 	scene_unload();
-	sound_play(amb_beach, CH_AMB_BEACH, true, AMB_GAME_VOL); /* the scene stopped its channels, ambience included */
-	sound_play(amb_waves, CH_AMB_WAVES, true, AMB_GAME_VOL);
+	amb_keep(AMB_GAME_VOL);
 	rain_sound();
 	if (was == 1) { ui_start_tree(); sh.taught = true; }
 	else if (was == 2) ui_start_zl();
@@ -1130,6 +1140,7 @@ int main(void)
 			if (m == 0) { scene_idx = 0; intro_fade = 1.0f; st = scene_load(opening[0]) ? ST_SCENE : ST_GAME; if (st == ST_GAME) game_start(); }
 			if (down & KEY_START) break;
 		} else if (st == ST_SCENE) {
+			if (scene_ingame || !strcmp(opening[scene_idx], "0000")) amb_keep(AMB_SCENE_VOL); /* the beach scenes */
 			/* START skips the current scene (3DS convenience; the Wii skip input is not ported yet) */
 			if (!scene_ingame && skip_pressed(down)) { scene_unload(); game_start(); st = ST_GAME; } /* 3DS: skip the whole opening */
 			else if (scene_ingame && (down & KEY_SELECT) && !xf_to) { scene_skip_to_end(); xf_to = -1; } /* debug for now: SELECT skips an in-game scene */
@@ -1170,28 +1181,13 @@ int main(void)
 				if (r) { int t = pause_fire_request(); if (t >= 0) fire_start(t); } /* Kindling chose a Fire Starter */
 				if (r == PAUSE_QUIT) { sound_stop(CH_AMB_BEACH); sound_stop(CH_AMB_WAVES); ui_sand_tint(0xffffffff); menu_start(); st = ST_TITLE; }
 			} else {
-				if (bigmap) { /* game paused under the big map: B or the minimap closes it */
-					touchPosition tp;
-					hidTouchRead(&tp);
-					if ((down & KEY_B) || ((down & KEY_TOUCH) && hud_minimap_hit(tp.px, tp.py))) { bigmap = false; ui_sound(1); }
-				} else {
-					if (down & KEY_TOUCH) {
-						touchPosition tp;
-						hidTouchRead(&tp);
-						if (hud_minimap_hit(tp.px, tp.py) && !ui_start_reading() && !sh.on && !dig_active() && !fire_active()) { bigmap = true; ui_sound(0); down &= ~KEY_TOUCH; }
-					}
-					if (!bigmap) {
-						u32 before = survival_time_ms();
-						float px0 = pc.x, pz0 = pc.z;
-						game_update(down, held);
-						bush_update(pc.x, pc.z, pc.x - px0, pc.z - pz0); /* walked-through bushes rustle */
-						rain_tick();
-						u32 now = survival_time_ms(), el = now >= before ? now - before : now + 86400000u - before;
-						if (camp_lit) { camp_fuel = camp_fuel > el ? camp_fuel - el : 0; if (!camp_fuel) camp_lit = false; } /* FUN_800c9ca4 */
-					}
-				}
-				bigmap_k += (bigmap ? 1.0f : -1.0f) / (30.0f * BIGMAP_SECONDS);
-				bigmap_k = bigmap_k < 0.0f ? 0.0f : bigmap_k > 1.0f ? 1.0f : bigmap_k;
+				u32 before = survival_time_ms();
+				float px0 = pc.x, pz0 = pc.z;
+				game_update(down, held);
+				bush_update(pc.x, pc.z, pc.x - px0, pc.z - pz0); /* walked-through bushes rustle */
+				rain_tick();
+				u32 now = survival_time_ms(), el = now >= before ? now - before : now + 86400000u - before;
+				if (camp_lit) { camp_fuel = camp_fuel > el ? camp_fuel - el : 0; if (!camp_fuel) camp_lit = false; } /* FUN_800c9ca4 */
 				float wx = pc.x - spawn_x, wz = pc.z - spawn_z;
 				(void)wx; (void)wz;
 				/* chapter 0 steps (FUN_8018cab4): 1 = scene 0001 in EVBOX 104 (around the start), 4 = 0004 in EVBOX 103 */

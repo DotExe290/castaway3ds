@@ -12,6 +12,8 @@ Last updated 2026-12-01.
 - **Screenshots:** ask before reading captures/screenshots. Video frames only when told to look at the video.
 - **Tokens:** batch work, grep the decomp (don't dump whole functions), read line ranges, check REFERENCE.md
   "Dead ends" before tracing. Commit + push after each goal; add a README update-log entry for user-visible changes.
+- **Subagents:** only deliberate spawns. Simple subagent tasks (search, sweeps, mechanical edits) run on a cheaper
+  model (`model: haiku`, or `sonnet`) with the same outcome; Opus only for design-heavy work.
 - **C:\dev\Changelist.txt** is the user's list: remove a line only when fixed AND the user confirmed; add unfixed
   issues they mention in chat, in their words; never add your own findings.
 
