@@ -8,7 +8,8 @@ Last updated 2026-12-01.
   invent. Only 3DS presentation (screens, controls, layout) is redesigned. If unsure: say so, ask, or check the video.
 - **Azahar:** ask before opening it, unless told "test it". Only run debug builds that spawn straight into gameplay
   (AUTOSTART_* flags). Close it after, rebuild the normal build. Tell the user when you rebuild while they play
-  (they must restart Azahar).
+  (they must restart Azahar: it reads romfs from the .3dsx on demand, so a running game reads garbage after a rebuild -
+  menu errors, garbled labels, dig not starting).
 - **Screenshots:** ask before reading captures/screenshots. Video frames only when told to look at the video.
 - **Tokens:** batch work, grep the decomp (don't dump whole functions), read line ranges, check REFERENCE.md
   "Dead ends" before tracing. Commit + push after each goal; add a README update-log entry for user-visible changes.
