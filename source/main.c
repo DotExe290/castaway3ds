@@ -48,7 +48,20 @@ typedef enum { ST_TITLE, ST_SCENE, ST_GAME } State;
  * 0x802d4d18, not traced yet). */
 static float spawn_x, spawn_z;
 static bool scene1_done, scene2_done, scene4_done;
-static bool camp_lit; /* the camp's fire burns (lit in scene 0006). shortcut: its burn-out timer is not traced yet */
+/* The camp's fire (fire manager gamedata +0x9c0c, fire slot 0 = this area): fuel in game ms at +0x8dc, burnt by the
+ * game time elapsed (FUN_800c9ca4), topped up in hours capped at 48 h (FUN_800ca758, 0xa4cb800); the fuel menu adds
+ * Firewood 8 h, Twigs 4 h (FUN_8015525c). Hours left show as ms / 3600000, + 1 below 48 (FUN_800ca66c).
+ * shortcut: the Kindling menu (choosing what to burn) is not ported: A at the fire burns Firewood, else Twigs. */
+static bool camp_lit;
+static u32 camp_fuel; /* ms */
+#define FUEL_MAX       0xa4cb800u
+#define KIND_TWIGS_FUEL 63
+#define KIND_FIREWOOD   68
+static void camp_fuel_add(int hours)
+{
+	u32 add = (u32)hours * 3600000u;
+	camp_fuel = camp_fuel + add > FUEL_MAX ? FUEL_MAX : camp_fuel + add;
+}
 #define KIND_FIRE_STARTER      50 /* item rows 50 / 51: the hand drill (MG_Hiokosi) and bow drill (MG_HiokosiTool) */
 #define KIND_FIRE_STARTER_PLUS 51
 #define KIND_LIGHTER 341 /* item row 341 */
@@ -186,7 +199,7 @@ static void game_start(void)
 	if (d && n == sizeof(sp)) memcpy(&sp, d, sizeof(sp));
 	free(d);
 	pc.x = sp.x; pc.y = sp.y; pc.z = sp.z; pc.yaw = sp.yaw;
-	spawn_x = pc.x; spawn_z = pc.z; scene1_done = scene2_done = scene4_done = camp_lit = false; want_scene = 0;
+	spawn_x = pc.x; spawn_z = pc.z; scene1_done = scene2_done = scene4_done = camp_lit = false; camp_fuel = 0; want_scene = 0;
 	log_set_down(false); pu.phase = PU_OFF; pu.taught = false; dig_reset(); dig_taught = false;
 	ground_height(pc.x, pc.z, pc.y + 50.0f, &pc.y);
 	cam_yaw = pc.yaw + TWO_PI / 2; /* camera behind the player */
@@ -287,7 +300,15 @@ static void game_update(u32 down, u32 held)
 #ifdef AUTOSTART_DIG_AUTO
 	{ static int f; if (++f == 30 || (f > 30 && f % 30 == 0 && !dig_active())) a_press = true; } /* A at the spot / through the tutorial */
 #endif
-	if (pu.phase == PU_OFF && a_press && !camp_lit && in_evbox(1, pc.x, pc.y, pc.z)) { /* the campfire, out */
+	if (pu.phase == PU_OFF && a_press && in_evbox(1, pc.x, pc.y, pc.z) && camp_fuel < FUEL_MAX
+	    && (inv_total(KIND_FIREWOOD) || inv_total(KIND_TWIGS_FUEL))) { /* fuel the campfire */
+		bool wood = inv_total(KIND_FIREWOOD) > 0;
+		inv_take(wood ? KIND_FIREWOOD : KIND_TWIGS_FUEL);
+		camp_fuel_add(wood ? 8 : 4);
+		sound_play(snd_item[ITEM_EV_PICK], CH_ITEM, false, 1.0f);
+		return;
+	}
+	if (pu.phase == PU_OFF && a_press && !camp_lit && camp_fuel && in_evbox(1, pc.x, pc.y, pc.z)) { /* the campfire, out */
 		int tool = inv_total(KIND_FIRE_STARTER_PLUS) ? 1 : inv_total(KIND_FIRE_STARTER) ? 0 : -1;
 		if (inv_total(KIND_LIGHTER)) { camp_lit = true; sound_play(snd_item[ITEM_EV_PICK], CH_ITEM, false, 1.0f); return; } /* the lighter needs no minigame */
 		if (tool >= 0 && fire_start(tool)) return;
@@ -602,6 +623,7 @@ static void game_draw(void)
 			bool on_wall = climb_active() && ca == CLIMB_UP;
 			if (dig_near(pc.x, pc.z) >= 0) hud_context_draw(CTX_HAND, false); /* a dig spot */
 			else if (pu.phase || near_log()) hud_context_draw(CTX_HAND, pu.phase == PU_WAIT || pu.phase == PU_PUSH); /* push the log: keep pressing A */
+			else if (in_evbox(1, pc.x, pc.y, pc.z) && (inv_total(KIND_FIREWOOD) || inv_total(KIND_TWIGS_FUEL) || (!camp_lit && camp_fuel))) hud_context_draw(CTX_HAND, false); /* the campfire */
 			else hud_context_draw(on_wall ? CTX_CLIMB : ia == ITEM_ACT_PICK ? CTX_HAND : ia == ITEM_ACT_SHAKE ? CTX_PALM : ca != CLIMB_NONE ? CTX_CLIMB : CTX_NONE, on_wall);
 		}
 #ifdef DEBUG_CLIMB
@@ -700,7 +722,8 @@ bool game_save(int slot)
 		u8 dg[16] = {0};
 		dig_state(dg);
 		ok = fwrite(hdr, sizeof(hdr), 1, f) == 1 && fwrite(pos, sizeof(pos), 1, f) == 1 && fwrite(buf, ns + ni, 1, f) == 1
-		     && fwrite(&flags, sizeof(flags), 1, f) == 1 && fwrite(dg, dig_state(NULL), 1, f) == 1;
+		     && fwrite(&flags, sizeof(flags), 1, f) == 1 && fwrite(dg, dig_state(NULL), 1, f) == 1
+		     && fwrite(&camp_fuel, sizeof(camp_fuel), 1, f) == 1;
 	}
 	free(buf);
 	fclose(f);
@@ -772,6 +795,7 @@ static bool game_load(void)
 	if (ok && fread(&flags, sizeof(flags), 1, f) == 1) { log_set_down(flags & 1); scene4_done = (flags >> 1 & 1) || (flags & 1); rain_set(flags >> 2 & 1); camp_lit = flags >> 3 & 1; }
 	u8 dg[16];
 	if (ok && fread(dg, dig_state(NULL), 1, f) == 1) dig_restore(dg);
+	if (ok && fread(&camp_fuel, sizeof(camp_fuel), 1, f) != 1) camp_fuel = camp_lit ? 4u * 3600000u : 0; /* older saves */
 	fclose(f);
 	if (ok) {
 		pc.x = pos[0]; pc.y = pos[1]; pc.z = pos[2]; pc.yaw = pos[3];
@@ -1075,7 +1099,13 @@ int main(void)
 						hidTouchRead(&tp);
 						if (hud_minimap_hit(tp.px, tp.py) && !ui_start_reading() && !sh.on && !dig_active() && !fire_active()) { bigmap = true; ui_sound(0); down &= ~KEY_TOUCH; }
 					}
-					if (!bigmap) { game_update(down, held); rain_tick(); }
+					if (!bigmap) {
+						u32 before = survival_time_ms();
+						game_update(down, held);
+						rain_tick();
+						u32 now = survival_time_ms(), el = now >= before ? now - before : now + 86400000u - before;
+						if (camp_lit) { camp_fuel = camp_fuel > el ? camp_fuel - el : 0; if (!camp_fuel) camp_lit = false; } /* FUN_800c9ca4 */
+					}
 				}
 				bigmap_k += (bigmap ? 1.0f : -1.0f) / (30.0f * BIGMAP_SECONDS);
 				bigmap_k = bigmap_k < 0.0f ? 0.0f : bigmap_k > 1.0f ? 1.0f : bigmap_k;
@@ -1093,7 +1123,7 @@ int main(void)
 				}
 				if (want_scene == 10 && !xf_to) { /* the log is over the edge: the step jumps the clock 4 h and cuts to 0010 */
 					want_scene = 0;
-					survival_add_hours(4); /* FUN_800ca758(mgr, 4, 0) */
+					camp_fuel_add(4); /* FUN_800ca758(fire manager, 4 h, fire 0): fuel for the fire lit in 0006 */
 					if (scene_load("0010")) { scene_ingame = 10; st = ST_SCENE; }
 					else log_set_down(true);
 				}

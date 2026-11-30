@@ -78,8 +78,13 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
 - Chapter 0 step function FUN_8018cab4: steps are bits (FUN_8018daf0 test / FUN_8018db2c set); a scene is queued by
   writing its number to byte +0x78 and calling FUN_801029f0. Step 1: scene 1 on trigger 0x68; step 2: scene 2 when an
   object of group 0x14 is taken (the coconut); step 3: scene 3 (0003 = sound only) on trigger 0x66; step 4: scene 4 on
-  trigger 0x67; step 5: object 0xf (the log) state 2 -> clock +4 h (FUN_800ca758(mgr, 4, 0); FUN_801a6024 is a
-  register-save helper, the int arg is hours) and scenes 10, 5, 6 back to back; step 7: scene 7 on trigger 0x6a.
+  trigger 0x67; step 5: object 0xf (the log) state 2 -> camp fire 0 gets 4 h of fuel (FUN_800ca758(fire mgr, 4, 0);
+  FUN_801a6024 is a register-save helper, the int arg is hours) and scenes 10, 5, 6 back to back; step 7: scene 7 on
+  trigger 0x6a.
+- Fires: manager gamedata +0x9c0c, fuel per fire (7 slots, slot by fire id FUN_800ca610: area 0 -> 0) in game ms at
+  +0x8dc, burnt by elapsed game seconds x 1000 (FUN_800c9ca4), added in hours capped at 48 h (0xa4cb800); hours left
+  ms / 3600000 (+1 below 48) (FUN_800ca66c). Fuel menu FUN_8015525c: Firewood (68) +8 h, Twigs (63) +4 h.
+- Fire starting minigame CMiniGameHiokosi (vtable 0x802f21dc, update FUN_800aa508): see source/fire.c.
 - Trigger test FUN_8018dba4(p, id) -> FUN_8006e588(p[0x130], 2, id, area): per-area list at +area*0x44+0x1e0 of
   {type, id} pairs (type table 0x802c2114). Where the region pairs are filled from is not traced yet.
 - Scene files: Scene/ENG/AAss[C].bin/.TSB, the C variant chosen by FUN_80105624's 4th argument.

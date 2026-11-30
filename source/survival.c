@@ -117,14 +117,3 @@ size_t survival_state(void *out)
 	return sizeof(clk) + sizeof(stat);
 }
 void survival_restore(const void *in) { memcpy(&clk, in, sizeof(clk)); memcpy(stat, (const u8 *)in + sizeof(clk), sizeof(stat)); }
-
-/* Story clock jump, FUN_800ca758 (clock +0x8dc += hours x 3600000, capped at 0xa4cb800): e.g. +4 h when the log
- * falls (chapter 0 step 5, FUN_8018cab4). Past midnight the day rolls over as in survival_tick. */
-void survival_add_hours(int hours)
-{
-	clk.frames += (u32)(hours * 3600.0f * LOGIC_FPS * MINUTES_PER_DAY * 60.0f / 86400.0f);
-	while (survival_time_ms() >= DAY_MS) {
-		clk.frames -= (u32)(24 * 3600.0f * LOGIC_FPS * MINUTES_PER_DAY * 60.0f / 86400.0f);
-		if (clk.day < DAY_CAP) clk.day++;
-	}
-}

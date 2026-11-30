@@ -68,7 +68,6 @@ void survival_restore(const void *in);
 void survival_add(int i, float v);
 u32 survival_time_ms(void);
 int survival_day(void);
-void survival_add_hours(int hours); /* story clock jump (FUN_800ca758) */
 void survival_sky_weights(float w[4]);
 /* sunshadow.c */
 bool sunshadow_load(void);
