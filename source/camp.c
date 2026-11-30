@@ -51,6 +51,17 @@ void camp_set(bool rock, bool camp, bool lit)
 	shown[C_ISLAND] = true; /* OBJSET_iland_01: the island on the horizon, a stage object always placed */
 }
 
+/* True when (x, z) is up against the fire pit from any side: its hull (fire, else the pit) plus reach. The Wii event
+ * box EVBOX_1 is a rectangle the pit's round hull keeps Aidan out of on some sides (user: fire not reachable from
+ * certain angles). shortcut: reach by eye, a 3DS stand-in for the Wii's action-box test. */
+bool camp_near_fire(float x, float z, float reach)
+{
+	const float *c = hull[C_FIRE][2] > 0.0f ? hull[C_FIRE] : hull[C_PIT];
+	if (!shown[C_PIT] || c[2] <= 0.0f) return false;
+	float dx = x - c[0], dz = z - c[1], m = c[2] + reach;
+	return dx * dx + dz * dz <= m * m;
+}
+
 /* Push a body out of the shown pieces' hulls (called from objcol_push, so Aidan and Hobo both). */
 void camp_push(float *x, float *z, float y, float r)
 {

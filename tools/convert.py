@@ -534,7 +534,8 @@ PAUSE_SCREENS = {  # sheet name -> groups drawn together
 PAUSE_MAKE_TITLE = 15  # group 6 TPL index of PM_TITLE_MAKE02 ("Make Tools")
 PAUSE_FIRE_TITLE = 3   # group 6 TPL index of F_TITLE_FIRE ("Campfire")
 PAUSE_KEY_TITLE = 16   # group 6 TPL index of PT_TITLE_TREASU ("Key Items")
-CONTEXT_ICONS = (0, 13, 19, 11, 17)  # A button, grab hand (pick up), palm (shake), monkey (Hobo), figure (climb)
+CONTEXT_ICONS = (0, 13, 19, 11, 17, 24, 26, 23)  # A, grab hand (pick up), palm (shake), monkey (Hobo), figure (climb),
+#                 Zz (sleep: the bed), campfire (the fire), cooking pot (cooking, once built)
 HUD_BUTTON_GROUPS = (9, 10, 12)  # touch buttons: Items, Make Tools, Save
 PAUSE_TITLE_KEEP = {"P_TITLE_DODAI_1", "P_TITLE_DODAI_2", "P_TITLE_MENU", "P_WAKU01_OFF_01", "P_WAKU01_OFF_02"}
 DOL_RECIPES = 0x802b5f08  # 0x20-byte records: u32 category, sub + 1, result kind, s32 ingredient kinds[5] (-1 ends)

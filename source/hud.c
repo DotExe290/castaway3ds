@@ -228,7 +228,7 @@ void hud_buttons(int pressed)
 }
 
 /* Context prompt, top-centre of the top screen: the A button icon and the game's icon for what A does here
- * (romfs:/ui/ctx.t3x: 0 A, 1 grab hand, 2 palm, 3 Hobo, 4 climb). 3DS placement; call inside the top-screen C2D scene. */
+ * (romfs:/ui/ctx.t3x: 0 A, 1 grab hand, 2 palm, 3 Hobo, 4 climb, 5 sleep Zz, 6 campfire, 7 cooking pot). 3DS placement; call inside the top-screen C2D scene. */
 void hud_context_draw(int icon, bool mash)
 {
 	static int tick;

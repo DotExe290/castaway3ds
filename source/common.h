@@ -58,6 +58,7 @@ void bush_draw(const C3D_Mtx *view);
 bool camp_load(void);
 void camp_set(bool rock, bool camp, bool lit);
 void camp_push(float *x, float *z, float y, float r);
+bool camp_near_fire(float x, float z, float reach); /* up against the pit from any side */
 void camp_draw(const C3D_Mtx *view);
 void sky_set_rain(bool r);
 /* rain.c */
@@ -138,7 +139,7 @@ void log_offset(float out[3]);
 void hud_aim_draw(const char *label, float hx, float hy); /* first person: hand cursor + pointing label at the view centre */ /* item hung on the tree A would shake, or -1 */
 void hud_context_draw(int icon, bool mash);
 void hud_shake_draw(float sway, float progress, int trunk); /* touch-screen tree-shaking minigame */ /* mash: the A presses in and out (keep pressing A) */ /* top screen: A + context icon (CTX_*) for what A does */
-enum { CTX_NONE, CTX_HAND, CTX_PALM, CTX_HOBO, CTX_CLIMB };
+enum { CTX_NONE, CTX_HAND, CTX_PALM, CTX_HOBO, CTX_CLIMB, CTX_SLEEP, CTX_FIRE, CTX_COOK }; /* romfs:/ui/ctx.t3x (convert.py CONTEXT_ICONS) */
 /* climb.c */
 typedef struct Anim Anim;
 enum { CLIMB_NONE, CLIMB_UP, CLIMB_DOWN };

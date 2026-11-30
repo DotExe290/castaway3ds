@@ -105,6 +105,8 @@ static bool in_evbox(u32 id, float x, float y, float z)
 	}
 	return false;
 }
+#define FIRE_REACH 8.0f /* PC_RADIUS + an arm's length past the pit's hull */
+static bool near_fire_at(float x, float y, float z) { return in_evbox(1, x, y, z) || camp_near_fire(x, z, FIRE_REACH); }
 static void evbox_load(void)
 {
 	size_t n;
@@ -343,7 +345,7 @@ static void game_update(u32 down, u32 held)
 		else ui_say(MSG_TOO_COLD);
 		return;
 	}
-	if (pu.phase == PU_OFF && a_press && log_is_down() && in_evbox(1, pc.x, pc.y, pc.z)) {
+	if (pu.phase == PU_OFF && a_press && log_is_down() && near_fire_at(pc.x, pc.y, pc.z)) {
 		/* "If you press A at a campfire that has gone out, and if you have a fire starter, you can light the fire."
 		 * (TextLink 0 #53): the Lighter is a Key Item, always carried after the start ("You got Key Item: Lighter!").
 		 * Otherwise the campfire menu (fuel, or another fire starter). */
@@ -722,7 +724,8 @@ overlay:
 			bool on_wall = climb_active() && ca == CLIMB_UP;
 			if (dig_near(pc.x, pc.z) >= 0) hud_context_draw(CTX_HAND, false); /* a dig spot */
 			else if (pu.phase || near_log()) hud_context_draw(CTX_HAND, pu.phase == PU_WAIT || pu.phase == PU_PUSH); /* push the log: keep pressing A */
-			else if (log_is_down() && (in_evbox(1, pc.x, pc.y, pc.z) || in_evbox(0, pc.x, pc.y, pc.z))) hud_context_draw(CTX_HAND, false); /* the campfire / the bed */
+			else if (log_is_down() && in_evbox(0, pc.x, pc.y, pc.z)) hud_context_draw(CTX_SLEEP, false); /* the bed: the Wii's Zz action icon */
+			else if (log_is_down() && near_fire_at(pc.x, pc.y, pc.z)) hud_context_draw(CTX_FIRE, false); /* the campfire icon */
 			else hud_context_draw(on_wall ? CTX_CLIMB : ia == ITEM_ACT_PICK ? CTX_HAND : ia == ITEM_ACT_SHAKE ? CTX_PALM : ca != CLIMB_NONE ? CTX_CLIMB : CTX_NONE, on_wall);
 		}
 #ifdef DEBUG_CLIMB
@@ -1269,7 +1272,7 @@ int main(void)
 				/* camp tutorials the first time Aidan reaches the kitchen area / the campfire (reference video 26:20) */
 				if (log_is_down() && !ui_start_reading() && !paused) {
 					if (!cook_taught && in_evbox(2, pc.x, pc.y, pc.z)) { cook_taught = true; ui_start_cook(); }
-					else if (!campfire_taught && in_evbox(1, pc.x, pc.y, pc.z)) { campfire_taught = true; ui_start_campfire(); }
+					else if (!campfire_taught && near_fire_at(pc.x, pc.y, pc.z)) { campfire_taught = true; ui_start_campfire(); }
 				}
 				if (scene5_pending) { /* the log scene starts on the beach: wait until Aidan is down there too */
 					float lc[3];
