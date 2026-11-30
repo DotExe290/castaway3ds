@@ -860,7 +860,9 @@ static bool scene_finish(void) /* true = back to play */
 	return true;
 }
 
-static void world_extras(const C3D_Mtx *view) { log_draw(view); camp_draw(view); }
+/* In-game scenes draw the stage's log and camp with the stage; 0010 brings its own falling log (slot 1 prop), so the
+ * stage log is left out there and set down on the beach when 0010 ends (scene_finish). */
+static void world_extras(const C3D_Mtx *view) { if (scene_ingame != 10) log_draw(view); camp_draw(view); }
 
 static void scene_frame(bool on_stage)
 {
@@ -1096,10 +1098,6 @@ int main(void)
 			if (down & KEY_START) break;
 		} else if (st == ST_SCENE) {
 			/* START skips the current scene (3DS convenience; the Wii skip input is not ported yet) */
-			if (scene_ingame == 10 && !log_is_down()) { /* the stage's log (object 0xf) falls during 0010: frames 105 -> 198, 60 Hz */
-				log_set_frame(log_frame() + 2.0f);
-				if (log_frame() >= LOG_REST_FRAME) log_set_down(true);
-			}
 			if (!scene_ingame && skip_pressed(down)) { scene_unload(); game_start(); st = ST_GAME; } /* 3DS: skip the whole opening */
 #ifdef AUTOSTART_FREEZE
 			else if (!scene_update(0.0f)) {
