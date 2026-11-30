@@ -49,9 +49,19 @@ Confirmed by the user ✔, built but not confirmed ○.
 - Sleep at the bed (to 06:00, Wii sleep rates, fire burns overnight, "too cold" if out) ✔.
 - Cooking + campfire tutorials on first visit ○. Walk-through bushes that sway + PC_ACT_GRASS ○ (latest).
 
+- Session 2 (2026-12-01), all ✔ unless noted: ZR sprint + mirrored tab, touch-screen HUD grid (Aidan block + Lucy
+  slot via hud_draw(..., lucy), pause-art location/day row, Items/Make/Save/Menu shortcut buttons that also switch pages
+  inside the menu), sand-only night tint, Hobo rides Aidan's back (bone 43) and climbs along the trunk, minitrees walk
+  through, C-stick tilt, tree shake reach from the trunk, delete saves (X), frustum culling (chunk_cmsh + .box),
+  music streamed from file, sounds stopped before free, C3D cmdbuf 1 MB / C2D 8192. Aim label garbage ○ (watch it).
+- Tools: `tools/hud_preview.py` renders the touch-screen layout from the Wii art to preview/ (not committed) - show
+  the user previews before changing the HUD. Debug flags: DEBUG_MEM (linear/heap readout, dig failure reason),
+  DEBUG_PERF (cpu/gpu ms), DEBUG_GUARD (aim-label overwrite check). Baseline: ~50.7 MB linear free, ~2.2 MB heap used.
+
 ## Open / next (priority)
-1. User testing of the ○ items above (title Load, menus after the chain, bushes, lighter, key items).
-2. **Cooking** (6 minigames MG_Cook00-06, Cooking Method/ingredient menus, generic-dish rule not found) – see
+1. **Cooking** (next): user refs - video 28:09 cutting board (seaweed, berries), 29:45 cooking cutscene; effects of
+   each dish and what can be cooked from the Wii code.
+2. **Cooking** details: (6 minigames MG_Cook00-06, Cooking Method/ingredient menus, generic-dish rule not found) – see
    REFERENCE.md "Cooking". Expensive trace: confirm with the user before going deep.
 3. Fire Starter needs Tree Bark, which does not exist on Area00 (Wii data) – later areas.
 4. Changelist leftovers: camera faces Aidan on tall ledge drops; climb prompt missing when too close (need user repro).
