@@ -49,6 +49,7 @@ static C2D_SpriteSheet hud, map, icons, badge, ctx, bark;
  * menu's own "Menu" title bar (romfs:/ui/btn_menu.t3x), which opens the pause menu. */
 #define STATUS_SCALE 0.8f
 static HudElem el[E_COUNT];
+static void names_load(void);
 
 bool hud_load(void)
 {
@@ -67,6 +68,7 @@ bool hud_load(void)
 		if (ok) memcpy(el, d + 8, E_COUNT * sizeof(HudElem));
 	}
 	free(d);
+	names_load();
 	if (ok) {
 		C2D_SpriteSheet sheets[] = { hud, map, icons };
 		for (int s = 0; s < 3; s++)
@@ -352,18 +354,20 @@ void hud_sprint_draw(bool pressed)
 /* First-person pointing: the hand cursor on the aimed tree and the object's name plate beside it with a leader
  * line (reference video 8:20). Name from romfs:/ui/objnames.txt (main.dol table 0x802eedd8; NULL = Coconut Tree).
  * shortcut: the plate uses the tutorial window's frame; the Wii plate art is not identified yet. */
+static char names[7][24], names_ref[7][24]; /* romfs:/ui/objnames.txt; names_ref: copy for the memory guard */
+static void names_load(void)
+{
+	FILE *f = fopen("romfs:/ui/objnames.txt", "r");
+	if (!f) return;
+	for (int i = 0; i < 7 && fgets(names[i], sizeof(names[i]), f); i++) names[i][strcspn(names[i], "\r\n")] = 0;
+	fclose(f);
+	memcpy(names_ref, names, sizeof(names));
+}
+/* Memory guard (DEBUG_GUARD): false once something has written over the label text ("K S W o" bug) */
+bool hud_guard_ok(void) { return !memcmp(names, names_ref, sizeof(names)); }
+
 void hud_aim_draw(const char *label, float hx, float hy)
 {
-	static char names[7][24];
-	static bool loaded;
-	if (!loaded) {
-		loaded = true;
-		FILE *f = fopen("romfs:/ui/objnames.txt", "r");
-		if (f) {
-			for (int i = 0; i < 7 && fgets(names[i], sizeof(names[i]), f); i++) names[i][strcspn(names[i], "\r\n")] = 0;
-			fclose(f);
-		}
-	}
 	if (!label) label = names[1];
 	C2D_Image hand = C2D_SpriteSheetGetImage(ctx, CTX_HAND);
 	C2D_DrawImageAt(hand, hx - 4, hy - 4, 0.9f, NULL, 0.8f, 0.8f);

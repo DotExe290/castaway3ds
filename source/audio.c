@@ -1,6 +1,7 @@
 /* Nintendo DSP-ADPCM clips ('CDSP') and offline-rendered sequenced music ('CPCM', PCM16) from tools/convert.py,
  * played by the 3DS DSP. */
 #include "common.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,11 +25,13 @@ struct Sound {
 	bool pcm;
 	u16 channels;
 	u32 loop_frame;
-	u8 *data; /* linearAlloc */
+	u8 *data; /* linearAlloc: the whole clip (CDSP), or the 4 streaming slices (CPCM) */
+	FILE *f;  /* CPCM: read slice by slice as it plays (loading the whole 4 MB file stalled the menus, user) */
 	ndspAdpcmData adpcm;
 	ndspWaveBuf wave;
-	/* PCM music is streamed as small slices of the resident data: one huge wave buffer slows Azahar's HLE DSP to
-	 * ~40% speed (measured: 100% without the 4 MB title theme queued, 36-64% with it), which distorts playback. */
+	/* PCM music is streamed as small slices: one huge wave buffer slows Azahar's HLE DSP to ~40% speed (measured:
+	 * 100% without the 4 MB title theme queued, 36-64% with it), which distorts playback. The slices are read from the
+	 * file into 4 rotating buffers as each one finishes. */
 	ndspWaveBuf chunk[4];
 	u32 next_frame;
 	int ch;          /* channel while streaming, -1 idle */
@@ -40,6 +43,10 @@ static Sound *streams[MAX_STREAMS];
 
 static bool audio_ok;
 #define AUDIO_CHANNELS 24 /* NDSP hardware channels 0..23 */
+/* Sound last queued on each channel: freeing a sound stops its channels first. NDSP keeps the queued wave buffer
+ * (inside the Sound) and writes its status and links into it, so a sound freed while still playing (a minigame or
+ * scene ending mid-effect) let NDSP write into reused memory: the garbled aim label / menu failures (user). */
+static Sound *owner[AUDIO_CHANNELS];
 static bool ch_ok(int ch) { return audio_ok && ch >= 0 && ch < AUDIO_CHANNELS; }
 
 bool audio_init(void)
@@ -58,21 +65,30 @@ void audio_exit(void)
 
 Sound *sound_load(const char *path)
 {
-	size_t size;
-	u8 *d = read_file(path, &size);
-	if (!d || size < sizeof(CpcmHeader)) { free(d); return NULL; }
-	Sound *s = calloc(1, sizeof(Sound));
-	size_t hdr;
-	if (!memcmp(d, "CPCM", 4)) {
+	FILE *mf = fopen(path, "rb");
+	char magic[4];
+	if (mf && fread(magic, 1, 4, mf) == 4 && !memcmp(magic, "CPCM", 4)) { /* music: header now, samples as they play */
 		CpcmHeader c;
-		memcpy(&c, d, sizeof(c));
-		hdr = sizeof(c);
+		Sound *s = calloc(1, sizeof(Sound));
+		rewind(mf);
+		if (!s || fread(&c, 1, sizeof(c), mf) != sizeof(c) || !c.channels) { free(s); fclose(mf); return NULL; }
 		s->pcm = true;
 		s->channels = c.channels;
 		s->h.samples = c.frames; s->h.rate = c.rate; s->h.loop = c.loop;
 		s->loop_frame = c.loop_frame < c.frames ? c.loop_frame : 0;
 		s->ch = -1;
-	} else if (!memcmp(d, "CDSP", 4) && size >= sizeof(CdspHeader)) {
+		s->f = mf;
+		s->data = linearAlloc(4 * STREAM_CHUNK * c.channels * sizeof(s16));
+		if (!s->data) { fclose(mf); free(s); return NULL; }
+		return s;
+	}
+	if (mf) fclose(mf);
+	size_t size;
+	u8 *d = read_file(path, &size);
+	if (!d || size < sizeof(CpcmHeader)) { free(d); return NULL; }
+	Sound *s = calloc(1, sizeof(Sound));
+	size_t hdr;
+	if (!memcmp(d, "CDSP", 4) && size >= sizeof(CdspHeader)) {
 		memcpy(&s->h, d, sizeof(CdspHeader));
 		hdr = sizeof(CdspHeader);
 	} else { free(d); free(s); return NULL; }
@@ -94,7 +110,13 @@ static bool stream_fill(Sound *s, ndspWaveBuf *b)
 	}
 	u32 n = s->h.samples - s->next_frame;
 	if (n > STREAM_CHUNK) n = STREAM_CHUNK;
-	b->data_vaddr = s->data + s->next_frame * s->channels * sizeof(s16);
+	size_t fb = s->channels * sizeof(s16);
+	u8 *buf = s->data + (b - s->chunk) * STREAM_CHUNK * fb; /* this wave buffer's own slice buffer */
+	fseek(s->f, sizeof(CpcmHeader) + (long)s->next_frame * fb, SEEK_SET);
+	size_t got = fread(buf, fb, n, s->f);
+	if (got < n) memset(buf + got * fb, 0, (n - got) * fb);
+	DSP_FlushDataCache(buf, n * fb);
+	b->data_vaddr = buf;
 	b->nsamples = n;
 	b->looping = false;
 	s->next_frame += n;
@@ -125,6 +147,7 @@ void sound_play(const Sound *cs, int ch, bool loop, float volume)
 	Sound *s = (Sound *)cs;
 	if (!ch_ok(ch) || !s) return;
 	ndspChnWaveBufClear(ch);
+	owner[ch] = s;
 	ndspChnReset(ch);
 	ndspChnSetInterp(ch, NDSP_INTERP_LINEAR);
 	ndspChnSetRate(ch, (float)s->h.rate);
@@ -179,6 +202,9 @@ void sound_free(Sound *s)
 {
 	if (!s) return;
 	if (s->ch >= 0) sound_stop(s->ch);
+	for (int c = 0; c < AUDIO_CHANNELS; c++)
+		if (owner[c] == s) { if (audio_ok) { stream_detach(c); ndspChnWaveBufClear(c); } owner[c] = NULL; }
+	if (s->f) fclose(s->f);
 	linearFree(s->data);
 	free(s);
 }

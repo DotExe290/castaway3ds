@@ -202,6 +202,7 @@ bool hud_load(void);
 void hud_draw(float px, float pz, float yaw, const float *lucy); /* lucy: her stats once she has joined, else NULL */
 int hud_button_hit(int x, int y); /* 0 Items, 1 Make, 2 Save, 3 Menu, -1 */
 void hud_buttons(int pressed);
+bool hud_guard_ok(void); /* DEBUG_GUARD: the aim-label text is still intact */
 void hud_badge_draw(bool first_person, bool pressed);
 void hud_sprint_draw(bool pressed); /* top-right ZR sprint tab */
 void ui_window_box(float x, float y, float w, float h, float depth);

@@ -197,6 +197,7 @@ static bool paused; /* pause menu (pause.c) open on the top screen */
 #define SHAKES_NEEDED 6
 static struct { bool on, taught; int shakes, dir, anchor, kind; float sway; } sh;
 #define KIND_TWIGS 63 /* item name "Twigs" (TextLink section 5): hung on broadleaf trees, not palms */
+static const char *dbg_phase = "start"; /* DEBUG_GUARD: what ran last, shown when the label text gets overwritten */
 static int menu_pressed = -1; /* touch shortcut button held: 0 Items, 1 Make, 2 Save, 3 Menu */
 static int dbg_hobo_clip __attribute__((unused)); /* DEBUG_HOBO_CLIPS */
 static int fp_aim = -1; /* hung coconut the first-person view points at */
@@ -347,10 +348,11 @@ static void game_update(u32 down, u32 held)
 		 * (TextLink 0 #53): the Lighter is a Key Item, always carried after the start ("You got Key Item: Lighter!").
 		 * Otherwise the campfire menu (fuel, or another fire starter). */
 		if (!camp_lit && camp_fuel) { camp_lit = true; sound_play(snd_item[ITEM_EV_PICK], CH_ITEM, false, 1.0f); }
-		else paused = pause_open_fire();
+		else { paused = pause_open_fire(); dbg_phase = "kindling menu"; }
 		return;
 	}
 	if (pu.phase == PU_OFF && a_press && dig_near(pc.x, pc.z) >= 0 && dig_start(dig_near(pc.x, pc.z))) { /* dig spot */
+		dbg_phase = "dig";
 		if (!dig_taught) { dig_taught = true; ui_start_dig(); }
 		ui_sound(0);
 		a_press = false;
@@ -377,7 +379,7 @@ static void game_update(u32 down, u32 held)
 			float vx = p[0] - ex, vy = p[1] - ey, vz = p[2] - ez, l = sqrtf(vx * vx + vy * vy + vz * vz);
 			if (l <= AIM_RANGE && (vx * dx + vy * dy + vz * dz) > AIM_KEEP_COS * l) fp_aim = was_aim;
 		}
-		if ((down & KEY_A) && fp_aim >= 0 && !hobo_busy() && hobo_fetch(fp_aim)) ui_sound(0);
+		if ((down & KEY_A) && fp_aim >= 0 && !hobo_busy() && hobo_fetch(fp_aim)) { ui_sound(0); dbg_phase = "hobo fetch"; }
 	}
 	if (sh.on) { /* minigame running: the stylus does the work, Aidan stands still */
 		if (down & KEY_B) sh.on = false;
@@ -399,7 +401,7 @@ static void game_update(u32 down, u32 held)
 		cp_lock = true;
 		if (sh.shakes >= SHAKES_NEEDED) { sh.on = false; sh.taught = true; a_press = true; } /* drop it (items.c) */
 	} else if (a_press && items_action(pc.x, pc.y, pc.z) == ITEM_ACT_SHAKE && !climb_active()) {
-		sh.on = true; sh.shakes = 0; sh.dir = 0; sh.sway = 0; sh.kind = items_shake_kind(pc.x, pc.y, pc.z);
+		dbg_phase = "tree shake"; sh.on = true; sh.shakes = 0; sh.dir = 0; sh.sway = 0; sh.kind = items_shake_kind(pc.x, pc.y, pc.z);
 		a_press = false;
 	}
 	if (a_press && (climb_active() || (climb_action(pc.x, pc.y, pc.z, pc.yaw) != CLIMB_NONE && items_action(pc.x, pc.y, pc.z) == ITEM_ACT_NONE))) {
@@ -683,6 +685,14 @@ overlay:
 		rain_draw();
 		hud_badge_draw(fp, zl_held);
 		hud_sprint_draw(zr_held);
+#ifdef DEBUG_GUARD /* the frame the aim label got overwritten, and what ran just before */
+		{ static char hit[80]; static u32 frames;
+		  frames++;
+		  if (!hit[0] && !hud_guard_ok()) snprintf(hit, sizeof(hit), "LABEL OVERWRITTEN @%lu after: %s", (unsigned long)frames, dbg_phase);
+		  font_draw(hit[0] ? hit : dbg_phase, 4, 200, 0.95f, 0.45f, hit[0] ? C2D_Color32(255, 60, 60, 255) : C2D_Color32(120, 255, 120, 255)); }
+#else
+		(void)dbg_phase;
+#endif
 #ifdef DEBUG_PERF /* last frame's CPU / GPU time in ms (30 fps = 33.3 ms budget) */
 		{ char m[64]; snprintf(m, sizeof(m), "cpu %.1f ms  gpu %.1f ms", C3D_GetProcessingTime(), C3D_GetDrawingTime());
 		  font_draw(m, 4, 212, 0.95f, 0.5f, C2D_Color32(255, 255, 0, 255)); }
@@ -1002,8 +1012,8 @@ int main(void)
 	osSetSpeedupEnable(true);
 	gfxInitDefault();
 	romfsInit();
-	C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
-	C2D_Init(C2D_DEFAULT_MAX_OBJECTS);
+	C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 4); /* 1 MB: chunked stage (~700 batches) + HUD likely overflowed the 256 KB default: the aim label showed other text drawn later in the frame ("K S W o", user) */
+	C2D_Init(C2D_DEFAULT_MAX_OBJECTS * 2); /* 8192 quads: room for the touch-screen grid, sand tiles and text */
 	C2D_Prepare();
 	C3D_FrameRate(30.0f); /* Wii logic step is 1/30 s in 60 Hz mode (r2-0x7ad0) */
 
@@ -1224,12 +1234,12 @@ int main(void)
 				static const char *const id[] = { "", "0001", "0002", "", "0004", "0005", "0006", "", "", "", "0010" };
 				xfade = 1.0f;
 				if (xf_to == XF_SLEEP) { /* FUN_8002baf0: the night passes, the fire burns its fuel, a new day (weather roll) */
-					u32 slept = survival_sleep();
+					u32 slept = survival_sleep(); dbg_phase = "sleep";
 					camp_fuel = camp_fuel > slept ? camp_fuel - slept : 0;
 					if (!camp_fuel) camp_lit = false;
 					rain_tick();
 				}
-				else if (xf_to < 11 && *id[xf_to] && scene_load(id[xf_to])) { scene_ingame = xf_to; st = ST_SCENE; }
+				else if (xf_to < 11 && *id[xf_to] && scene_load(id[xf_to])) { scene_ingame = xf_to; st = ST_SCENE; dbg_phase = id[xf_to]; }
 				xf_to = 0;
 			}
 		} else {
@@ -1239,7 +1249,7 @@ int main(void)
 #endif
 				int r = pause_update(down);
 				if (r) paused = false;
-				if (r) { int t = pause_fire_request(); if (t >= 0) fire_start(t); } /* Kindling chose a Fire Starter */
+				if (r) { int t = pause_fire_request(); if (t >= 0) { fire_start(t); dbg_phase = "fire minigame"; } dbg_phase = t >= 0 ? dbg_phase : "menu closed"; } /* Kindling chose a Fire Starter */
 				if (r == PAUSE_QUIT) { sound_stop(CH_AMB_BEACH); sound_stop(CH_AMB_WAVES); ui_sand_tint(0xffffffff); menu_start(); st = ST_TITLE; }
 			} else {
 				u32 before = survival_time_ms();
@@ -1273,7 +1283,7 @@ int main(void)
 					else log_set_down(true);
 				}
 				if (want_scene && !ui_start_reading() && pick_t < 0.0f && !xf_to) { xf_to = want_scene; want_scene = 0; }
-				if ((down & KEY_START) && !dig_active() && !fire_active() && !sh.on) paused = pause_open(); /* 3DS: START = the Wii pause button */
+				if ((down & KEY_START) && !dig_active() && !fire_active() && !sh.on) { paused = pause_open(); dbg_phase = "menu (START)"; } /* 3DS: START = the Wii pause button */
 				menu_pressed = -1;
 				if (held & KEY_TOUCH) {
 					touchPosition tp;
@@ -1281,7 +1291,7 @@ int main(void)
 					menu_pressed = !dig_active() && !fire_active() && !sh.on ? hud_button_hit(tp.px, tp.py) : -1; /* minigames own the touch screen */
 					if ((down & KEY_TOUCH) && menu_pressed >= 0 && !ui_start_reading()) {
 						static bool (*const open[4])(void) = { pause_open_items, pause_open_make, pause_open_save, pause_open };
-						paused = open[menu_pressed]();
+						paused = open[menu_pressed](); dbg_phase = "menu (touch)";
 					}
 				}
 			}
