@@ -97,7 +97,7 @@ bool hobo_fetch(int item)
 	float p[3];
 	items_hung_pos(item, p);
 	fe.st = F_RUN; fe.item = item; fe.tx = p[0]; fe.ty = p[1]; fe.tz = p[2]; fe.top = p[1] - FETCH_BELOW; fe.v = 0.0f; fe.climb = 0.0f;
-	float hull[4];
+	float hull[5];
 	if (objcol_nearest(p[0], p[2], FETCH_FIND_TRUNK, hull)) { fe.mx = hull[0]; fe.mz = hull[1]; fe.my = (hull[2] + hull[3]) / 2; }
 	else { fe.mx = p[0]; fe.mz = p[2]; fe.my = p[1]; } /* no hull: straight up under the coconut */
 	return true;

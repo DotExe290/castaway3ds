@@ -237,7 +237,7 @@ bool ground_load(const char *path);
 bool ground_height(float x, float z, float from_y, float *out_y);
 u32 ground_attr(float x, float z, float from_y); /* COL_base surface code (beach sand 9, grass 4, ...), 0 if none */
 bool objcol_load(const char *path);
-bool objcol_nearest(float x, float z, float max_d, float out[4]); /* {x, z, y_min, y_max} */
+bool objcol_nearest(float x, float z, float max_d, float out[5]); /* {x, z, y_min, y_max, radius} */
 void objcol_push(float *x, float *z, float y, float r);
 
 /* menu.c */

@@ -368,7 +368,9 @@ void hud_aim_draw(const char *label, float hx, float hy)
 	C2D_Image hand = C2D_SpriteSheetGetImage(ctx, CTX_HAND);
 	C2D_DrawImageAt(hand, hx - 4, hy - 4, 0.9f, NULL, 0.8f, 0.8f);
 	float tw = font_width(label, 0.55f), th = font_height(0.55f), px = hx - 30 - tw - 16, py = hy - 26;
-	C2D_DrawLine(px + tw + 16, py + th / 2 + 5, C2D_Color32(240, 230, 200, 255), hx, hy, C2D_Color32(240, 230, 200, 255), 1.5f, 0.88f);
+	bool right = px < 4.0f; /* the hand near the left edge: plate on its right so the name stays on screen */
+	if (right) px = hx + 30;
+	C2D_DrawLine(right ? px : px + tw + 16, py + th / 2 + 5, C2D_Color32(240, 230, 200, 255), hx, hy, C2D_Color32(240, 230, 200, 255), 1.5f, 0.88f);
 	ui_window_box(px, py, tw + 16, th + 10, 0.88f);
 	font_draw(label, px + 8, py + 5, 0.89f, 0.55f, C2D_Color32(255, 255, 255, 255));
 }

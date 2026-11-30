@@ -25,7 +25,8 @@ static float lift_t;
  * search code (CtuSearch3DItem / CtuSearchCatchItem) is not traced yet. Upgrade from those classes. */
 #define PICK_R     18.0f /* user: easier to reach */
 #define PICK_H     20.0f
-#define SHAKE_R    40.0f /* hung items sit in the crown, well off the trunk */
+#define SHAKE_R    40.0f /* crown search radius: the hung item's trunk is looked for this far from it */
+#define SHAKE_REACH 7.0f /* user: closer (was ~2 m off the crown); Aidan within this of the trunk's bark */
 #define FALL_G     0.6f /* units per frame^2 */
 
 typedef struct { u16 kind; u8 on_obj, pad; float x, y, z, lift; } ItemRec; /* romfs:/item/area00.bin record */
@@ -202,13 +203,18 @@ bool recipe_make(int r)
 static void in_reach(float px, float py, float pz, int *best, int *shake)
 {
 	*best = *shake = -1;
-	float bd = PICK_R * PICK_R, sd = SHAKE_R * SHAKE_R;
+	float bd = PICK_R * PICK_R, sd = 1e30f;
 	for (int i = 0; i < n_placed; i++) {
 		Placed *p = &placed[i];
 		if (p->state != RESTING) continue;
 		float dx = p->r.x - px, dz = p->r.z - pz, d2 = dx * dx + dz * dz;
 		if (!p->hung) { if (d2 < bd && fabsf(p->y - py) < PICK_H) { bd = d2; *best = i; } }
-		else if (d2 < sd) { sd = d2; *shake = i; }
+		else if (d2 < SHAKE_R * SHAKE_R) { /* reach from the trunk under it (its OBJCOL hull); no hull: from the item */
+			float h[5], r = SHAKE_REACH;
+			if (objcol_nearest(p->r.x, p->r.z, SHAKE_R, h)) { dx = h[0] - px; dz = h[1] - pz; r += h[4]; }
+			float t2 = dx * dx + dz * dz;
+			if (t2 < r * r && t2 < sd) { sd = t2; *shake = i; }
+		}
 	}
 }
 

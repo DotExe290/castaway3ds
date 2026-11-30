@@ -161,8 +161,8 @@ bool objcol_load(const char *path)
 	return true;
 }
 
-/* Nearest hull to (x, z) within max_d: out = {centre x, z, y_min, y_max}. */
-bool objcol_nearest(float x, float z, float max_d, float out[4])
+/* Nearest hull to (x, z) within max_d: out = {centre x, z, y_min, y_max, radius}. */
+bool objcol_nearest(float x, float z, float max_d, float out[5])
 {
 	int best = -1;
 	float bd = max_d * max_d;
@@ -171,7 +171,7 @@ bool objcol_nearest(float x, float z, float max_d, float out[4])
 		if (d2 < bd) { bd = d2; best = i; }
 	}
 	if (best < 0) return false;
-	out[0] = cyl[best][0]; out[1] = cyl[best][1]; out[2] = cyl[best][3]; out[3] = cyl[best][4];
+	out[0] = cyl[best][0]; out[1] = cyl[best][1]; out[2] = cyl[best][3]; out[3] = cyl[best][4]; out[4] = cyl[best][2];
 	return true;
 }
 

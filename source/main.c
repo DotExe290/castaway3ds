@@ -30,6 +30,9 @@ u32 __ctru_linear_heap_size = 80 * 1024 * 1024;
 #define CAM_OFS_Y        25.0f       /* +0x390 = (r2-0x7890, r2-0x788c, r2-0x7888) */
 #define CAM_OFS_Z        (-80.0f)
 #define CAM_PITCH        (-0.13962634f) /* +0x39c.x = r2-0x7884 */
+/* shortcut: 3DS C-stick tilt (user request; the Wii camera has no vertical control): orbit range by eye */
+#define CAM_TILT_MIN     (-0.15f)
+#define CAM_TILT_MAX     0.6f
 #define CAM_YAW          3.1415927f  /* +0x39c.y = r2-0x7880 */
 #define CAM_PROBES       32          /* camera boom collision stand-in (3DS) */
 #define CAM_CLEAR        4.0f
@@ -185,6 +188,7 @@ static float cam_yaw = CAM_YAW;
 #define FP_LOOK_DEG   2.0f
 #define FP_PITCH_MAX  1.0f   /* radians */
 static bool fp, zl_held, zr_held;
+static float cam_tilt; /* C-stick vertical orbit over Aidan, radians (0 = the Wii camera) */
 static float fp_yaw, fp_pitch, fp_blend;
 static bool paused; /* pause menu (pause.c) open on the top screen */
 /* Tree-shaking minigame (3DS, touch screen; the Wii swings both controllers): each stylus swipe that turns back after
@@ -452,6 +456,10 @@ static void game_update(u32 down, u32 held)
 		float turn = (cs.dx / 146.0f) * settings.cam_sens * CSTICK_DEG_PER_STEP * (TWO_PI / 360.0f);
 		cam_yaw -= settings.invert_x ? -turn : turn;
 	}
+	if (abs(cs.dy) > PAD_DEADZONE && !cam_lock) { /* up looks down from higher, down from lower (user: up/down did nothing) */
+		cam_tilt += (cs.dy / 146.0f) * settings.cam_sens * CSTICK_DEG_PER_STEP * (TWO_PI / 360.0f);
+		cam_tilt = cam_tilt < CAM_TILT_MIN ? CAM_TILT_MIN : cam_tilt > CAM_TILT_MAX ? CAM_TILT_MAX : cam_tilt;
+	}
 
 	if (!reading) survival_tick(); /* the clock and stats wait while the start messages are read */
 	survival_sprint(pc.moving && zr_held);
@@ -574,9 +582,12 @@ static void game_draw(void)
 #endif
 	float pc_alpha = (boom - CAM_FADE_TO) / (CAM_FADE_FROM - CAM_FADE_TO);
 	pc_alpha = pc_alpha < 0.0f ? 0.0f : pc_alpha > 1.0f ? 1.0f : pc_alpha;
-	C3D_FVec eye = FVec3_New(fc.x + sinf(cam_yaw) * -CAM_OFS_Z * boom, fc.y + CAM_OFS_Y + cam_rise, fc.z + cosf(cam_yaw) * -CAM_OFS_Z * boom);
+	/* the C-stick tilt swings the boom up / down round Aidan's head height and pitches by as much */
+	float arm = -CAM_OFS_Z * boom, ct = cosf(cam_tilt), stl = sinf(cam_tilt);
+	C3D_FVec eye = FVec3_New(fc.x + sinf(cam_yaw) * arm * ct, fc.y + CAM_OFS_Y + cam_rise + fabsf(arm) * stl, fc.z + cosf(cam_yaw) * arm * ct);
 	float hx = fc.x - eye.x, hz = fc.z - eye.z, hl = sqrtf(hx * hx + hz * hz);
-	float pitch = CAM_PITCH - atan2f(cam_rise, hl); /* lifted: tilt down by as much, so Aidan stays in view */
+	if (hl < 1e-3f) hl = 1e-3f;
+	float pitch = CAM_PITCH - cam_tilt - atan2f(cam_rise, hl); /* lifted: tilt down by as much, so Aidan stays in view */
 	C3D_FVec at = FVec3_New(eye.x + hx / hl * cosf(pitch), eye.y + sinf(pitch), eye.z + hz / hl * cosf(pitch));
 
 	if (fp_blend > 0.0f) { /* eye at the head bone, posed with Aidan's position and facing; eased glide */
