@@ -336,8 +336,22 @@ int pause_update(u32 down)
 	int prev = scr;
 	int r = input(down);
 	if (r == PAUSE_OPEN && scr != prev && !sheets_for(scr)) { scr = prev; sheets_for(prev); ui_sound(3); } /* no room: stay */
-	/* 3DS: a tap anywhere on the touch screen goes back to the game (user), except on the title's Load list */
-	if (r == PAUSE_OPEN && (down & KEY_TOUCH) && !load_mode && scr != SCR_SAVING) { ui_sound(1); r = PAUSE_CLOSED; }
+	/* 3DS touch screen while the menu is open (user): a shortcut button jumps to that page (Items, Make Tools, Save,
+	 * the MENU page); a tap anywhere above them goes back to the game. Not on the title's Load list or while saving. */
+	if (r == PAUSE_OPEN && (down & KEY_TOUCH) && !load_mode && scr != SCR_SAVING) {
+		touchPosition tp;
+		hidTouchRead(&tp);
+		static const int to_scr[4] = { SCR_ITEM, SCR_MAKE_CAT, SCR_SAVE, SCR_MAIN }, to_tab[4] = { TAB_ITEM, TAB_MAKE, TAB_SAVE, TAB_ITEM };
+		int b = hud_button_hit(tp.px, tp.py);
+		if (b < 0) { ui_sound(1); r = PAUSE_CLOSED; }
+		else if (scr != to_scr[b]) {
+			int was = scr;
+			if (b == 2) save_open(); else { scr = to_scr[b]; slot = 0; cat = 0; row = top_row = 0; }
+			tab = to_tab[b];
+			if (sheets_for(scr)) ui_sound(0);
+			else { scr = was; sheets_for(was); ui_sound(3); } /* no room: stay */
+		}
+	}
 	if (r != PAUSE_OPEN) {
 		fade_a = 1.0f;
 		sheets_free();
