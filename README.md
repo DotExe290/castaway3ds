@@ -97,7 +97,7 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
-### 2026-12-02
+### 2026-12-01 (session 2, started 2026-11-30 late)
 - **ZR sprint:** hold ZR to run faster (stamina, water and food drain a little quicker while sprinting); a "ZR > runner" tab in the top-right mirrors the ZL tab.
 - **Square minimap** with a slim brown border and drop shadow, as on the Wii; the tap-to-enlarge big map is gone.
 - **Touch screen:** the Menu button no longer has a white box behind "Menu"; tapping anywhere on the touch screen closes the pause menu; the Menu and ZL tabs darken in place when pressed (no more gap at the screen edge); ZL tab text, arrow and eye share one centre line.
@@ -119,7 +119,7 @@ romfs/         Converted data (generated, git-ignored)
 - **Stability:** a sound freed while still playing is stopped first (the audio system wrote into reused memory), and the GPU command buffer and 2D draw limit are larger. Aimed at the garbled "Coconut Tree" label and the menu failing after long play.
 - **New touch-screen layout** (all Wii art): Aidan's status block with a slot under it for Lucy's (her block appears there once she joins), the square minimap, Current Location and Day / time from the pause menu, and four shortcut buttons (Items, Make Tools, Save, Menu) that open the menu straight on that page. At night only the sand darkens, fading with the time of day. `tools/hud_preview.py` renders the layout to PNGs for review.
 
-### 2026-12-01
+### 2026-11-30 (03:00)
 - **Pause menu as on the Wii:** the island map under drifting clouds, Current Location / Aidan's Island, Day and clock, the status block (faces, Life bar, Water / Food / Stamina), the button-hint bar and the menu music.
 - **Save / Survival:** ten save slots on a wheel; the selected slot shows Aidan, the time, the day, his stats and the location; "OK to save / overwrite data?" and the "Saving." window. Continue loads the newest slot.
 - **Cutscenes in play fade** to and from black, and use the island's time of day for sky and light.
@@ -129,7 +129,7 @@ romfs/         Converted data (generated, git-ignored)
 - **Scene 0010** (the log falling) now plays before 0005, straight after the push, as the game's story step does.
 - **Story triggers from the game's own event boxes:** scene 0001 starts when you leave the start area, and scene 0004 ("Land, ho!" / "Heeeeey! Can you hear me?!" / the camp spot) plays when you reach the eastern part of the island.
 
-### 2026-11-30
+### 2026-11-30 (00:45)
 - **Buried-item digging** on the touch screen (Lost in Blue 2 style): the island's four dig spots and their clam chances from the Wii item tables, the Wii's sand, dig stamp, bag art and dig music. Rub to shove the sand aside (it piles up and sprays), drag clams into the bag; Aidan kneels while digging.
 - **Log push**: mash A with Aidan's two-hand push clips, the log slides with each push, rolls off the cliff, and the log scene plays once you're on the beach; the cliff opens for climbing and it's saved.
 - **Hobo coconut fetch**: aim in first person at a palm ("Coconut Tree"), A sends Hobo up to knock the coconut down.
@@ -156,44 +156,44 @@ romfs/         Converted data (generated, git-ignored)
 ### 2026-11-29
 - **Climbing:** at the scalable cliff on the first beach, A grabs the wall, each A press climbs a step, and Aidan pulls himself over the top; on the top edge, A drops him back down. Uses his own climbing motions and sounds from the game files, with the game's climbing icon as the prompt. Cliffs can no longer be walked straight up.
 
-### 2026-12-03 (evening)
+### 2026-11-28 (23:40)
 - **New touch-screen layout:** a smaller status display top-left (with room for Lucy's later), a bigger round map top-right set straight into the sand, and Items / Make Tools / Save buttons along the bottom made from the pause menu's own icons.
 
-### 2026-12-03 (later)
+### 2026-11-28 (23:20)
 - **Footsteps match the ground:** each of the island's surface codes picks the game's own walking sound (sand on the beach, a softer step on grass and in the jungle, and so on), with no more doubled or spammed steps.
 - **Touch Items button** next to the minimap, made from the pause menu's own Items art; tapping it opens the bag.
 
-### 2026-12-03
+### 2026-11-28 (22:30)
 - **Footsteps** land on each foot as Aidan runs (instead of once per stride), and are quieter.
 - **Subtitles type out** like the original's message window, with the game's soft text-tick sound kept below the voices.
 
-### 2026-12-02 (evening)
+### 2026-11-28 (21:55)
 - **Start of gameplay** (after the intro or a skip): the island fades in from black with the game's first tutorials (moving and the A button, first-person view) written for the 3DS buttons, then "You got a bag!" and "You got Key Item: Lighter!". A steps through them.
 
-### 2026-12-02 (later)
+### 2026-11-28 (21:50)
 - **Item sounds:** the game's own pick-up jingle, tree-shake rustle, and the fall/land sounds when a coconut drops.
 - **Aidan's item lines** from the game text: "My bag is full. I'd better organize it.", "I can't eat this like it is." and "I can't drink this. It's empty." appear in his dialogue box on the touch screen.
 
-### 2026-12-02
+### 2026-11-28 (21:45)
 - **Fixed black intro scenes and flashing white water:** the 3DS ran out of GPU memory once the trees, items, Hobo and menus were loaded. GPU memory is now 64 MB, and the pause menu's art loads only while it is open.
 - **Tree and palm shadows follow the sun** using the game's own shadow animations: long in the morning, short under the trees at noon, long the other way at sunset, fading out at night.
 
-### 2026-12-01 (later)
+### 2026-11-28 (21:20)
 - **The game's own font:** all menu, options, dialogue, name-plate and pause-menu text now uses the original typewriter font from the game files (Cmn2D.bin, 224 glyphs) instead of the 3DS system font.
 
-### 2026-12-01
+### 2026-11-28 (19:20)
 - **Eat and drink:** press A on an item in the pause menu's Items page. Values come from the game's item table (a coconut gives +4 hydration and +4 fullness, a water bottle +50 hydration and leaves an empty bottle, Red and Yellow Medicine +50 strength or stamina). Only things the game lets you eat raw can be eaten.
 - **Status display fix:** the fullness and stamina gauges were swapped; they now show the right stats.
 - **Hobo's shadow** now sits under his body.
 
-### 2026-11-30 (evening)
+### 2026-11-28 (18:30)
 - **Pause menu (START)** on the top screen, built from the game's own layouts: the book background, Menu title and the Items / Make Tools / Rest / Save / Key Items / Back tabs.
 - **Items:** the original 3 x 7 bag with every item's real icon; items stack only as far as the game allows (arrows by 10, most things one per slot).
 - **Make Tools:** the ten crafting categories with all 74 recipes from the game data (bows, spears, tools, rods, traps, arrows, lures, fire starters, instruments, jewellery, medicine, materials); materials you have are bright, missing ones dim; Make uses them up and puts the new item in your bag.
 - The touch-screen bag button and pick-up note are gone; the touch screen is back to the original status display and map.
 - **Shadows** under Aidan and Hobo are much smaller and lighter, right under their feet.
 
-### 2026-11-30 (later)
+### 2026-11-28 (17:40)
 - **Items on the beach:** the 70 pick-ups of the first area come straight from the game's own spawn tables, with their real models and names: water bottle, twigs, driftwood, sticks, vines, seaweed, red fruit and coconuts.
 - **Pick up with A.** Coconuts, sticks and vines hang in the palms and trees; press A underneath to shake one loose, then pick it up.
 - **Bag:** a round vine-ringed bag button left of the minimap (or Y) opens your inventory; a short "Got ..." note shows each pick-up.
@@ -202,13 +202,13 @@ romfs/         Converted data (generated, git-ignored)
 - **Trees, palms and bushes are solid:** each uses its collision hull from the game files.
 - The bag panel draws above the status display.
 
-### 2026-11-30
+### 2026-11-28 (17:10)
 - **Trees and shadows:** all 180+ palms, bushes, small trees, jungle tree walls and vines are placed from the island's own layout markers, with their painted ground shadows, in gameplay and in the beach scene.
 - **Aidan's shadow:** the game's soft shadow disc under his feet.
 - **Audio mix:** beach ambience at a quarter of its old level (menu and gameplay); title music a little quieter and now fades out over its last 3 seconds while the sea rises in.
 - **First-person zoom** hides Aidan in the first moments of the glide, so his face never fills the screen.
 
-### 2026-11-29
+### 2026-11-28 (16:45)
 - **Sea fixed:** water materials now blend additively like on the Wii, so the sea is bright turquoise with white surf where the waves meet the beach.
 - **Beach ambience** in gameplay (the game's own day-beach and waves loops).
 - **Title music** plays once; the sea ambience plays quietly underneath and rises when the music ends.
@@ -216,14 +216,14 @@ romfs/         Converted data (generated, git-ignored)
 - **Camera** no longer pushes through cliffs or past the edge of the map; Aidan fades out when the camera is pressed right behind him.
 - **First-person view on ZL** from Aidan's head: a quick zoom into his head, the game's own camera on/off sounds, and a slim vine-edged ZL tab in the corner that presses in.
 
-### 2026-11-28 (evening)
+### 2026-11-28 (12:40)
 - **Status display** on the touch screen using the game's own art: Aidan and Hobo portraits, the Strength bar and the Hydration / Fullness / Stamina gauges with their numbers.
 - **Survival stats** now drain exactly as on the Wii (per game hour: Hydration −5, Stamina −4, Fullness −3; Strength only drops when Hydration or Fullness is empty).
 - **Game clock**: one day lasts 24 real minutes; the sky blends between dawn, day, evening and night.
 - **Redesigned minimap** in the bottom-right corner: the game's vine wreath as the base with a clean bevelled rim, so no vine covers the map, and a soft inner shadow.
 - **More detailed map**, generated from the game's own files: the original island map keeps its shapes and colours, with the in-game sand, grass, rock and water textures as surface detail, raised-looking cliffs, shoreline foam and deeper water further out.
 
-### 2026-11-28
+### 2026-11-28 (12:20)
 - **Audio fixed:** title music now streams in small slices (one big buffer slowed the emulator to ~40% and distorted it); fixed a crash when the intro started.
 - **Faces fixed:** lossless character skins and decal colours kept through conversion — no more outlines around eyes and mouths.
 - **Speaker name plates** in the dialogue box, with the original per-speaker colours.

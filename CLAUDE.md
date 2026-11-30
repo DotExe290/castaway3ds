@@ -1,6 +1,9 @@
 ﻿# Project Rules: Castaway3DS (Clean-Room 3DS Compatibility Engine)
 
-## Tonight's Target Milestone (Vertical Slice Only)
+> Current state, rules from the user and next tasks: **HANDOFF.md** (read first), decoded formats and dead ends:
+> **REFERENCE.md**. The vertical-slice milestone below is done; it stays for the hardware / RE rules context.
+
+## Original Milestone (Vertical Slice, done)
 Do NOT try to build the entire game at once. Tonight's goal is a compiling, playable New 3DS vertical slice (`make` in `C:\dev\castaway3ds`) containing ONLY:
 1. **Intro Movie Playback:** Decoded/converted offline via `C:\ffmpeg\bin\ffmpeg.exe` to 400x240 for smooth Top Screen playback.
 2. **Main Menu / Title Screen:** Real title screen assets, background music (BGM), and menu sound effects (SFX).
