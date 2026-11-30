@@ -648,7 +648,7 @@ static void game_draw(void)
 	render_set_alpha(1.0f);
 	light_mix(1, sky_w, lit); /* characters */
 	render_set_light(lit);
-	hobo_draw(&view, player, pc.x, pc.y, pc.z, pc.yaw);
+	if (!(hobo_riding() && fp_blend > 0.0f)) hobo_draw(&view, player, pc.x, pc.y, pc.z, pc.yaw); /* on his back he'd show when the view turns round (user) */
 	Mtx_Identity(&model);
 	Mtx_Translate(&model, pc.x, pc.y, pc.z, true);
 	Mtx_RotateY(&model, pc.yaw, true);
