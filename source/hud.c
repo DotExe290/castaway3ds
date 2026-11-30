@@ -167,7 +167,10 @@ static void draw_minimap(float px, float pz, float yaw)
 	if (u0 + MAP_WINDOW > 1.0f) { ox = MAP_PX * (u0 + MAP_WINDOW - 1.0f); u0 = 1.0f - MAP_WINDOW; }
 	if (v0 + MAP_WINDOW > 1.0f) { oy = MAP_PX * (v0 + MAP_WINDOW - 1.0f); v0 = 1.0f - MAP_WINDOW; }
 	float x = MM_CX - MM_MASK / 2, y = MM_CY - MM_MASK / 2, b = MM_BORDER;
-	C2D_DrawRectSolid(x - b + MM_SHADOW, y - b + MM_SHADOW, 0.38f, MM_MASK + 2 * b, MM_MASK + 2 * b, C2D_Color32(0, 0, 0, 90));
+	for (int i = 0; i < 4; i++) { /* soft shadow: stacked faint rects, each a pixel wider (user: soften the edges) */
+		float g = MM_SHADOW - 1.0f + i;
+		C2D_DrawRectSolid(x - b + MM_SHADOW - g, y - b + MM_SHADOW - g, 0.38f, MM_MASK + 2 * (b + g), MM_MASK + 2 * (b + g), C2D_Color32(0, 0, 0, 26));
+	}
 	C2D_DrawRectSolid(x - b, y - b, 0.39f, MM_MASK + 2 * b, MM_MASK + 2 * b, C2D_Color32(0x4a, 0x3c, 0x26, 255));
 	draw_sub(C2D_SpriteSheetGetImage(map, 0), u0, v0, u0 + MAP_WINDOW, v0 + MAP_WINDOW, x, y, MM_MASK, MM_MASK, 0.40f);
 	/* player marker: arrow at the centre (plus the edge offset), pointing where Aidan faces */
@@ -272,7 +275,7 @@ static float badge_base(const char *btn, float x, bool mirror, bool pressed)
 {
 	C2D_ImageTint dim;
 	C2D_PlainImageTint(&dim, C2D_Color32(0, 0, 0, 255), 0.25f);
-	C2D_DrawImageAt(C2D_SpriteSheetGetImage(badge, 0), mirror ? 400.0f : 0.0f, 0, 0.9f, pressed ? &dim : NULL, mirror ? -1.0f : 1.0f, 1.0f);
+	C2D_DrawImageAt(C2D_SpriteSheetGetImage(badge, mirror), mirror ? 400.0f - BADGE_W : 0.0f, 0, 0.9f, pressed ? &dim : NULL, 1.0f, 1.0f); /* sprite 1 = mirrored art */
 	const float scale = 0.5f;
 	/* shortcut: capitals' ink centre at ~0.55 of the 20 px cell, by eye; measure from font.wid if still off */
 	float tw = font_width(btn, scale), ty = BADGE_CY - font_height(scale) * 0.55f;

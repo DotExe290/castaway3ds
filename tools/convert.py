@@ -243,7 +243,10 @@ def hud_assets():
     # top-screen corner badge for the first-person toggle: quarter wreath + dialogue-brown panel (3DS layout)
     # vine colours sampled from the wreath art
     vine = (0x9a, 0x8c, 0x5c)
-    sheet("badge", [(BADGE_W, BADGE_H, 0, mapart.corner_tab(BADGE_W, BADGE_H, (0x4a, 0x3c, 0x26, 170), vine, (0x5a, 0xa0, 0x30)))])
+    tab = mapart.corner_tab(BADGE_W, BADGE_H, (0x4a, 0x3c, 0x26, 170), vine, (0x5a, 0xa0, 0x30))
+    row = BADGE_W * 4  # sprite 1: the same tab mirrored for the top-right ZR sprint tab
+    flip = b"".join(b"".join(tab[y * row + x * 4:y * row + x * 4 + 4] for x in reversed(range(BADGE_W))) for y in range(BADGE_H))
+    sheet("badge", [(BADGE_W, BADGE_H, 0, tab), (BADGE_W, BADGE_H, 0, flip)])
     return len(ims), len(els)
 
 def sky():
