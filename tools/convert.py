@@ -396,6 +396,7 @@ def main():
     print("dig spots / art:", dig_assets())
     print("event boxes:", evboxes())
     print("fire starting art:", fire_assets())
+    print("fire starting 3D scene:", fire_models())
     title_scene()
     sky()
     print("hud images/elements:", hud_assets())
@@ -1163,6 +1164,31 @@ def fire_assets():
             f.write(os.path.basename(png) + "\n")
     tex3ds(["-i", t3s], os.path.join(OUT, "ui", "fire.t3x"))
     return len(pick)
+
+# Fire starting 3D scene (MG_Hiokosi.bin top entries): model entry -> (name, TPL entry with its textures)
+FIRE_MODELS = {11: ("board", 0), 12: ("fire", 1), 14: ("seed", 2), 15: ("floor", 3), 16: ("hands", 4), 18: ("fan", 5),
+               20: ("smoke1", 6), 21: ("smoke2", 7), 22: ("soot", 8), 23: ("stick", 9), 26: ("flare", 10)}
+FIRE_ANIMS = {13: "fire", 17: "hands", 19: "fan", 24: "stick"}  # ZAB track names match those models' nodes
+
+def fire_models():
+    """romfs:/mg/fire/<name>.cskn + <name>_NN.t3x + <name>.canm: the fire-starting minigame's own 3D scene (board,
+    rock floor, Aidan's hands, the drill, smoke, soot, ember, leaf fan, flames, flare) and romfs:/mg/fire/cam.bin
+    {f32 eye[3], f32 target[3]} from its camera model (entry 25, Camera01 / Camera01.Target)."""
+    g = read("minigame/MG_Hiokosi.bin"); es = wiiarc.parse(g)
+    out = os.path.join(OUT, "mg", "fire"); os.makedirs(out, exist_ok=True)
+    for k, (name, t) in FIRE_MODELS.items():
+        n, o, sz = es[k]
+        zmb.convert_skinned(g[o:o + sz], os.path.join(out, name + ".cskn"))
+        tpl_to_t3x(g, es[t][1], os.path.join(out, name))
+    for k, name in FIRE_ANIMS.items():
+        n, o, sz = es[k]
+        zab.convert(g[o:o + sz], os.path.join(out, name + ".canm"))
+    n, o, sz = es[25]
+    z = zmb.Zmb(g[o:o + sz]); W = z.world_matrices()
+    pos = {z.node_name(nb): [W[j][r][3] for r in range(3)] for j, nb in enumerate(z.nodes)}
+    with open(os.path.join(out, "cam.bin"), "wb") as f:
+        f.write(struct.pack("<6f", *pos["Camera01"], *pos["Camera01.Target"]))
+    return len(FIRE_MODELS)
 
 if __name__ == "__main__":
     main()

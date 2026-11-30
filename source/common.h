@@ -99,6 +99,7 @@ bool fire_start(int tool);
 bool fire_active(void);
 int fire_update(u32 down, u32 held);
 void fire_draw(void);
+void fire_draw3d(C3D_RenderTarget *target); /* before the C2D overlay */
 enum { DIG_EV_NONE, DIG_EV_TAKEN, DIG_EV_FULL, DIG_EV_DONE, DIG_EV_DONE_TAKEN };
 bool dig_load(void);
 void dig_reset(void);

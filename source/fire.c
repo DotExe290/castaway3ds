@@ -40,10 +40,17 @@ enum { I_TITLE, I_ORDER1, I_ORDER2, I_STONE, I_BARK, I_STICK, I_STICK_END, I_LEA
 #define FIRE_FRAMES 24
 
 static C2D_SpriteSheet art;
+enum { M_BOARD, M_FIRE, M_SEED, M_FLOOR, M_HANDS, M_FAN, M_SMOKE1, M_SMOKE2, M_SOOT, M_STICK, M_FLARE, M_COUNT };
+enum { A_FIRE, A_HANDS, A_FAN, A_STICK, A_COUNT };
+static const char *const mdl_name[M_COUNT] = { "board", "fire", "seed", "floor", "hands", "fan", "smoke1", "smoke2", "soot", "stick", "flare" };
+static const char *const anim_name[A_COUNT] = { "fire", "hands", "fan", "stick" };
+static Skel *mdl[M_COUNT];
+static Anim *anim[A_COUNT];
+static float cam[6];
 static Sound *bgm, *s_stick[2], *s_fast, *s_flare, *s_take;
 static struct {
 	int st, tool;            /* tool 0 Fire Starter (hand drill), 1 Fire Starter + (bow drill) */
-	float t, last, hand[2], speed, drive, power, factor, phase, prompt;
+	float t, last, hand[2], speed, drive, power, peak, factor, anim_t, fan_t, prompt;
 	int half, dir, x0, xprev;
 	bool touching;
 } f;
@@ -70,6 +77,20 @@ bool fire_start(int tool)
 	s_flare = load(tool ? "bow_flare" : "fire_flare");
 	s_take = load(tool ? "bow_take" : "fire_take");
 	bgm = sound_load(tool ? "romfs:/bgm/b_fire02.cpcm" : "romfs:/bgm/b_fire01.cpcm");
+	char p[48], t[48];
+	for (int i = 0; i < M_COUNT; i++) {
+		snprintf(p, sizeof(p), "romfs:/mg/fire/%s.cskn", mdl_name[i]);
+		snprintf(t, sizeof(t), "romfs:/mg/fire/%s", mdl_name[i]);
+		if ((mdl[i] = skel_load(p, t))) skel_pose(mdl[i], NULL, 0, false);
+	}
+	for (int i = 0; i < A_COUNT; i++) {
+		snprintf(p, sizeof(p), "romfs:/mg/fire/%s.canm", anim_name[i]);
+		anim[i] = anim_load(p);
+	}
+	size_t n;
+	u8 *c = read_file("romfs:/mg/fire/cam.bin", &n);
+	if (c && n >= sizeof(cam)) memcpy(cam, c, sizeof(cam));
+	free(c);
 	if (bgm) sound_play(bgm, BGM_CH, true, 0.6f);
 	return true;
 }
@@ -80,6 +101,8 @@ static void end(void)
 	Sound **all[] = { &bgm, &s_stick[0], &s_stick[1], &s_fast, &s_flare, &s_take };
 	for (unsigned i = 0; i < sizeof(all) / sizeof(all[0]); i++) if (*all[i]) { sound_free(*all[i]); *all[i] = NULL; }
 	C2D_SpriteSheetFree(art); art = NULL;
+	for (int i = 0; i < M_COUNT; i++) { skel_free(mdl[i]); mdl[i] = NULL; }
+	for (int i = 0; i < A_COUNT; i++) { anim_free(anim[i]); anim[i] = NULL; }
 	f.st = F_OFF;
 }
 
@@ -149,13 +172,16 @@ int fire_update(u32 down, u32 held)
 	if (f.speed < f.drive) { f.speed += 2.0f * dt; if (f.speed > f.drive) f.speed = f.drive; }
 	else { f.speed -= 4.0f * dt; if (f.speed < f.drive) f.speed = f.drive; if (f.speed < 0.0f) f.speed = 0.0f; }
 	if (f.st == F_DRILL) {
-		f.phase += 2.0f * f.speed * dt;
-		int half = (int)(f.phase * 2.0f);
+		f.anim_t += 2.0f * f.speed * dt; /* hands / drill clips at 2 x speed (FUN_800ac5f8 -> vtable +0x60) */
+		float len = anim[A_STICK] ? anim_length(anim[A_STICK]) : 0.67f;
+		int half = (int)(f.anim_t / len * 2.0f);
 		if (half != f.half) { sfx(s_stick[half & 1]); f.half = half; }
 	}
 	f.power += POWER_GAIN * f.drive * f.factor;
 	if (f.power > POWER_MAX) f.power = POWER_MAX;
 	if (f.power < 0.0f) f.power = 0.0f;
+	if (f.power > f.peak) f.peak = f.power; /* +0xf014 */
+	if (f.st == F_BLOW && f.hand[0] > 0.0f) f.fan_t += dt; /* the leaf fan waves while fanning */
 	if (f.power >= POWER_MAX) {
 		if (f.st == F_DRILL) { f.st = F_EMBER; f.t = 0.0f; }
 		else if (f.st == F_BLOW) { sound_stop(LOOP_CH); sfx(s_flare); f.st = F_LIT; f.t = 0.0f; }
@@ -163,58 +189,70 @@ int fire_update(u32 down, u32 held)
 	return FIRE_EV_NONE;
 }
 
-static void img(int i, float x, float y, float sx, float sy, float a)
-{
-	C2D_ImageTint t;
-	C2D_AlphaImageTint(&t, a);
-	C2D_DrawImageAt(C2D_SpriteSheetGetImage(art, i), x, y, 0.5f, &t, sx, sy);
-}
-static void img_c(int i, float cx, float cy, float s, float a) /* centred */
+static void img_c(int i, float cx, float cy, float s, float a) /* 2D overlay image, centred */
 {
 	C2D_Image im = C2D_SpriteSheetGetImage(art, i);
-	img(i, cx - im.subtex->width * s / 2, cy - im.subtex->height * s / 2, s, s, a);
+	C2D_ImageTint t;
+	C2D_AlphaImageTint(&t, a);
+	C2D_DrawImageAt(im, cx - im.subtex->width * s / 2, cy - im.subtex->height * s / 2, 0.5f, &t, s, s);
+}
+static void img(int i, float x, float y, float sx, float sy)
+{
+	C2D_DrawImageAt(C2D_SpriteSheetGetImage(art, i), x, y, 0.5f, NULL, sx, sy);
 }
 
+/* The minigame's own 3D scene on the touch screen, seen from its camera (cam.bin: Camera01 -> Camera01.Target) with
+ * the game's camera field of view (22.5, r2-0x5fcc). Draw before the C2D overlay; leaves the target to C2D. */
+void fire_draw3d(C3D_RenderTarget *target)
+{
+	if (f.st == F_OFF) return;
+	C3D_Mtx proj, view, mv;
+	Mtx_PerspTilt(&proj, C3D_AngleFromDegrees(22.5f), C3D_AspectRatioBot, 2.0f, 1000.0f, false);
+	Mtx_LookAt(&view, FVec3_New(cam[0], cam[1], cam[2]), FVec3_New(cam[3], cam[4], cam[5]), FVec3_New(0, 1, 0), false);
+	C3D_FrameDrawOn(target);
+	render_begin3d(&proj);
+	render_set_light((const float[3]){ 1.0f, 1.0f, 1.0f });
+	bool drill = f.st == F_TITLE || f.st == F_DRILL || f.st == F_EMBER;
+	float pw = f.power / POWER_MAX, peak = f.peak / POWER_MAX;
+	#define DRAW(i, a) do { if (mdl[i] && (a) > 0.0f) { render_set_alpha(a); render_mesh(skel_mesh(mdl[i]), &view); } } while (0)
+	DRAW(M_FLOOR, 1.0f);
+	DRAW(M_BOARD, 1.0f);
+	DRAW(M_SOOT, f.st >= F_EMBER ? 1.0f : peak);                   /* the scorch grows with the best power so far */
+	if (f.st >= F_EMBER) DRAW(M_SEED, 1.0f);                         /* the ember in the tinder */
+	if (drill) {
+		if (mdl[M_HANDS]) skel_pose(mdl[M_HANDS], anim[A_HANDS], f.anim_t, true);
+		if (mdl[M_STICK]) skel_pose(mdl[M_STICK], anim[A_STICK], f.anim_t, true);
+		DRAW(M_STICK, 1.0f);
+		DRAW(M_HANDS, 1.0f);
+	}
+	if (f.st == F_BLOW) {
+		if (mdl[M_FAN]) skel_pose(mdl[M_FAN], anim[A_FAN], f.fan_t, true);
+		DRAW(M_FAN, 1.0f);
+	}
+	if (f.st == F_LIT && mdl[M_FIRE]) {
+		skel_pose(mdl[M_FIRE], anim[A_FIRE], f.t, true);
+		Mesh *m = (Mesh *)skel_mesh(mdl[M_FIRE]);
+		if (m->nbatch) m->batch[0].tex = (u32)(f.t * 30.0f) % (m->ntex ? m->ntex : 1); /* fireloopA_00..47 */
+		DRAW(M_FIRE, 1.0f);
+	}
+	/* see-through layers last */
+	if (f.st == F_DRILL || f.st == F_BLOW) { DRAW(M_SMOKE1, pw); DRAW(M_SMOKE2, pw * 0.6f); }
+	if (f.st == F_EMBER) DRAW(M_FLARE, 1.0f - f.t);
+	if (f.st == F_LIT) DRAW(M_FLARE, f.t < 1.0f ? 1.0f - f.t : 0.0f);
+	#undef DRAW
+	render_set_alpha(1.0f);
+	(void)mv;
+}
+
+/* 2D overlay on top of the 3D scene: title, the order, the power gauge (G_POWAER_G_WAKU frame, G01 fill, I_FIRE) */
 void fire_draw(void)
 {
 	if (f.st == F_OFF) return;
-	const float tipx = 150.0f, tipy = 160.0f;
-	C2D_Image st = C2D_SpriteSheetGetImage(art, I_STONE);
-	img(I_STONE, 0, 0, 320.0f / st.subtex->width, 240.0f / st.subtex->height, 1.0f);
-	C2D_Image bk = C2D_SpriteSheetGetImage(art, I_STICK_END);
-	img(I_STICK_END, 10, tipy - 6, 270.0f / bk.subtex->width, 40.0f / bk.subtex->height, 1.0f); /* the fireboard (wood grain) */
-	img_c(I_LEAF, tipx, tipy + 2, 0.55f, 1.0f);                                         /* tinder */
-	if (f.st == F_TITLE || f.st == F_DRILL) {                                            /* the drill, turning */
-		C2D_Image sk = C2D_SpriteSheetGetImage(art, I_BARK); /* TPL 1 is the dark one: the drill is the light bark */
-		img(I_BARK, tipx - 12, 8, 24.0f / sk.subtex->width, (tipy - 8) / sk.subtex->height, 1.0f);
-		float sp = fmodf(f.phase * 2.0f, 1.0f);               /* the turning: a shade band rolling round the stick */
-		u32 dk = C2D_Color32(0, 0, 0, 110), cl = C2D_Color32(0, 0, 0, 0);
-		C2D_DrawRectangle(tipx - 12 + sp * 18, 8, 0.53f, 6, tipy - 8, cl, dk, cl, dk);
-		C2D_DrawRectangle(tipx - 12, 8, 0.53f, 5, tipy - 8, dk, cl, dk, cl);
-		C2D_DrawRectangle(tipx + 7, 8, 0.53f, 5, tipy - 8, cl, dk, cl, dk);
-		float a = f.power / POWER_MAX;                                                    /* smoke (FUN_800acb78: power / 400) */
-		for (int k = 0; k < 3; k++) {
-			float p = fmodf(f.t * 0.6f + k / 3.0f, 1.0f);
-			img_c(k & 1 ? I_SMOKE2 : I_SMOKE, tipx + 14 + p * 30, tipy - 10 - p * 70, 0.25f + 0.25f * p, a * (1.0f - p));
-		}
-	}
-	C2D_Flush(); /* glow, sparks and flames are black-backed: added onto the scene */
-	C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE, GPU_SRC_ALPHA, GPU_ONE);
-	if (f.st == F_EMBER || f.st == F_BLOW) {
-		float k = f.st == F_BLOW ? f.power / POWER_MAX : 0.3f;
-		img_c(I_GLOW, tipx, tipy, 0.35f + 0.5f * k + 0.05f * sinf(f.t * 12.0f), 0.7f + 0.3f * k);
-		if (f.hand[0] > 0.0f) img_c(I_SPARK, tipx, tipy - 6, 0.6f + k * 0.6f, k);
-	}
-	if (f.st == F_LIT) img_c(I_FIRE0 + (int)(f.t * 15.0f) % FIRE_FRAMES, tipx, tipy - 40, 2.0f, 1.0f);
-	C2D_Flush();
-	C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA);
-	/* power gauge (G_POWAER_G_WAKU frame, G01 fill, I_FIRE icon) */
 	C2D_Image fr = C2D_SpriteSheetGetImage(art, I_FRAME), gf = C2D_SpriteSheetGetImage(art, I_GAUGE);
-	float gs = 180.0f / fr.subtex->height, gx = 292.0f, gy = 40.0f, fill = f.power / POWER_MAX;
-	if (f.st == F_LIT) fill = 1.0f;
+	float gs = 180.0f / fr.subtex->height, gx = 292.0f, gy = 40.0f, fill = f.st == F_LIT ? 1.0f : f.power / POWER_MAX;
 	float fh = 170.0f * fill;
-	img(I_GAUGE, gx + 2, gy + 175 - fh, 8.0f * gs / gf.subtex->width * 1.2f, fh / gf.subtex->height, 1.0f);
-	img(I_FRAME, gx - 2, gy, gs, gs, 1.0f);
+	if (fh > 0.5f) img(I_GAUGE, gx + 2, gy + 175 - fh, 8.0f * gs / gf.subtex->width * 1.2f, fh / gf.subtex->height);
+	img(I_FRAME, gx - 2, gy, gs, gs);
 	img_c(I_ICON, gx + 6, gy - 14, 0.7f, 1.0f);
 	if (f.st == F_TITLE) img_c(I_TITLE, 160, 34, 0.6f, 1.0f);
 	else if ((f.st == F_DRILL || f.st == F_BLOW) && f.prompt > 0.0f) img_c(f.st == F_DRILL ? I_ORDER1 : I_ORDER2, 140, 214, 0.8f, 1.0f);
