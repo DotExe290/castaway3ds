@@ -115,6 +115,9 @@ int fire_update(u32 down, u32 held)
 		break;
 	case F_DRILL: {
 		int g = swipe(down, held);
+#ifdef AUTOSTART_FIRE_AUTO /* debug: a swipe every 0.2 s, alternating */
+		{ static int k; if (++k % 6 == 0) g = (k / 6) & 1; }
+#endif
 		if (g >= 0) f.hand[f.tool ? 0 : g] = HAND_TIME;
 		int n = (f.hand[0] > 0.0f) + (f.hand[1] > 0.0f);
 		f.drive = f.tool ? (n ? 3.0f : -2.0f) : n == 2 ? 3.0f : n == 1 ? 1.0f : -2.0f;
@@ -132,6 +135,9 @@ int fire_update(u32 down, u32 held)
 		break;
 	case F_BLOW:
 		if ((down & (KEY_A | KEY_TOUCH))) f.hand[0] = HAND_TIME;
+#ifdef AUTOSTART_FIRE_AUTO
+		{ static int k; if (++k % 9 == 0) f.hand[0] = HAND_TIME; }
+#endif
 		f.drive = f.hand[0] > 0.0f ? 3.0f : -2.0f;
 		break;
 	case F_LIT:
@@ -175,30 +181,33 @@ void fire_draw(void)
 	const float tipx = 150.0f, tipy = 160.0f;
 	C2D_Image st = C2D_SpriteSheetGetImage(art, I_STONE);
 	img(I_STONE, 0, 0, 320.0f / st.subtex->width, 240.0f / st.subtex->height, 1.0f);
-	C2D_Image bk = C2D_SpriteSheetGetImage(art, I_BARK);
-	img(I_BARK, 10, tipy - 6, 270.0f / bk.subtex->width, 40.0f / bk.subtex->height, 1.0f); /* the fireboard */
+	C2D_Image bk = C2D_SpriteSheetGetImage(art, I_STICK_END);
+	img(I_STICK_END, 10, tipy - 6, 270.0f / bk.subtex->width, 40.0f / bk.subtex->height, 1.0f); /* the fireboard (wood grain) */
 	img_c(I_LEAF, tipx, tipy + 2, 0.55f, 1.0f);                                         /* tinder */
 	if (f.st == F_TITLE || f.st == F_DRILL) {                                            /* the drill, turning */
-		C2D_Image sk = C2D_SpriteSheetGetImage(art, I_STICK);
-		Tex3DS_SubTexture sub = *sk.subtex;
-		float w = sub.right - sub.left, u = fmodf(f.phase * 0.5f, 1.0f) * w * 0.5f;
-		sub.left += u; sub.right = sub.left + w * 0.25f; sub.width = sk.subtex->width / 4;
-		C2D_Image strip = { sk.tex, &sub };
-		C2D_ImageTint t;
-		C2D_AlphaImageTint(&t, 1.0f);
-		C2D_DrawImageAt(strip, tipx - 12, 8, 0.52f, &t, 24.0f / sub.width, (tipy - 8) / sk.subtex->height);
+		C2D_Image sk = C2D_SpriteSheetGetImage(art, I_BARK); /* TPL 1 is the dark one: the drill is the light bark */
+		img(I_BARK, tipx - 12, 8, 24.0f / sk.subtex->width, (tipy - 8) / sk.subtex->height, 1.0f);
+		float sp = fmodf(f.phase * 2.0f, 1.0f);               /* the turning: a shade band rolling round the stick */
+		u32 dk = C2D_Color32(0, 0, 0, 110), cl = C2D_Color32(0, 0, 0, 0);
+		C2D_DrawRectangle(tipx - 12 + sp * 18, 8, 0.53f, 6, tipy - 8, cl, dk, cl, dk);
+		C2D_DrawRectangle(tipx - 12, 8, 0.53f, 5, tipy - 8, dk, cl, dk, cl);
+		C2D_DrawRectangle(tipx + 7, 8, 0.53f, 5, tipy - 8, cl, dk, cl, dk);
 		float a = f.power / POWER_MAX;                                                    /* smoke (FUN_800acb78: power / 400) */
 		for (int k = 0; k < 3; k++) {
 			float p = fmodf(f.t * 0.6f + k / 3.0f, 1.0f);
 			img_c(k & 1 ? I_SMOKE2 : I_SMOKE, tipx + 14 + p * 30, tipy - 10 - p * 70, 0.25f + 0.25f * p, a * (1.0f - p));
 		}
 	}
+	C2D_Flush(); /* glow, sparks and flames are black-backed: added onto the scene */
+	C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE, GPU_SRC_ALPHA, GPU_ONE);
 	if (f.st == F_EMBER || f.st == F_BLOW) {
 		float k = f.st == F_BLOW ? f.power / POWER_MAX : 0.3f;
 		img_c(I_GLOW, tipx, tipy, 0.35f + 0.5f * k + 0.05f * sinf(f.t * 12.0f), 0.7f + 0.3f * k);
 		if (f.hand[0] > 0.0f) img_c(I_SPARK, tipx, tipy - 6, 0.6f + k * 0.6f, k);
 	}
 	if (f.st == F_LIT) img_c(I_FIRE0 + (int)(f.t * 15.0f) % FIRE_FRAMES, tipx, tipy - 40, 2.0f, 1.0f);
+	C2D_Flush();
+	C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA);
 	/* power gauge (G_POWAER_G_WAKU frame, G01 fill, I_FIRE icon) */
 	C2D_Image fr = C2D_SpriteSheetGetImage(art, I_FRAME), gf = C2D_SpriteSheetGetImage(art, I_GAUGE);
 	float gs = 180.0f / fr.subtex->height, gx = 292.0f, gy = 40.0f, fill = f.power / POWER_MAX;

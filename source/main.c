@@ -957,6 +957,9 @@ int main(void)
 	scene1_done = scene2_done = true;
 	fire_start(AUTOSTART_FIRE);
 #endif
+#ifdef AUTOSTART_RAIN /* debug: raining from the start */
+	rain_set(true);
+#endif
 #ifdef AUTOSTART_EV4 /* debug: skip the start, stand in story box EVBOX_103 (scene 0004 fires) */
 	ui_start_reset(ui_start_count());
 	scene1_done = scene2_done = true;
