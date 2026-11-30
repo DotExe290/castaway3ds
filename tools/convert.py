@@ -1203,7 +1203,8 @@ def fire_models():
     return len(FIRE_MODELS)
 
 # The camp's story props (Stage/Area00.bin model entries, TPL 28 later), in the order of romfs:/stage/camp.bin
-CAMP_OBJECTS = [("basebed", 20), ("basecamp", 21), ("baserock", 22), ("basefire", 23), ("campfirelig", 37)]
+CAMP_OBJECTS = [("basebed", 20), ("basecamp", 21), ("baserock", 22), ("basefire", 23), ("campfirelig", 37),
+                ("iland", 24)]  # + the island on the horizon ("Land, ho!" in scene 0004), always there
 
 def camp_objects():
     """romfs:/stage/camp_<name>.cskn / _NN.t3x and romfs:/stage/camp.bin ('CCMP', u32 n, n x f32 world[12] row-major

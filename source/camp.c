@@ -10,15 +10,17 @@
  * flames (OBJ_S_basefire, one upright card) turn about y to face the camera. The fire's light (campfirelig: orange
  * vertex colour, alpha 0..76 fading outward) is added onto the scene without writing depth.
  * shortcut: which object indices group 0xd / +0x210 hold is read off the video and the models, not the object table;
- * the light's GX blend mode is not traced (additive is used). */
+ * the light's GX blend mode is not traced (additive is used).
+ * Also the island on the horizon (model 24 OBJ_M_iland / ilanddown, a flat card at the OBJSET_iland_01 marker far out
+ * to sea, seen in scene 0004's "Land, ho!"), which the stage always draws. */
 #include "common.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-enum { C_BED, C_PIT, C_ROCK, C_FIRE, C_LIGHT, C_COUNT };
-static const char *const names[C_COUNT] = { "basebed", "basecamp", "baserock", "basefire", "campfirelig" };
+enum { C_BED, C_PIT, C_ROCK, C_FIRE, C_LIGHT, C_ISLAND, C_COUNT };
+static const char *const names[C_COUNT] = { "basebed", "basecamp", "baserock", "basefire", "campfirelig", "iland" };
 static Skel *mdl[C_COUNT];
 static float W[C_COUNT][12], hull[C_COUNT][5];
 static bool shown[C_COUNT];
@@ -46,6 +48,7 @@ void camp_set(bool rock, bool camp, bool lit)
 	shown[C_ROCK] = rock;
 	shown[C_PIT] = shown[C_BED] = camp;
 	shown[C_FIRE] = shown[C_LIGHT] = lit;
+	shown[C_ISLAND] = true; /* OBJSET_iland_01: the island on the horizon, a stage object always placed */
 }
 
 /* Push a body out of the shown pieces' hulls (called from objcol_push, so Aidan and Hobo both). */
@@ -79,6 +82,7 @@ void camp_draw(const C3D_Mtx *view)
 	draw(C_BED, view, 0.0f);
 	draw(C_PIT, view, 0.0f);
 	draw(C_ROCK, view, 0.0f);
+	draw(C_ISLAND, view, 0.0f);
 	if (!shown[C_FIRE] || !mdl[C_FIRE]) return;
 	Mesh *m = (Mesh *)skel_mesh(mdl[C_FIRE]);
 	u32 f = (u32)(osGetTime() * 30 / 1000);
