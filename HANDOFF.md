@@ -1,0 +1,66 @@
+# Castaway3DS – handoff (read this first)
+
+New 3DS port of *Lost in Blue: Shipwrecked* (Wii). Repo `C:\dev\castaway3ds` → GitHub `DotExe290/castaway3ds` (main).
+Last updated 2026-12-01.
+
+## Rules (from the user – always)
+- **Wii files only.** Logic/content comes from the Wii decomp / data / reference video `C:\dev\LIBSRefvid.mp4`. Never
+  invent. Only 3DS presentation (screens, controls, layout) is redesigned. If unsure: say so, ask, or check the video.
+- **Azahar:** ask before opening it, unless told "test it". Only run debug builds that spawn straight into gameplay
+  (AUTOSTART_* flags). Close it after, rebuild the normal build. Tell the user when you rebuild while they play
+  (they must restart Azahar).
+- **Screenshots:** ask before reading captures/screenshots. Video frames only when told to look at the video.
+- **Tokens:** batch work, grep the decomp (don't dump whole functions), read line ranges, check REFERENCE.md
+  "Dead ends" before tracing. Commit + push after each goal; add a README update-log entry for user-visible changes.
+- **C:\dev\Changelist.txt** is the user's list: remove a line only when fixed AND the user confirmed; add unfixed
+  issues they mention in chat, in their words; never add your own findings.
+
+## Build / test
+- Build: `/c/devkitPro/msys2/usr/bin/bash.exe -lc "cd /c/dev/castaway3ds && make"` (debug: `make EXTRA_CFLAGS='-D...'`;
+  after changing flags `touch source/*.c` first). Romfs changes need a rebuild (repack happens on link).
+- Converter: `tools/convert.py` (Python at `C:\Users\nicwi\AppData\Local\Python\pythoncore-3.14-64\python.exe`).
+  Run single steps: `python -c "import convert; convert.pause_assets()"`. Heredoc python patches mangle `\0` / `\n`:
+  write patch scripts with the Write tool, check for NUL bytes after.
+- Decomp dump: `decomp/` (funcs/<addr>_<name>.c, index.tsv, calls.tsv, strings.tsv, data_refs.tsv). Ghidra MCP may be
+  offline. DOL helper: `tools/dol.py` (`Dol(path).u32/read`), r2 base 0x80397d60.
+- Azahar capture: scratchpad `seq.ps1` (launches 3dsx, PrintWindow captures) – ask first.
+- Debug flags (main.c): AUTOSTART_GAME (skip title; required with the others), AUTOSTART_LOG (+_AUTO: auto-push the
+  log → 0010/0005/0006), AUTOSTART_CAMP (+AUTOSTART_FIRE_AUTO: camp, Kindling, minigame, sleep), AUTOSTART_EV4
+  (scene 0004 box), AUTOSTART_FIRE=0/1 (minigame), AUTOSTART_RAIN, AUTOSTART_PAUSE=N, AUTOSTART_DIG(_AUTO),
+  MAKE_CAMP_SAVE (writes slot 1 at the camp). In-game: SELECT skips in-game cutscenes (debug, for now).
+
+## What's built (state)
+Confirmed by the user ✔, built but not confirmed ○.
+- Title, opening scenes, beach, climbing, items, Hobo fetch, tree shake, dig minigame, log push ✔.
+- Pause menu (island + drifting clouds bg, Day/time/location/status, hint bar, B_MENU01 music) ✔ look;
+  10-slot Save/Survival ✔; **title Load list** cross-fades over the title island ○ (latest change).
+- Menu art loaded per screen + linear heap 80 MB (fixes the error buzz after the log chain) ○.
+- Story triggers from stage `EVBOX_<id>`: 0001 (box 104), 0004 "Land, ho!" (box 103) ✔; log push → 0010 → 0005 →
+  0006 chain ✔ (two-log bug fixed ○); play resumes where the scene last showed Aidan/Hobo ○.
+- Distant island model on the horizon ○. 0005 low shot culls under-ground faces ✔.
+- Rain after 0005: rain sky set, WEATHER_RAIN01, streak overlay; stops at the new day ○.
+- Camp: rock after 0004, pit + bed once the log is down, flames + glow while lit, pit/rock collision ✔.
+- Campfire fuel (Wii fire manager: 4 h at the log step, burns with game time, Firewood +8 h / Twigs +4 h, cap 48 h) ✔;
+  Campfire (Kindling) screen with Time Left ✔; Lighter (key item) relights an out, fuelled fire with A ○;
+  Key Items screen (Lighter) ○.
+- Fire-starting minigame (CMiniGameHiokosi logic, the Wii's own 3D scene on the touch screen) ✔ look.
+- Sleep at the bed (to 06:00, Wii sleep rates, fire burns overnight, "too cold" if out) ✔.
+- Cooking + campfire tutorials on first visit ○. Walk-through bushes that sway + PC_ACT_GRASS ○ (latest).
+
+## Open / next (priority)
+1. User testing of the ○ items above (title Load, menus after the chain, bushes, lighter, key items).
+2. **Cooking** (6 minigames MG_Cook00-06, Cooking Method/ingredient menus, generic-dish rule not found) – see
+   REFERENCE.md "Cooking". Expensive trace: confirm with the user before going deep.
+3. Fire Starter needs Tree Bark, which does not exist on Area00 (Wii data) – later areas.
+4. Changelist leftovers: camera faces Aidan on tall ledge drops; climb prompt missing when too close (need user repro).
+5. Unknown in Wii code: game start hour on Area00 (port uses 07:00), what starts the story rain, field A-at-campfire
+   handler. Next story: scene 0007 (box 106, suitcase).
+6. Rough edge: title logo pops off at the end of the Load cross-fade (no alpha in layout_draw).
+
+## Where things are
+- `REFERENCE.md`: formats, text/art groups, motions, lighting, story order, story triggers, fire/fuel, effects,
+  cooking, **Dead ends** (functions that are NOT what they look like).
+- Key source: main.c (game loop, story, saves, fades, camp fuel), pause.c (menus/save/load/Kindling/key items),
+  scene.c, camp.c, bush.c, fire.c, rain.c, sky.c, dig.c, survival.c, menu.c (title).
+- Saves: `sdmc:/3ds/castaway3ds/save.bin` (slot 1), `save02..10.bin`; flags u32 bits: 0 log down, 1 scene 0004,
+  2 rain, 3 camp lit, 4/5 cook/campfire tutorials; then dig bytes, camp fuel u32.
