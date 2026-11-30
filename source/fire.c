@@ -34,6 +34,8 @@
 #define BGM_CH      23
 #define SFX_CH      22
 #define LOOP_CH     15
+/* shortcut: the camera model holds no field of view; this frames the board, drill and fan on the 320 x 240 screen */
+#define FIRE_FOVY   36.0f
 enum { F_OFF, F_TITLE, F_DRILL, F_EMBER, F_BLOW, F_LIT };
 enum { I_TITLE, I_ORDER1, I_ORDER2, I_STONE, I_BARK, I_STICK, I_STICK_END, I_LEAF, I_SMOKE, I_SMOKE2, I_GLOW, I_SPARK,
        I_GAUGE, I_FRAME, I_ICON, I_FIRE0 };
@@ -202,12 +204,12 @@ static void img(int i, float x, float y, float sx, float sy)
 }
 
 /* The minigame's own 3D scene on the touch screen, seen from its camera (cam.bin: Camera01 -> Camera01.Target) with
- * the game's camera field of view (22.5, r2-0x5fcc). Draw before the C2D overlay; leaves the target to C2D. */
+ * FIRE_FOVY. Draw before the C2D overlay; leaves the target to C2D. */
 void fire_draw3d(C3D_RenderTarget *target)
 {
 	if (f.st == F_OFF) return;
 	C3D_Mtx proj, view, mv;
-	Mtx_PerspTilt(&proj, C3D_AngleFromDegrees(22.5f), C3D_AspectRatioBot, 2.0f, 1000.0f, false);
+	Mtx_PerspTilt(&proj, C3D_AngleFromDegrees(FIRE_FOVY), C3D_AspectRatioBot, 2.0f, 1000.0f, false);
 	Mtx_LookAt(&view, FVec3_New(cam[0], cam[1], cam[2]), FVec3_New(cam[3], cam[4], cam[5]), FVec3_New(0, 1, 0), false);
 	C3D_FrameDrawOn(target);
 	render_begin3d(&proj);
