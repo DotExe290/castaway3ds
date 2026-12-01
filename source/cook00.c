@@ -26,8 +26,11 @@
 #define MARKERS    5
 #define SWEEP_TIME 4.0f   /* r2-0x5548 */
 #define HIT_RANGE  5.0f   /* r2-0x5520 */
-#define KNIFE_TIME 0.767f /* r2-0x5a78 */
-#define CUT_REST   0.2f   /* r2-0x5aa8 */
+#define KNIFE_ANIM 0.767f /* r2-0x5a78: knife_cut01, 46 frames */
+/* 3DS (user): the Wii's 0.767 s knife + 0.2 s rest left no time to hit markers 0.67 s apart; the knife now plays
+ * its swing in KNIFE_TIME and the cut lands where the cursor was at the swipe */
+#define KNIFE_TIME 0.15f
+#define CUT_REST   0.05f
 #define CUT_SPREAD 10.0f  /* r2-0x5a68 */
 #define KNIFE_Y    5.5f   /* plane 0x802d9538 */
 #define TITLE_TIME 1.5f
@@ -46,7 +49,7 @@ static const u8 star_tab[4][5] = { { 9, 7, 5, 3, 0 }, { 18, 14, 10, 6, 0 }, { 27
 static struct {
 	int st, n, cur, score, stars;
 	int kind[MAX_ING], size[MAX_ING];
-	float t, sweep, knife, rest, flash, cur_x;
+	float t, sweep, knife, rest, flash, cur_x, swing_x;
 	bool cut[MARKERS], swiped, touching;
 	int ty0, tx0;
 	struct { float x0, x1, dx; } pc[MAX_PIECES];
@@ -181,7 +184,7 @@ int cook00_update(u32 down, u32 held)
 	bool sw = swing(held);
 	if (c.knife > 0) {
 		c.knife -= dt;
-		if (c.knife <= 0) { cut_at(c.cur_x); c.rest = CUT_REST; }
+		if (c.knife <= 0) { cut_at(c.swing_x); c.rest = CUT_REST; }
 	} else if (c.rest > 0) c.rest -= dt;
 	else if (sw) {
 		int r = -1;
@@ -193,7 +196,7 @@ int cook00_update(u32 down, u32 held)
 		if (r == 2) c.flash = 0.35f;
 		Sound *snd = r == 2 ? s_ok : s_miss;
 		if (snd) sound_play(snd, SFX_CH, false, 1.0f);
-		c.knife = KNIFE_TIME;
+		c.knife = KNIFE_TIME; c.swing_x = c.cur_x;
 	}
 	if (c.sweep >= SWEEP_TIME) {
 		if (++c.cur >= c.n) {
@@ -219,16 +222,17 @@ void cook00_draw3d(C3D_RenderTarget *target)
 	render_set_alpha(1.0f);
 	if (board) render_mesh(skel_mesh(board), &view);
 	if (knife && c.st == C_CUT) {
-		/* ray through screen (cursor x, top edge) onto y = KNIFE_Y (FUN_801c011c) */
+		/* ray through screen (cursor x, screen centre) onto y = KNIFE_Y (FUN_801c011c); at the top edge the knife's
+		 * length reached past the camera (user: clipped through the screen) */
 		C3D_FVec e = FVec3_New(cam[0], cam[1], cam[2]), f = FVec3_Normalize(FVec3_Subtract(FVec3_New(cam[3], cam[4], cam[5]), e));
-		C3D_FVec r = FVec3_Normalize(FVec3_Cross(f, FVec3_New(0, 1, 0))), u = FVec3_Cross(r, f);
+		C3D_FVec r = FVec3_Normalize(FVec3_Cross(f, FVec3_New(0, 1, 0)));
 		float th = tanf(COOK_FOVY * (float)M_PI / 360.0f), nx = (c.cur_x / 320.0f - 1.0f) * th * C3D_AspectRatioBot;
-		C3D_FVec dir = FVec3_Add(f, FVec3_Add(FVec3_Scale(r, nx), FVec3_Scale(u, th)));
+		C3D_FVec dir = FVec3_Add(f, FVec3_Scale(r, nx));
 		if (fabsf(dir.y) > 1e-4f) {
 			float k = (KNIFE_Y - e.y) / dir.y;
 			C3D_Mtx mv = view;
 			Mtx_Translate(&mv, e.x + dir.x * k, KNIFE_Y, e.z + dir.z * k, true);
-			skel_pose(knife, knife_anim, c.knife > 0 ? KNIFE_TIME - c.knife : 0.0f, false);
+			skel_pose(knife, knife_anim, c.knife > 0 ? (KNIFE_TIME - c.knife) / KNIFE_TIME * KNIFE_ANIM : 0.0f, false);
 			render_mesh(skel_mesh(knife), &mv);
 		}
 	}
