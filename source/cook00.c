@@ -221,21 +221,34 @@ void cook00_draw3d(C3D_RenderTarget *target)
 	render_set_light((const float[3]){ 1.0f, 1.0f, 1.0f });
 	render_set_alpha(1.0f);
 	if (board) render_mesh(skel_mesh(board), &view);
-	if (knife && c.st == C_CUT) {
-		/* ray through screen (cursor x, screen centre) onto y = KNIFE_Y (FUN_801c011c); at the top edge the knife's
-		 * length reached past the camera (user: clipped through the screen) */
-		C3D_FVec e = FVec3_New(cam[0], cam[1], cam[2]), f = FVec3_Normalize(FVec3_Subtract(FVec3_New(cam[3], cam[4], cam[5]), e));
-		C3D_FVec r = FVec3_Normalize(FVec3_Cross(f, FVec3_New(0, 1, 0)));
-		float th = tanf(COOK_FOVY * (float)M_PI / 360.0f), nx = (c.cur_x / 320.0f - 1.0f) * th * C3D_AspectRatioBot;
-		C3D_FVec dir = FVec3_Add(f, FVec3_Scale(r, nx));
-		if (fabsf(dir.y) > 1e-4f) {
-			float k = (KNIFE_Y - e.y) / dir.y;
-			C3D_Mtx mv = view;
-			Mtx_Translate(&mv, e.x + dir.x * k, KNIFE_Y, e.z + dir.z * k, true);
-			skel_pose(knife, knife_anim, c.knife > 0 ? (KNIFE_TIME - c.knife) / KNIFE_TIME * KNIFE_ANIM : 0.0f, false);
-			render_mesh(skel_mesh(knife), &mv);
-		}
-	}
+}
+
+/* The knife after the ingredient picture (a C2D layer that otherwise covered it, user): flush C2D, draw the knife
+ * over everything, then hand the GPU back to C2D. */
+static void knife_draw(void)
+{
+	if (!knife || c.st != C_CUT) return;
+	C3D_Mtx proj, view;
+	Mtx_PerspTilt(&proj, C3D_AngleFromDegrees(COOK_FOVY), C3D_AspectRatioBot, 0.5f, 500.0f, false);
+	Mtx_LookAt(&view, FVec3_New(cam[0], cam[1], cam[2]), FVec3_New(cam[3], cam[4], cam[5]), FVec3_New(0, 1, 0), false);
+	/* ray through screen (cursor x, screen centre) onto y = KNIFE_Y (FUN_801c011c); at the top edge the knife's
+	 * length reached past the camera (user: clipped through the screen) */
+	C3D_FVec e = FVec3_New(cam[0], cam[1], cam[2]), f = FVec3_Normalize(FVec3_Subtract(FVec3_New(cam[3], cam[4], cam[5]), e));
+	C3D_FVec r = FVec3_Normalize(FVec3_Cross(f, FVec3_New(0, 1, 0)));
+	float th = tanf(COOK_FOVY * (float)M_PI / 360.0f), nx = (c.cur_x / 320.0f - 1.0f) * th * C3D_AspectRatioBot;
+	C3D_FVec dir = FVec3_Add(f, FVec3_Scale(r, nx));
+	if (fabsf(dir.y) <= 1e-4f) return;
+	float k = (KNIFE_Y - e.y) / dir.y;
+	C3D_Mtx mv = view;
+	Mtx_Translate(&mv, e.x + dir.x * k, KNIFE_Y, e.z + dir.z * k, true);
+	skel_pose(knife, knife_anim, c.knife > 0 ? (KNIFE_TIME - c.knife) / KNIFE_TIME * KNIFE_ANIM : 0.0f, false);
+	C2D_Flush();
+	render_begin3d(&proj);
+	render_set_light((const float[3]){ 1.0f, 1.0f, 1.0f });
+	render_set_alpha(1.0f);
+	C3D_DepthTest(true, GPU_ALWAYS, GPU_WRITE_ALL); /* over the 2D picture */
+	render_mesh(skel_mesh(knife), &mv);
+	C2D_Prepare();
 }
 
 static void img(int i, float x, float y, float px, float py, float sx, float sy, float a) /* canvas coords, pivot */
@@ -262,6 +275,7 @@ void cook00_draw(void)
 			C2D_DrawImageAt(part, c.pc[i].x0 + c.pc[i].dx, 0, 0.4f, NULL, 1.0f, 1.0f);
 		}
 	}
+	knife_draw();
 	if (c.st == C_CUT || c.st == C_TITLE) { /* the gauge (gageNNN layout keys) */
 		int s = c.size[c.cur];
 		const float *g = gauge[s];
