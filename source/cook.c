@@ -16,6 +16,7 @@
 static u8 cat[KINDS], bits[KINDS];
 static int list_n[6], *list[6], grp_n[GROUPS], *grp[GROUPS];
 static int rec[N_RECIPES][6]; /* ingredient[5], dish kind */
+static float factor[N_RECIPES]; /* 0x802b09a8 */
 
 bool cook_load(void)
 {
@@ -34,7 +35,8 @@ bool cook_load(void)
 		if (i < 6) { list_n[i] = c; list[i] = a; } else { grp_n[i - 6] = c; grp[i - 6] = a; }
 	}
 	if (o + sizeof(rec) > n) { free(d); return false; }
-	memcpy(rec, d + o, sizeof(rec));
+	memcpy(rec, d + o, sizeof(rec)); o += sizeof(rec);
+	if (o + sizeof(factor) <= n) memcpy(factor, d + o, sizeof(factor));
 	free(d);
 #ifdef COOK_SELFTEST
 	cook_selftest();
@@ -113,6 +115,19 @@ int cook_dish(int m, const int *kinds, int n)
 	}
 	static const int off[5] = { 0, 1, 3, 2, 4 };
 	return rec[125 + 5 * m + off[mixed_class(kinds, n)] - FIRST_RECIPE][5];
+}
+
+/* FUN_8018e4dc, eating the cooked dish: fullness / hydration = the ingredients' row fields 8 / 9 summed (in a byte),
+ * then v + v x stars x factor[recipe] (truncated), shared by the eaters (Aidan alone here). */
+void cook_dish_values(int dish, const int *kinds, int n, int stars, int *full, int *drink)
+{
+	int f = 0, h = 0;
+	item_food_sum(kinds, n, &h, &f);
+	f &= 255; h &= 255;
+	float k = 0.0f;
+	for (int r = 0; r < N_RECIPES; r++) if (rec[r][5] == dish) { k = factor[r]; break; }
+	*full = (int)(f * stars * k + f);
+	*drink = (int)(h * stars * k + h);
 }
 
 #ifdef COOK_SELFTEST

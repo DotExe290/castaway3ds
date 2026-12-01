@@ -200,6 +200,7 @@ bool cook_load(void);
 int item_category(int kind);
 bool cook_can_add(int m, int kind, const int *chosen, int n);
 int cook_dish(int m, const int *kinds, int n);
+void cook_dish_values(int dish, const int *kinds, int n, int stars, int *full, int *drink);
 void cook_selftest(void);
 /* cook00.c: Cutting Board minigame */
 enum { COOK_EV_NONE, COOK_EV_DONE };

@@ -126,11 +126,16 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
   (FUN_8006f6e8), not the row. Cooking class FUN_800d6e8c: stars at +0x136f4 (0-5), sums the ingredients' row
   fields 8/9 into FUN_800883a8; stars set in FUN_800d1494 (score vs table 0x802d6e15 + id*7, multiplier table
   0x802d6e44). Not traced yet: how stars scale the sums into the dish values.
-- Eat scenes: names "Scene/%s%02d%02d[C]" (FUN_80105624) from group table 0x802afa50 (index 21 = 61) + number.
-  Cooking alone: 6106C great / 6107C pretty good / 6108C not bad / 6109C meh / 6110C leaves something to be desired;
-  with Lucy 6111c-6115c; 6120C-6126C have no text. Ported as stars 5..1 -> 6106C..6110C (matches the video's 2-star
-  dishes -> 6109C); the code that picks the number is still not found (post-minigame handler FUN_8002baf0 case 9 =
-  cook alone, 10 = with Lucy, both launch the minigame via FUN_80102c30 type 1).
+- Eating the dish FUN_8018e4dc (ported in cook.c / main.c): fullness / hydration = ingredient row fields 8 / 9
+  summed in a byte, then v + v x stars x factor[recipe] (0x802b09a8, per recipe 74..), divided by the eaters; named
+  recipes (< 0x7d) drop the ingredients' status bits (FUN_800cf0ec), generic dishes keep them. Eat scene: area's
+  folder + number {5,4,3,2,1}[stars] (r2-0x4bbc), C variant (piVar5[0x79]); +10 when cooking with Lucy (Aidan's
+  side), Lucy alone +5. Area 0: 0001c "Mmm! This is great!" .. 0005c "Definitely leaves something to be desired".
+  piVar5[0x36] != 0 keeps the dish instead (FUN_800cab48 into the bag); piVar5[0x42] (with Lucy) adds mood effects
+  FUN_800c3708 (5 stars +1, < 3 stars -3, fullness > 29 +0.5). No minigame (piVar5[0x42] == 0 path): stars rolled
+  from 0x802db960.
+- Scene names "Scene/%s%02d%02d[C]" (FUN_80105624): group = area code from 0x802afa50 (index 21 = 61: 61xx are a
+  later area's scenes, e.g. 6106C-6110C its own eat scenes).
 - After cooking FUN_800a8650 removes the ingredients; a Water Bottle (0x144) becomes a Glass Bottle (0x143).
 - Result plate: MG_Cook00 cooking_completion (mg_cookcomp_cam, result_data: name box + G_C_STAR x5), leaf L_001;
   other methods' bases MG_Cooking/c (Cookbase_Coco / Kushi / Plate).
@@ -163,6 +168,8 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
 - FUN_800cbb64: equip / unequip (item rows type 0 / 1), not item use on a facility.
 - FUN_800ca968: reads and clears a result code at +0x36f4.
 - FUN_80178fa4 / FUN_8017955c: draw a recipe's ingredients in the Make/Cook menu (UI only).
+- FUN_8002baf0 cases 9 / 10: launch the cooking minigame (alone / with Lucy), not the eat scene; the field scene
+  dispatcher FUN_8002947c / CMGScene (music minigame) are not it either - the eat scene is FUN_8018e4dc.
 - FUN_80153b9c: counts a recipe's ingredients. FUN_80134ef0 / 80136224 / 80136578 / 80136818: encyclopedia /
   recipe-book UI (trap models, recipe pages), not cooking logic.
 - FUN_8018be24: maps an ingredient id / group (1000-1007) to the item whose icon represents it (UI only).

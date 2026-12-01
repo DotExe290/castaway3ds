@@ -724,13 +724,14 @@ def pause_assets():
     return {n: len(g) for n, g in PAUSE_SCREENS.items()}, RECIPE_COUNT, len(icons)
 
 COOK_LISTS, COOK_COUNTS, COOK_GROUPS = 0x802edf30, 0x802b8638, 0x802ecf40  # FUN_8017cbb8 / FUN_8017f1f8
+COOK_FACTORS = 0x802b09a8      # f32 per recipe 74.., FUN_8018e4dc: dish value = sum + sum x stars x factor
 COOK_RECIPES = range(74, 155)  # category 12 records: 74-124 named dishes per method, 125-154 the generic ones
 
 def cook_data(dd):
     """item/cook.bin 'CCOK' (LE) for cook.c: u8 category[414] (item row field 0), u8 methods[414] (row byte +0x30:
     0x01 Cutting Board .. 0x20 Deep-Frying, FUN_8017beb0); 6 x {u32 n, u32 recipe[n]} per method (Cook00, 01, 03-06);
     9 x {u32 n, s32 kind[n]} ingredient groups 1000-1008; per recipe 74..154: s32 ingredient[5], s32 dish kind (the
-    category 9 item whose row field 3 is the recipe)."""
+    category 9 item whose row field 3 is the recipe); then f32 star factor per recipe 74..154 (0x802b09a8)."""
     rows = [struct.unpack(">13i", dd.read(DOL_ITEM_ROWS + k * 0x34, 0x34)) for k in range(414)]
     out = bytearray(b"CCOK") + bytes(r[0] & 255 for r in rows) + bytes((r[12] >> 24) & 255 for r in rows)
     for m in range(6):
@@ -745,6 +746,8 @@ def cook_data(dd):
         rec = struct.unpack(">8i", dd.read(DOL_RECIPES + r * 0x20, 0x20))
         dish = next(k for k, row in enumerate(rows) if row[0] == 9 and row[3] == r)
         out += struct.pack("<6i", *rec[3:8], dish)
+    out += struct.pack("<%df" % len(COOK_RECIPES), *struct.unpack(">%df" % len(COOK_RECIPES),
+                                                                  dd.read(COOK_FACTORS, 4 * len(COOK_RECIPES))))
     open(os.path.join(OUT, "item", "cook.bin"), "wb").write(out)
     # romfs:/mg/dish/k<kind>.cskn + _NN.t3x: each dish's model, cook/Cooking_%03d.bin by the recipe's sub (FUN_80153a74)
     os.makedirs(os.path.join(OUT, "mg", "dish"), exist_ok=True)
@@ -1031,10 +1034,9 @@ def stage_objects(a, e, lz, world):
 # Story chapter 0 step 0, mode 0 (FUN_801922b0): 7100-7105 on the ship, then Area00 whose event 0 plays 0000.
 # In-game story scenes (chapter 0 steps, FUN_8018cab4): 0004 camp spot, 0010 log falls, 0005 nightfall, 0006 campfire
 INGAME_SCENES = ["0004", "0010", "0005", "0006"]
-# Eating after cooking alone (Scene/ENG 61xxC, Aidan at the fire): 6106C "Mmm! This is great!", 6107C "This is pretty
-# good!", 6108C "Hey, not bad.", 6109C "Meh, I guess it's food, at least.", 6110C "Definitely leaves something to be
-# desired." = 5 .. 1 stars (6111c-6115c are the same with Lucy)
-COOK_SCENES = ["6106C", "6107C", "6108C", "6109C", "6110C"]
+# Eating after cooking (FUN_8018e4dc): scene "<area><n>C" with n = {5, 4, 3, 2, 1}[stars - 1] (r2-0x4bbc), +10 with
+# Lucy. Area 0 (the beach camp): 0001c "Mmm! This is great!" .. 0005c "Definitely leaves something to be desired."
+COOK_SCENES = ["0001c", "0002c", "0003c", "0004c", "0005c"]
 OPENING_SCENES = ["7100", "7101", "7102", "7103", "7104", "7105", "0000",
                   "0001", "0002"]  # 0001: the first in-game scene (Aidan finds he is hungry), played after the start messages
 

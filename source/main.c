@@ -322,16 +322,18 @@ static void game_update(u32 down, u32 held)
 	/* A: climbing first (on the wall, or at a scalable wall / ledge with nothing to pick up), else items */
 	if (cook00_active()) { /* touch-screen Cutting Board: the island waits */
 		if (cook00_update(down, held) == COOK_EV_DONE) {
-			/* the ingredients are used (FUN_800a8650: a Water Bottle leaves its Glass Bottle) and the dish is eaten in
-			 * the eat scene by its stars (reference video 28:40 plate, 28:44 "Meh, I guess it's food, at least.").
-			 * shortcut: dish values are the ingredient sums (FUN_800d6e8c); how stars scale them is not traced */
-			int drink, full;
-			item_food_sum(cook_k, cook_n, &drink, &full);
+			/* the ingredients are used (FUN_800a8650: a Water Bottle leaves its Glass Bottle) and the dish is eaten
+			 * (FUN_8018e4dc): values by stars and recipe, then the area's eat scene "<area><n>C", n = 5 .. 1 for
+			 * 1 .. 5 stars (r2-0x4bbc; +10 with Lucy, not here yet). Area 0: 0005c .. 0001c.
+			 * shortcut: the Wii can also keep the dish (FUN_800cab48, piVar5[0x36]); what picks that is not traced */
+			int st = cook00_stars(), drink, full;
+			if (st < 1) st = 1; else if (st > 5) st = 5;
+			cook_dish_values(cooking_dish, cook_k, cook_n, st, &full, &drink);
 			for (int i = 0; i < cook_n; i++) { inv_take(cook_k[i]); if (cook_k[i] == 0x144) inv_add(0x143); }
 			survival_add(STAT_HYDRATION, drink);
 			survival_add(STAT_FULLNESS, full);
-			int st = cook00_stars();
-			snprintf(eat_scene, sizeof(eat_scene), "61%02dC", 6 + 5 - (st < 1 ? 1 : st > 5 ? 5 : st));
+			static const u8 eat_n[5] = { 5, 4, 3, 2, 1 };
+			snprintf(eat_scene, sizeof(eat_scene), "00%02dc", eat_n[st - 1]);
 			xf_to = XF_EAT;
 			dbg_phase = eat_scene;
 		}
