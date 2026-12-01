@@ -97,6 +97,16 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-01 (session 3, cooking part 3)
+- **Dish result:** after "Completed" the Wii's result plate: the dish's own 3D model on its leaf, the dish name and
+  1-5 stars (A or a tap to go on).
+- **Eating it:** Aidan's eat scene by the stars, as on the Wii: 5 "Mmm! This is great!", 4 "This is pretty good!",
+  3 "Hey, not bad.", 2 "Meh, I guess it's food, at least.", 1 "Definitely leaves something to be desired."
+  The ingredients are used up (a Water Bottle leaves its Glass Bottle) and the dish fills water and food.
+- Recipes: every Wii dish for the method (51 named + the generic ??? / Veggie / Fruit / Meat / Seafood ones), and
+  seasonings (Rock Salt, Yellow Seeds, Chili, Herbs: one per dish) count toward recipes like Potato Salad.
+- Knife: faster swing so markers can be hit; drawn over the food.
+
 ### 2026-12-01 (session 3, cooking part 2)
 - **Cutting Board minigame** (Cutting Board method, Cook): the tutorial on the top screen, then on the touch screen
   the Wii's rock board, knife, gauge and each ingredient's picture. The cursor runs along the gauge; swipe across the

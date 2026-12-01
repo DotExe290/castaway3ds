@@ -126,8 +126,14 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
   (FUN_8006f6e8), not the row. Cooking class FUN_800d6e8c: stars at +0x136f4 (0-5), sums the ingredients' row
   fields 8/9 into FUN_800883a8; stars set in FUN_800d1494 (score vs table 0x802d6e15 + id*7, multiplier table
   0x802d6e44). Not traced yet: how stars scale the sums into the dish values.
-- Eat scenes: Scene/ENG 6109C / 6114c / 6414C / 6514C hold "Meh, I guess it's food, at least." (video 29:45);
-  which code picks the scene number is not found yet (no 0x17xx constants).
+- Eat scenes: names "Scene/%s%02d%02d[C]" (FUN_80105624) from group table 0x802afa50 (index 21 = 61) + number.
+  Cooking alone: 6106C great / 6107C pretty good / 6108C not bad / 6109C meh / 6110C leaves something to be desired;
+  with Lucy 6111c-6115c; 6120C-6126C have no text. Ported as stars 5..1 -> 6106C..6110C (matches the video's 2-star
+  dishes -> 6109C); the code that picks the number is still not found (post-minigame handler FUN_8002baf0 case 9 =
+  cook alone, 10 = with Lucy, both launch the minigame via FUN_80102c30 type 1).
+- After cooking FUN_800a8650 removes the ingredients; a Water Bottle (0x144) becomes a Glass Bottle (0x143).
+- Result plate: MG_Cook00 cooking_completion (mg_cookcomp_cam, result_data: name box + G_C_STAR x5), leaf L_001;
+  other methods' bases MG_Cooking/c (Cookbase_Coco / Kushi / Plate).
 - Cutting Board ported (source/cook00.c, header has the addresses): sweep 4 s (r2-0x5548), 5 markers (ctor
   FUN_8013f768), hit window 5 px (r2-0x5520), +2 / -1 (FUN_80140658), knife 0.767 s (r2-0x5a78), rest 0.2 s, pieces
   move 10 px, gauge start/len 0x802da2c0 / 0x802da2cc, size by kind in FUN_80121bdc, stars table 0x802d9508.

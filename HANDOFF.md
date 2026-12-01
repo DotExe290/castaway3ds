@@ -55,6 +55,8 @@ Confirmed by the user ✔, built but not confirmed ○.
 - Fire-starting minigame (CMiniGameHiokosi logic, the Wii's own 3D scene on the touch screen) ✔ look.
 - Sleep at the bed (to 06:00, Wii sleep rates, fire burns overnight, "too cold" if out) ✔.
 - Cooking + campfire tutorials on first visit ○.
+- Session 3c (2026-12-01): result plate (dish model + name + stars), eat scenes 6106C-6110C by stars, ingredients
+  used (water -> glass bottle), dish values = ingredient sums ○ (stars scaling untraced).
 - Session 3b (2026-12-01): **Cutting Board minigame** (cook00.c, swipe = swing; tutorial via ui_start_cut) ○, not
   tested in Azahar yet. On Completed: ingredients taken, dish eaten at once (ingredient sums), dbg_phase "<dish> N*".
 - Session 3 (2026-12-01): **Cooking menu** at the kitchen rock (EVBOX_002, A): Cooking Method (cut / grill) ->
@@ -73,8 +75,8 @@ Confirmed by the user ✔, built but not confirmed ○.
 ## Open / next (priority)
 1. **Cooking part 2** (next). 3DS controls (user, 2026-12-01): Cutting Board = swipe across the food on the touch
    screen (replaces the Wiimote swing); Grilling = swipe on the items on the touch screen (replaces grab + twist).
-   Cutting Board done (test it). Next: dish result plate (Cooking_NNN model, name + stars), eat scene 6109C /
-   6114c by the +0x1bb78 reaction (video 29:45; scene picker not found), whether stars scale the dish values.
+   Cutting Board + result + eat scene done (test). Next: Grilling minigame (Cook01, swipe the items to flip,
+   video 29:30), then the other methods; whether stars scale the dish values (untraced).
 2. Cooking part 3: Grilling minigame (Cook01, video 29:30) and the rest; kitchen upgrades.
 3. Fire Starter needs Tree Bark, which does not exist on Area00 (Wii data) – later areas.
 4. Changelist leftovers: camera faces Aidan on tall ledge drops; climb prompt missing when too close (need user repro).

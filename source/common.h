@@ -203,7 +203,7 @@ int cook_dish(int m, const int *kinds, int n);
 void cook_selftest(void);
 /* cook00.c: Cutting Board minigame */
 enum { COOK_EV_NONE, COOK_EV_DONE };
-bool cook00_start(const int *kinds, int n);
+bool cook00_start(const int *kinds, int n, int dish_kind);
 bool cook00_active(void);
 int cook00_update(u32 down, u32 held);
 int cook00_stars(void);

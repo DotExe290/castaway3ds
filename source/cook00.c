@@ -12,6 +12,8 @@
  *   stars FUN_80122408 (flag 9): score < 1 -> 1, else 5 - i for the first i with table[(n - 1) * 5 + i] <= score
  *     (0x802d9508: 9 7 5 3 0 / 18 14 10 6 0 / 27 21 15 9 0 / 36 28 20 12 0).
  *   knife FUN_801244b8 / FUN_801c011c: the knife stands where the cursor's screen x meets the plane y = 5.5.
+ *   result (cooking_completion, FUN_800d99dc): the dish model (cook/Cooking_NNN) on the leaf L_001 seen from
+ *     mg_cookcomp_cam, the dish name in the result_data box and 5 stars (G_C_STAR on / off).
  * 3DS presentation: the 640 x 480 canvas is the touch screen at half size; a swipe of the stylus across the
  * screen is one swing; the Wii's own board model, knife, ingredient pictures, gauge art and banners.
  * shortcut: the camera's field of view is not in the model (FIRE_FOVY-style by eye); the title / Completed hold
@@ -41,13 +43,13 @@
 #define SFX_CH 22
 #define MAX_ING 5
 #define MAX_PIECES (MARKERS * 3 + 2)
-enum { C_OFF, C_TITLE, C_CUT, C_DONE };
+enum { C_OFF, C_TITLE, C_CUT, C_DONE, C_RESULT };
 enum { I_TITLE, I_ORDER, I_DONE, I_START, I_BAR_L, I_BAR_M, I_BAR_R, I_CURSOR, I_MARK, I_FLASH };
 static const float g_start[3] = { 195.0f, 145.0f, 70.0f }, g_len[3] = { 250.0f, 350.0f, 500.0f }; /* 0x802da2c0 / 2cc */
 static const u8 star_tab[4][5] = { { 9, 7, 5, 3, 0 }, { 18, 14, 10, 6, 0 }, { 27, 21, 15, 9, 0 }, { 36, 28, 20, 12, 0 } };
 
 static struct {
-	int st, n, cur, score, stars;
+	int st, n, cur, score, stars, dish;
 	int kind[MAX_ING], size[MAX_ING];
 	float t, sweep, knife, rest, flash, cur_x, swing_x;
 	bool cut[MARKERS], swiped, touching;
@@ -55,8 +57,9 @@ static struct {
 	struct { float x0, x1, dx; } pc[MAX_PIECES];
 	int npc;
 } c;
-static C2D_SpriteSheet art, pic;
-static Skel *board, *knife;
+static C2D_SpriteSheet art, pic, res;
+static Skel *board, *knife, *leaf, *dish;
+static float comp_cam[6];
 static Anim *knife_anim;
 static Sound *bgm, *s_ok, *s_miss;
 static float cam[6], gauge[3][5];
@@ -97,9 +100,10 @@ static void next_ingredient(void)
 }
 
 /* kinds: the chosen ingredients (seasonings / Oil / Water skipped: nothing to cut). */
-bool cook00_start(const int *kinds, int n)
+bool cook00_start(const int *kinds, int n, int dish_kind)
 {
 	memset(&c, 0, sizeof(c));
+	c.dish = dish_kind;
 	for (int i = 0; i < n && c.n < MAX_ING; i++) {
 		int k = kinds[i];
 		if (item_category(k) == 7 || k == 0x5b || k == 0x144) continue;
@@ -133,9 +137,10 @@ static void end(void)
 	for (unsigned i = 0; i < 3; i++) if (*all[i]) { sound_free(*all[i]); *all[i] = NULL; }
 	if (art) C2D_SpriteSheetFree(art);
 	if (pic) C2D_SpriteSheetFree(pic);
-	art = pic = NULL;
-	skel_free(board); skel_free(knife); anim_free(knife_anim);
-	board = knife = NULL; knife_anim = NULL;
+	if (res) C2D_SpriteSheetFree(res);
+	art = pic = res = NULL;
+	skel_free(board); skel_free(knife); skel_free(leaf); skel_free(dish); anim_free(knife_anim);
+	board = knife = leaf = dish = NULL; knife_anim = NULL;
 	c.st = C_OFF;
 }
 
@@ -167,6 +172,24 @@ static void cut_at(float canvas_x)
 	for (int i = 0; i < c.npc; i++) if (c.pc[i].x0 + c.pc[i].dx >= x) c.pc[i].dx += CUT_SPREAD / 2.0f;
 }
 
+static void result_start(void)
+{
+	c.st = C_RESULT; c.t = 0;
+	if (pic) { C2D_SpriteSheetFree(pic); pic = NULL; }
+	skel_free(board); skel_free(knife); board = knife = NULL;
+	size_t sz;
+	u8 *d = read_file("romfs:/mg/cook00/comp_cam.bin", &sz);
+	if (d && sz >= sizeof(comp_cam)) memcpy(comp_cam, d, sizeof(comp_cam));
+	free(d);
+	if ((leaf = skel_load("romfs:/mg/cook00/leaf.cskn", "romfs:/mg/cook00/leaf"))) skel_pose(leaf, NULL, 0, false);
+	char p[40], t[40];
+	snprintf(p, sizeof(p), "romfs:/mg/dish/k%d.cskn", c.dish);
+	snprintf(t, sizeof(t), "romfs:/mg/dish/k%d", c.dish);
+	if ((dish = skel_load(p, t))) skel_pose(dish, NULL, 0, false);
+	if ((res = C2D_SpriteSheetLoad("romfs:/ui/cookres.t3x")))
+		for (size_t i = 0; i < C2D_SpriteSheetCount(res); i++) C3D_TexSetFilter(C2D_SpriteSheetGetImage(res, i).tex, GPU_LINEAR, GPU_LINEAR);
+}
+
 /* Returns COOK_EV_DONE once, when the minigame has closed (stars from cook00_stars). */
 int cook00_update(u32 down, u32 held)
 {
@@ -177,7 +200,11 @@ int cook00_update(u32 down, u32 held)
 	c.t += dt;
 	if (c.flash > 0) c.flash -= dt;
 	if (c.st == C_TITLE) { if (c.t >= TITLE_TIME) { c.st = C_CUT; c.t = 0; } return COOK_EV_NONE; }
-	if (c.st == C_DONE) { if (c.t >= DONE_TIME) { end(); return COOK_EV_DONE; } return COOK_EV_NONE; }
+	if (c.st == C_DONE) { if (c.t >= DONE_TIME) result_start(); return COOK_EV_NONE; }
+	if (c.st == C_RESULT) { /* the plate stays until A or a tap (3DS) */
+		if (c.t > 0.5f && (down & (KEY_A | KEY_TOUCH))) { end(); return COOK_EV_DONE; }
+		return COOK_EV_NONE;
+	}
 	int s = c.size[c.cur];
 	c.sweep += dt;
 	c.cur_x = g_start[s] + g_len[s] - c.sweep / SWEEP_TIME * g_len[s];
@@ -216,11 +243,16 @@ void cook00_draw3d(C3D_RenderTarget *target)
 	C3D_Mtx proj, view;
 	Mtx_PerspTilt(&proj, C3D_AngleFromDegrees(COOK_FOVY), C3D_AspectRatioBot, 0.5f, 500.0f, false);
 	Mtx_LookAt(&view, FVec3_New(cam[0], cam[1], cam[2]), FVec3_New(cam[3], cam[4], cam[5]), FVec3_New(0, 1, 0), false);
+	if (c.st == C_RESULT) Mtx_LookAt(&view, FVec3_New(comp_cam[0], comp_cam[1], comp_cam[2]), FVec3_New(comp_cam[3], comp_cam[4], comp_cam[5]), FVec3_New(0, 1, 0), false);
 	C3D_FrameDrawOn(target);
 	render_begin3d(&proj);
 	render_set_light((const float[3]){ 1.0f, 1.0f, 1.0f });
 	render_set_alpha(1.0f);
 	if (board) render_mesh(skel_mesh(board), &view);
+	if (c.st == C_RESULT) {
+		if (leaf) render_mesh(skel_mesh(leaf), &view);
+		if (dish) render_mesh(skel_mesh(dish), &view);
+	}
 }
 
 /* The knife after the ingredient picture (a C2D layer that otherwise covered it, user): flush C2D, draw the knife
@@ -287,6 +319,20 @@ void cook00_draw(void)
 		if (c.st == C_CUT) {
 			img(I_CURSOR, c.cur_x, g[4], 6, 26, 1, 1, 1);
 			if (c.flash > 0) img(I_FLASH, c.cur_x, g[4], 16, 16, 1.5f, 1.5f, c.flash / 0.35f);
+		}
+	}
+	if (c.st == C_RESULT && res) { /* result_data: name box (x 160-480, y 358-382) and five stars (y 410, x 220 + 50 i) */
+		C2D_Image fill = C2D_SpriteSheetGetImage(res, 2), edge = C2D_SpriteSheetGetImage(res, 1), corner = C2D_SpriteSheetGetImage(res, 0);
+		C2D_DrawImageAt(fill, 80, 179, 0.5f, NULL, 320.0f / 2 / fill.subtex->width, 12.0f / fill.subtex->height);
+		C2D_DrawImageAt(edge, 84, 175, 0.5f, NULL, 152.0f / edge.subtex->width, 0.5f);
+		C2D_DrawImageAtRotated(edge, 160, 191 - 2, 0.5f, (float)M_PI, NULL, 152.0f / edge.subtex->width, 0.5f);
+		static const float cx[4] = { 80, 240, 240, 80 }, cy[4] = { 179, 179, 191, 191 };
+		for (int i = 0; i < 4; i++) C2D_DrawImageAtRotated(corner, cx[i], cy[i], 0.5f, i * (float)M_PI / 2, NULL, 0.5f, 0.5f);
+		const char *nm = item_name(c.dish);
+		font_draw(nm, 160 - font_width(nm, 0.55f) / 2, 177, 0.6f, 0.55f, C2D_Color32(255, 255, 255, 255));
+		for (int i = 0; i < 5; i++) {
+			C2D_Image st = C2D_SpriteSheetGetImage(res, i < c.stars ? 4 : 3);
+			C2D_DrawImageAt(st, (220 + 50 * i) / 2.0f - 12, 205 - 12, 0.5f, NULL, 0.5f, 0.5f);
 		}
 	}
 	int ban = c.st == C_TITLE ? (c.t < TITLE_TIME / 2 ? I_TITLE : I_ORDER) : c.st == C_DONE ? I_DONE : -1;

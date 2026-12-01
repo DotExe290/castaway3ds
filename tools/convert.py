@@ -499,7 +499,7 @@ def main():
         zab.convert(p[pet[i][1]:pet[i][1] + pet[i][2]], os.path.join(OUT, "anim", "hobo_%02d.canm" % i))
 
     import scene
-    for sid in OPENING_SCENES + INGAME_SCENES:
+    for sid in OPENING_SCENES + INGAME_SCENES + COOK_SCENES:
         print("scene", sid, "cuts/models/sounds:",
               scene.convert(sid, os.path.join(SRC, "Scene", "ENG"), os.path.join(OUT, "scene", sid), tpl_to_t3x))
 
@@ -746,6 +746,18 @@ def cook_data(dd):
         dish = next(k for k, row in enumerate(rows) if row[0] == 9 and row[3] == r)
         out += struct.pack("<6i", *rec[3:8], dish)
     open(os.path.join(OUT, "item", "cook.bin"), "wb").write(out)
+    # romfs:/mg/dish/k<kind>.cskn + _NN.t3x: each dish's model, cook/Cooking_%03d.bin by the recipe's sub (FUN_80153a74)
+    os.makedirs(os.path.join(OUT, "mg", "dish"), exist_ok=True)
+    for r in COOK_RECIPES:
+        rec = struct.unpack(">8i", dd.read(DOL_RECIPES + r * 0x20, 0x20))
+        dish = next(k for k, row in enumerate(rows) if row[0] == 9 and row[3] == r)
+        fn = os.path.join(SRC, "cook", "Cooking_%03d.bin" % rec[1])
+        if not os.path.exists(fn): continue
+        b = open(fn, "rb").read(); be = wiiarc.parse(b)
+        m = next(e for e in be if b[e[1]:e[1] + 4] == b"ZMB ")
+        t = next(e for e in be if b[e[1]:e[1] + 4] == b"\x00\x20\xaf\x30")
+        zmb.convert_skinned(b[m[1]:m[1] + m[2]], os.path.join(OUT, "mg", "dish", "k%d.cskn" % dish))
+        tpl_to_t3x(b, t[1], os.path.join(OUT, "mg", "dish", "k%d" % dish))
 
 # Stage OBJSET_<name>_NN markers (layout entry 2) -> stage model entry holding that object. Entries 11-38 are the
 # object models in this order and each model's TPL sits 28 entries later (39-66; sizes pair up with the models).
@@ -1019,6 +1031,10 @@ def stage_objects(a, e, lz, world):
 # Story chapter 0 step 0, mode 0 (FUN_801922b0): 7100-7105 on the ship, then Area00 whose event 0 plays 0000.
 # In-game story scenes (chapter 0 steps, FUN_8018cab4): 0004 camp spot, 0010 log falls, 0005 nightfall, 0006 campfire
 INGAME_SCENES = ["0004", "0010", "0005", "0006"]
+# Eating after cooking alone (Scene/ENG 61xxC, Aidan at the fire): 6106C "Mmm! This is great!", 6107C "This is pretty
+# good!", 6108C "Hey, not bad.", 6109C "Meh, I guess it's food, at least.", 6110C "Definitely leaves something to be
+# desired." = 5 .. 1 stars (6111c-6115c are the same with Lucy)
+COOK_SCENES = ["6106C", "6107C", "6108C", "6109C", "6110C"]
 OPENING_SCENES = ["7100", "7101", "7102", "7103", "7104", "7105", "0000",
                   "0001", "0002"]  # 0001: the first in-game scene (Aidan finds he is hungry), played after the start messages
 
@@ -1309,6 +1325,9 @@ def cook00_assets():
     6 right cap C06, 7 cursor C01, 8 marker C02, 9 hit flash C03 (gage250 / gage250_c / cut001 TPLs);
     romfs:/mg/cook00/gauge.bin: 3 sizes (250 / 350 / 500) x {f32 left x, mid x, mid scale x, right x, y} at the
     gageNNN.bin layouts' keys (640 x 480 canvas);
+    result plate: romfs:/mg/cook00/comp_cam.bin (mg_cookcomp_cam), leaf.cskn (L_001), romfs:/ui/cookres.t3x
+    (result_data: 0 box corner, 1 edge, 2 fill, 3 star off, 4 star on; box x 160-480 y 358-382, stars y 410
+    x 220 + 50 i, the result_data layout);
     romfs:/mg/cook/k<kind>.t3x: each ingredient's 640 x 480 picture (MG_Cooking/k/<model>.bin, the item model name
     letter + _%03d), halved to 320 x 240 for the touch screen: the Wii cuts this picture into vertical strips."""
     import cae, dol
@@ -1359,6 +1378,26 @@ def cook00_assets():
     t = raw[p0:raw.index(b"\0", p0)].decode("latin1").rstrip("\n").replace("Swing the #bk", "Swipe across the food")
     with open(os.path.join(OUT, "ui", "tut_cut.txt"), "w", encoding="latin1") as f:
         f.write(t.replace("\n", "|") + "\n")
+    # the result plate (cooking_completion): its camera, the leaf L_001 under the dish, result_data name box + stars
+    comp = wiiarc.parse(g, es[13][1])
+    cz = zmb.Zmb(g[comp[0][1]:comp[0][1] + comp[0][2]]); W = cz.world_matrices()
+    cpos = {cz.node_name(nb): [W[j][r][3] for r in range(3)] for j, nb in enumerate(cz.nodes)}
+    cn = [n for n in cpos if n.endswith(".Target")][0]
+    with open(os.path.join(out, "comp_cam.bin"), "wb") as f:
+        f.write(struct.pack("<6f", *cpos[cn[:-7]], *cpos[cn]))
+    leaf = wiiarc.parse(g, es[14][1])
+    zmb.convert_skinned(g[leaf[0][1]:leaf[0][1] + leaf[0][2]], os.path.join(out, "leaf.cskn"))
+    tpl_to_t3x(g, leaf[1][1], os.path.join(out, "leaf"))
+    rd = wiiarc.parse(g, comp[1][1])
+    rims = [im for _, oo, _ in wiiarc.parse(g, rd[0][1]) for im in tpl.images(g, oo)]
+    t3s = os.path.join(TMP, "cookres.t3s")
+    with open(t3s, "w") as f:
+        f.write("--atlas -f rgba8888 -z auto --border edge\n")
+        for j, (w, h, fm, px) in enumerate(rims):
+            png = os.path.join(TMP, "cookres_%02d.png" % j)
+            tpl.write_png(png, w, h, px)
+            f.write(os.path.basename(png) + "\n")
+    tex3ds(["-i", t3s], os.path.join(OUT, "ui", "cookres.t3x"))  # 0-2 box corner / edge / fill, 3 star off, 4 star on
     dd = dol.Dol(os.path.join(ROOT, "original_assets", "extracted", "DATA", "sys", "main.dol"))
     kdir = os.path.join(SRC, "minigame", "MG_Cooking", "k")
     os.makedirs(os.path.join(OUT, "mg", "cook"), exist_ok=True)

@@ -145,6 +145,8 @@ static bool scene5_pending;
  * shortcut: the fade length is read off the reference video (the event code's fade is not traced). */
 #define XFADE_SECONDS 0.5f
 #define XF_SLEEP 100 /* xf_to: fade out, sleep till morning, fade in */
+#define XF_EAT   101 /* xf_to / scene_ingame: the eat scene after cooking (eat_scene) */
+static char eat_scene[8];
 static float xfade;
 static int xf_to;
 static bool dig_taught; /* digging tutorial shown */ /* pushed: scene 0005 plays once Aidan is down on the beach */
@@ -320,16 +322,18 @@ static void game_update(u32 down, u32 held)
 	/* A: climbing first (on the wall, or at a scalable wall / ledge with nothing to pick up), else items */
 	if (cook00_active()) { /* touch-screen Cutting Board: the island waits */
 		if (cook00_update(down, held) == COOK_EV_DONE) {
-			/* the ingredients are used and the dish eaten at once (reference video 28:40: dish, then Aidan eats).
-			 * shortcut: the dish plate, the eat scene (6109C) and how stars scale the values are not ported yet */
+			/* the ingredients are used (FUN_800a8650: a Water Bottle leaves its Glass Bottle) and the dish is eaten in
+			 * the eat scene by its stars (reference video 28:40 plate, 28:44 "Meh, I guess it's food, at least.").
+			 * shortcut: dish values are the ingredient sums (FUN_800d6e8c); how stars scale them is not traced */
 			int drink, full;
 			item_food_sum(cook_k, cook_n, &drink, &full);
-			for (int i = 0; i < cook_n; i++) inv_take(cook_k[i]);
+			for (int i = 0; i < cook_n; i++) { inv_take(cook_k[i]); if (cook_k[i] == 0x144) inv_add(0x143); }
 			survival_add(STAT_HYDRATION, drink);
 			survival_add(STAT_FULLNESS, full);
-			static char d[48];
-			snprintf(d, sizeof(d), "%s %d*", item_name(cooking_dish), cook00_stars());
-			dbg_phase = d;
+			int st = cook00_stars();
+			snprintf(eat_scene, sizeof(eat_scene), "61%02dC", 6 + 5 - (st < 1 ? 1 : st > 5 ? 5 : st));
+			xf_to = XF_EAT;
+			dbg_phase = eat_scene;
 		}
 		return;
 	}
@@ -1280,6 +1284,7 @@ int main(void)
 					if (!camp_fuel) camp_lit = false;
 					rain_tick();
 				}
+				else if (xf_to == XF_EAT && scene_load(eat_scene)) { scene_ingame = XF_EAT; st = ST_SCENE; }
 				else if (xf_to < 11 && *id[xf_to] && scene_load(id[xf_to])) { scene_ingame = xf_to; st = ST_SCENE; dbg_phase = id[xf_to]; }
 				xf_to = 0;
 			}
@@ -1293,7 +1298,7 @@ int main(void)
 				if (r) { int t = pause_fire_request(); if (t >= 0) { fire_start(t); dbg_phase = "fire minigame"; } dbg_phase = t >= 0 ? dbg_phase : "menu closed"; } /* Kindling chose a Fire Starter */
 				if (r) { /* Cook: Cutting Board (Cook00); the other methods' minigames are not ported yet */
 					int m, dish = pause_cook_request(cook_k, &cook_n, &m);
-					if (dish >= 0 && m == 0 && cook00_start(cook_k, cook_n)) { cooking_dish = dish; ui_start_cut(); dbg_phase = "cutting board"; }
+					if (dish >= 0 && m == 0 && cook00_start(cook_k, cook_n, dish)) { cooking_dish = dish; ui_start_cut(); dbg_phase = "cutting board"; }
 					else if (dish >= 0) dbg_phase = item_name(dish);
 				}
 				if (r == PAUSE_QUIT) { sound_stop(CH_AMB_BEACH); sound_stop(CH_AMB_WAVES); ui_sand_tint(0xffffffff); menu_start(); st = ST_TITLE; }
