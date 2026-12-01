@@ -128,6 +128,15 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
   0x802d6e44). Not traced yet: how stars scale the sums into the dish values.
 - Eat scenes: Scene/ENG 6109C / 6114c / 6414C / 6514C hold "Meh, I guess it's food, at least." (video 29:45);
   which code picks the scene number is not found yet (no 0x17xx constants).
+- Cutting Board ported (source/cook00.c, header has the addresses): sweep 4 s (r2-0x5548), 5 markers (ctor
+  FUN_8013f768), hit window 5 px (r2-0x5520), +2 / -1 (FUN_80140658), knife 0.767 s (r2-0x5a78), rest 0.2 s, pieces
+  move 10 px, gauge start/len 0x802da2c0 / 0x802da2cc, size by kind in FUN_80121bdc, stars table 0x802d9508.
+  Ingredient pictures MG_Cooking/k/<model>.bin are 640 x 480 TPLs drawn screen-space and cut into vertical strips;
+  the knife stands where the cursor's screen x meets y = 5.5 (0x802d9538, FUN_801c011c). Sounds G20_COOKING_CUT_OK /
+  CUT_MISS (minigame ids 0x160 / 0x161), music B_M20_COOKING. Banners: lang title_cook00 / order, MG_common 004/010
+  G_F_KANSEI "Completed", 004/000 G_F_START. Instructions: MG_common "1. Swing the #bk to cut the ingredients."
+  Reaction for the eat scene: +0x1bb78 = 0 (3-5 stars), 1 (2), 2 (1) (FUN_800da3d8); dish values = minigame +0xa6
+  shorts (hydration, fullness sums, FUN_800883a8).
 - Cutting Board assets: minigame/MG_Cook00.bin (BG_yuka rock board, mg20_cam01 camera, knife + knife_cut01-03,
   gauge CAEs gage250/350/500, cut text, TEB effect). Ingredient models: MG_Cooking/k/%sG_0.. by item (FUN_80123458),
   cut stages MG_Cooking/a/. Cook00 vtable 0x802f46dc (FUN_80121ad8 ctor, 80121bdc init, 80122408 update).

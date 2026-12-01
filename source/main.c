@@ -62,6 +62,7 @@ static bool scene1_done, scene2_done, scene4_done;
 #define KIND_FIRE_STARTER      50 /* item rows 50 / 51: the hand drill (MG_Hiokosi) and bow drill (MG_HiokosiTool) */
 #define KIND_FIRE_STARTER_PLUS 51
 #define KIND_LIGHTER 341 /* item row 341 */
+static int cook_k[5], cook_n, cooking_dish; /* the dish being cooked and its ingredients */
 static bool camp_lit, cook_taught, campfire_taught; /* the camp tutorials, once each */
 static u32 camp_fuel; /* ms */
 #define FUEL_MAX       0xa4cb800u
@@ -317,6 +318,21 @@ static void game_update(u32 down, u32 held)
 	zr_held = held & KEY_ZR;
 	int ev;
 	/* A: climbing first (on the wall, or at a scalable wall / ledge with nothing to pick up), else items */
+	if (cook00_active()) { /* touch-screen Cutting Board: the island waits */
+		if (cook00_update(down, held) == COOK_EV_DONE) {
+			/* the ingredients are used and the dish eaten at once (reference video 28:40: dish, then Aidan eats).
+			 * shortcut: the dish plate, the eat scene (6109C) and how stars scale the values are not ported yet */
+			int drink, full;
+			item_food_sum(cook_k, cook_n, &drink, &full);
+			for (int i = 0; i < cook_n; i++) inv_take(cook_k[i]);
+			survival_add(STAT_HYDRATION, drink);
+			survival_add(STAT_FULLNESS, full);
+			static char d[48];
+			snprintf(d, sizeof(d), "%s %d*", item_name(cooking_dish), cook00_stars());
+			dbg_phase = d;
+		}
+		return;
+	}
 	if (fire_active()) { /* touch-screen fire starting: the island waits, Aidan kneels at the fire */
 		skel_pose(player, anim_pick[1], 0.0f, true);
 		if (fire_update(down, held) == FIRE_EV_LIT) camp_lit = true;
@@ -760,12 +776,14 @@ overlay:
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	if (fire_active()) { fire_draw3d(bottom); C2D_Prepare(); }
+	if (cook00_active()) { cook00_draw3d(bottom); C2D_Prepare(); }
 	C2D_SceneBegin(bottom);
 	if (fire_active()) fire_draw();
+	else if (cook00_active()) cook00_draw();
 	else if (dig_active()) dig_draw();
 	else if (sh.on) hud_shake_draw(sh.sway, (float)sh.shakes / SHAKES_NEEDED, sh.kind == KIND_TWIGS);
 	else hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw, NULL); /* NULL: Lucy has not joined (later story) */
-	if (!sh.on && !dig_active() && !fire_active()) {
+	if (!sh.on && !dig_active() && !fire_active() && !cook00_active()) {
 		hud_buttons(menu_pressed);
 	}
 	ui_say_draw(false);
@@ -1273,7 +1291,11 @@ int main(void)
 				int r = pause_update(down);
 				if (r) paused = false;
 				if (r) { int t = pause_fire_request(); if (t >= 0) { fire_start(t); dbg_phase = "fire minigame"; } dbg_phase = t >= 0 ? dbg_phase : "menu closed"; } /* Kindling chose a Fire Starter */
-				if (r) { int k[5], n, m, dish = pause_cook_request(k, &n, &m); if (dish >= 0) dbg_phase = item_name(dish); } /* Cook: the minigame (Cook00..06) is the next step, not ported yet */
+				if (r) { /* Cook: Cutting Board (Cook00); the other methods' minigames are not ported yet */
+					int m, dish = pause_cook_request(cook_k, &cook_n, &m);
+					if (dish >= 0 && m == 0 && cook00_start(cook_k, cook_n)) { cooking_dish = dish; ui_start_cut(); dbg_phase = "cutting board"; }
+					else if (dish >= 0) dbg_phase = item_name(dish);
+				}
 				if (r == PAUSE_QUIT) { sound_stop(CH_AMB_BEACH); sound_stop(CH_AMB_WAVES); ui_sand_tint(0xffffffff); menu_start(); st = ST_TITLE; }
 			} else {
 				u32 before = survival_time_ms();

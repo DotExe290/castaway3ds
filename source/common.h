@@ -201,6 +201,16 @@ int item_category(int kind);
 bool cook_can_add(int m, int kind, const int *chosen, int n);
 int cook_dish(int m, const int *kinds, int n);
 void cook_selftest(void);
+/* cook00.c: Cutting Board minigame */
+enum { COOK_EV_NONE, COOK_EV_DONE };
+bool cook00_start(const int *kinds, int n);
+bool cook00_active(void);
+int cook00_update(u32 down, u32 held);
+int cook00_stars(void);
+void cook00_draw3d(C3D_RenderTarget *target);
+void cook00_draw(void);
+void ui_start_cut(void);
+void item_food_sum(const int *kinds, int n, int *drink, int *full);
 /* main.c: the camp fire for the Kindling menu */
 enum { KINDLE_NO, KINDLE_FUEL, KINDLE_LIT, KINDLE_DRILL, KINDLE_BOW, KINDLE_FULL };
 int camp_kindle(int kind);

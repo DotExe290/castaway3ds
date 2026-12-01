@@ -55,6 +55,8 @@ Confirmed by the user ✔, built but not confirmed ○.
 - Fire-starting minigame (CMiniGameHiokosi logic, the Wii's own 3D scene on the touch screen) ✔ look.
 - Sleep at the bed (to 06:00, Wii sleep rates, fire burns overnight, "too cold" if out) ✔.
 - Cooking + campfire tutorials on first visit ○.
+- Session 3b (2026-12-01): **Cutting Board minigame** (cook00.c, swipe = swing; tutorial via ui_start_cut) ○, not
+  tested in Azahar yet. On Completed: ingredients taken, dish eaten at once (ingredient sums), dbg_phase "<dish> N*".
 - Session 3 (2026-12-01): **Cooking menu** at the kitchen rock (EVBOX_002, A): Cooking Method (cut / grill) ->
   bag + Ingredients row + Cook, Wii rules and recipe/generic-dish matcher in cook.c (host self-test passes:
   `-DCOOK_SELFTEST`) ○. Cook currently closes the menu and only sets dbg_phase to the dish name (nothing consumed). Walk-through bushes that sway + PC_ACT_GRASS ○ (latest).
@@ -71,10 +73,8 @@ Confirmed by the user ✔, built but not confirmed ○.
 ## Open / next (priority)
 1. **Cooking part 2** (next). 3DS controls (user, 2026-12-01): Cutting Board = swipe across the food on the touch
    screen (replaces the Wiimote swing); Grilling = swipe on the items on the touch screen (replaces grab + twist).
-   Cutting Board minigame (CMiniGameCook00, video 28:09; assets + vtable in REFERENCE.md
-   "Cooking"), stars -> dish values (FUN_800d1494 / 800d6e8c / 800883a8), dish result plate (Cooking_NNN model,
-   name + stars), consume ingredients + dish into the bag, eat scene 6109C (video 29:45; picker not found), dishes
-   eaten with their own fullness/hydration (items.c item_use). pause_cook_request() hands main.c kinds/method/dish.
+   Cutting Board done (test it). Next: dish result plate (Cooking_NNN model, name + stars), eat scene 6109C /
+   6114c by the +0x1bb78 reaction (video 29:45; scene picker not found), whether stars scale the dish values.
 2. Cooking part 3: Grilling minigame (Cook01, video 29:30) and the rest; kitchen upgrades.
 3. Fire Starter needs Tree Bark, which does not exist on Area00 (Wii data) – later areas.
 4. Changelist leftovers: camera faces Aidan on tall ledge drops; climb prompt missing when too close (need user repro).

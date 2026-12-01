@@ -97,6 +97,14 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-01 (session 3, cooking part 2)
+- **Cutting Board minigame** (Cutting Board method, Cook): the tutorial on the top screen, then on the touch screen
+  the Wii's rock board, knife, gauge and each ingredient's picture. The cursor runs along the gauge; swipe across the
+  food as it passes a marker to cut there (hit +2, miss -1, the Wii's sounds and music). Pieces split off where you
+  cut. After the last ingredient, "Completed" and the Wii's star rating; the ingredients are used up and the dish is
+  eaten (water and food from its ingredients).
+- Not yet: the dish plate with name and stars, Aidan's eat scene, the other methods' minigames (Grilling next).
+
 ### 2026-12-01 (session 3, cooking part 1)
 - **Cooking menu at the kitchen rock:** press A there to open Cooking. First the Cooking Method screen (Cutting Board
   always, Grilling only while the campfire has fuel; the two kitchen upgrades show as not built yet), then the bag with

@@ -316,7 +316,8 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              "fire_stick_a": "G02_FIRE_STICK_A", "fire_stick_b": "G02_FIRE_STICK_B", "fire_flare": "G02_FIRE_FLARE_UP",
              "fire_fast": "G02_FIRE_FAST", "fire_take": "G02_FIRE_TAKE",
              "bow_push": "G03_FIRE_BOW_PUSH", "bow_pull": "G03_FIRE_BOW_PULL", "bow_flare": "G03_FIRE_FLARE_UP",
-             "bow_fast": "G03_FIRE_FAST", "bow_take": "G03_FIRE_TAKE"}
+             "bow_fast": "G03_FIRE_FAST", "bow_take": "G03_FIRE_TAKE",
+             "cut_ok": "G20_COOKING_CUT_OK", "cut_miss": "G20_COOKING_CUT_MISS"}  # Cutting Board (ids 0x160 / 0x161)
 # Aidan's item lines, Text/ENG/TextLink.bin section 1 by index: bag full, can't eat raw, empty bottle
 ITEM_MESSAGES = (65, 73, 74, 55)  # + "It's too cold to sleep." (bed, fire out)
 CLIMB_CLIPS = {# ledges by height (root trans keys): up 10 = 3, up 20 = 5, down 10 = 4, down 20 = 6
@@ -334,7 +335,7 @@ ZL_TUTORIAL = 6  # first-person view + Hobo coconut, shown after scene 0002 (ref
 # Wii button icons in the game text -> the 3DS controls this port maps them to
 TUTORIAL_BUTTONS = {"#ba": "A", "#bj": "the Circle Pad", "#bd": "ZL", "#bg": "START", "#bk": "the C-Stick",
                     "#bl": "the Circle Pad"}
-BGM_SOUNDS = {"b_title": "B_TITLE", "b_search": "B_M01_SEARCH", "b_menu01": "B_MENU01", "b_fire01": "B_M02_FIRE01", "b_fire02": "B_M03_FIRE02"}  # title, dig minigame, pause menu
+BGM_SOUNDS = {"b_title": "B_TITLE", "b_search": "B_M01_SEARCH", "b_menu01": "B_MENU01", "b_fire01": "B_M02_FIRE01", "b_fire02": "B_M03_FIRE02", "b_cook20": "B_M20_COOKING"}  # title, dig minigame, pause menu
 
 def audio():
     """lib_ENG.brsar: every sound is an RSEQ. UI clips are one note on one instrument, so the instrument's DSP-ADPCM
@@ -406,6 +407,7 @@ def main():
     sky()
     print("hud images/elements:", hud_assets())
     print("pause layouts/recipes:", pause_assets())
+    print("cutting board:", cook00_assets())
     print("font glyphs:", font_assets())
     print("konami logo:", konami_logo())
     audio()
@@ -1296,6 +1298,83 @@ def fire_models():
     with open(os.path.join(out, "cam.bin"), "wb") as f:
         f.write(struct.pack("<6f", *pos["Camera01"], *pos["Camera01.Target"]))
     return len(FIRE_MODELS)
+
+def cook00_assets():
+    """Cutting Board (CMiniGameCook00, minigame/MG_Cook00.bin):
+    romfs:/mg/cook00/board.cskn + board_NN.t3x (BG_yuka, the rock slab), knife.cskn / knife_NN.t3x / knife_cut.canm
+    (knife.zmb + knife_cut01.zab) and cam.bin {f32 eye[3], target[3]}
+    (mg20_cam01 / .Target at rest);
+    romfs:/ui/cook00.t3x: 0 title "Cutting Board" (lang title_cook00), 1 order "Cut ingredients!" (lang order),
+    2 G_F_KANSEI "Completed", 3 G_F_START (MG_common 004/010, 004/000), 4 gauge left cap C04, 5 middle C05,
+    6 right cap C06, 7 cursor C01, 8 marker C02, 9 hit flash C03 (gage250 / gage250_c / cut001 TPLs);
+    romfs:/mg/cook00/gauge.bin: 3 sizes (250 / 350 / 500) x {f32 left x, mid x, mid scale x, right x, y} at the
+    gageNNN.bin layouts' keys (640 x 480 canvas);
+    romfs:/mg/cook/k<kind>.t3x: each ingredient's 640 x 480 picture (MG_Cooking/k/<model>.bin, the item model name
+    letter + _%03d), halved to 320 x 240 for the touch screen: the Wii cuts this picture into vertical strips."""
+    import cae, dol
+    g = read("minigame/MG_Cook00.bin"); es = wiiarc.parse(g)
+    out = os.path.join(OUT, "mg", "cook00"); os.makedirs(out, exist_ok=True)
+    zmb.convert_skinned(g[es[0][1]:es[0][1] + es[0][2]], os.path.join(out, "board.cskn"))
+    tpl_to_t3x(g, es[1][1], os.path.join(out, "board"))
+    zmb.convert_skinned(g[es[4][1]:es[4][1] + es[4][2]], os.path.join(out, "knife.cskn"))  # knife + knife_cut01
+    tpl_to_t3x(g, es[5][1], os.path.join(out, "knife"))
+    zab.convert(g[es[6][1]:es[6][1] + es[6][2]], os.path.join(out, "knife_cut.canm"))
+    z = zmb.Zmb(g[es[2][1]:es[2][1] + es[2][2]]); W = z.world_matrices()
+    pos = {z.node_name(nb): [W[j][r][3] for r in range(3)] for j, nb in enumerate(z.nodes)}
+    with open(os.path.join(out, "cam.bin"), "wb") as f:
+        f.write(struct.pack("<6f", *pos["mg20_cam01"], *pos["mg20_cam01.Target"]))
+    def lay(o):
+        sub = wiiarc.parse(g, o)
+        t = [x for _, x, _ in sub if g[x:x + 4] == b"WII\0"][0]
+        c = [x for _, x, _ in sub if g[x:x + 4] == b"CAE_"][0]
+        return [list(tpl.images(g, oo))[0] for _, oo, _ in wiiarc.parse(g, t)], cae.parse(g, c)
+    gauge = wiiarc.parse(g, es[9][1])
+    bar, _ = lay(gauge[0][1]); mark, _ = lay(gauge[3][1])
+    flash, _ = lay(wiiarc.parse(g, es[12][1])[1][1])
+    lang = read("minigame/Eng/MG_Cook00_lang.bin"); le = wiiarc.parse(lang)
+    def first_tpl(b, o):
+        while b[o:o + 4] != b"\x00\x20\xaf\x30":
+            o = wiiarc.parse(b, o)[0][1]
+        return list(tpl.images(b, o))[0]
+    cm = read("minigame/eng/MG_common.bin"); ce = wiiarc.parse(cm, wiiarc.parse(cm)[4][1])
+    pick = [first_tpl(lang, le[0][1]), first_tpl(lang, le[1][1]), first_tpl(cm, ce[10][1]), first_tpl(cm, ce[0][1]),
+            bar[1], bar[2], bar[3], bar[0], mark[0], flash[0]]
+    t3s = os.path.join(TMP, "cook00.t3s")
+    with open(t3s, "w") as f:
+        f.write("--atlas -f rgba8888 -z auto --border edge\n")
+        for j, (w, h, fm, px) in enumerate(pick):
+            png = os.path.join(TMP, "cook00_%02d.png" % j)
+            tpl.write_png(png, w, h, px)
+            f.write(os.path.basename(png) + "\n")
+    tex3ds(["-i", t3s], os.path.join(OUT, "ui", "cook00.t3x"))
+    with open(os.path.join(out, "gauge.bin"), "wb") as f:
+        for k in range(3):
+            _, els = lay(gauge[k][1])
+            key = {e["name"]: e["keys"][-1] for e in els if e["keys"]}
+            f.write(struct.pack("<5f", key["G_CC_CUT_C04"][8], key["G_CC_CUT_C05"][8], key["G_CC_CUT_C05"].get(14, 1),
+                                key["G_CC_CUT_C06"][8], key["G_CC_CUT_C05"][9]))
+    # romfs:/ui/tut_cut.txt: the minigame's instructions (MG_common text); 3DS wording: a swipe instead of the swing
+    raw = read("minigame/eng/MG_common.bin")
+    p0 = raw.index(b"1. Swing the #bk to cut the")
+    t = raw[p0:raw.index(b"\0", p0)].decode("latin1").rstrip("\n").replace("Swing the #bk", "Swipe across the food")
+    with open(os.path.join(OUT, "ui", "tut_cut.txt"), "w", encoding="latin1") as f:
+        f.write(t.replace("\n", "|") + "\n")
+    dd = dol.Dol(os.path.join(ROOT, "original_assets", "extracted", "DATA", "sys", "main.dol"))
+    kdir = os.path.join(SRC, "minigame", "MG_Cooking", "k")
+    os.makedirs(os.path.join(OUT, "mg", "cook"), exist_ok=True)
+    n = 0
+    for kind in range(414):
+        r = struct.unpack(">2i", dd.read(DOL_ITEM_ROWS + kind * 0x34, 8))
+        fn = os.path.join(kdir, "%s_%03d.bin" % (chr(65 + r[0]), r[1]))
+        if r[0] < 0 or r[0] > 25 or not os.path.exists(fn): continue
+        b = open(fn, "rb").read()
+        w, h, fm, px = list(tpl.images(b, wiiarc.parse(b)[0][1]))[0]
+        w2, h2, px2 = tpl.resize(w, h, px, w // 2, h // 2)
+        png = os.path.join(TMP, "k%d.png" % kind)
+        tpl.write_png(png, w2, h2, px2)
+        tex3ds(["-f", "rgba8888", "-z", "auto", png], os.path.join(OUT, "mg", "cook", "k%d.t3x" % kind))
+        n += 1
+    return n
 
 # The camp's story props (Stage/Area00.bin model entries, TPL 28 later), in the order of romfs:/stage/camp.bin
 CAMP_OBJECTS = [("basebed", 20), ("basecamp", 21), ("baserock", 22), ("basefire", 23), ("campfirelig", 37),

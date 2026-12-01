@@ -165,6 +165,13 @@ int item_use(int slot)
 	return 1;
 }
 
+/* a cooked dish's values (FUN_800d6e8c): the ingredients' row fields 9 (hydration) and 8 (fullness) summed */
+void item_food_sum(const int *kinds, int n, int *drink, int *full)
+{
+	*drink = *full = 0;
+	for (int i = 0; i < n; i++) if (kinds[i] >= 0 && kinds[i] < NAME_COUNT) { *drink += food_drink[kinds[i]]; *full += food_full[kinds[i]]; }
+}
+
 int make_tabs(void) { return n_tabs; }
 int make_tab_count(int t) { return t >= 0 && t < n_tabs ? tab_n[t] : 0; }
 int make_tab_recipe(int t, int i) { return tab_r[t][i]; }
