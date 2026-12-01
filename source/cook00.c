@@ -29,7 +29,7 @@
 #define KNIFE_ANIM 0.767f /* r2-0x5a78: knife_cut01, 46 frames */
 /* 3DS (user): the Wii's 0.767 s knife + 0.2 s rest left no time to hit markers 0.67 s apart; the knife now plays
  * its swing in KNIFE_TIME and the cut lands where the cursor was at the swipe */
-#define KNIFE_TIME 0.15f
+#define KNIFE_TIME 0.35f /* 0.15 s squeezed the swing into ~4 frames (user: it glitches down) */
 #define CUT_REST   0.05f
 #define CUT_SPREAD 10.0f  /* r2-0x5a68 */
 #define KNIFE_Y    5.5f   /* plane 0x802d9538 */
