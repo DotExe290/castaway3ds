@@ -35,15 +35,19 @@ int ui_start_count(void) { return n_start; }
 const char *ui_start_line(int i) { return start[i]; }
 static int say_id = -1;
 static float say_t;
+#define SAY_H 110 /* the speech box and its margin */
 void ui_say(int msg) { say_id = msg; say_t = SAY_SECONDS; }
 static const char *say_text;
 void ui_say_text(const char *t) { say_text = t; say_id = MSG_COUNT; say_t = SAY_SECONDS; } /* a 3DS line (no game text) */
-void ui_say_draw(bool top) /* 3DS lines ("Game saved.") on the top screen, Aidan's lines on the bottom */
+static float dlg_z; /* added to the dialogue's depths: Aidan's lines go over the HUD and the menu */
+void ui_say_draw(void) /* his lines and the 3DS ones ("Game saved."), low on the top screen, after any tutorial window */
 {
-	if (say_id < 0 || say_t <= 0.0f || top != (say_id == MSG_COUNT)) return;
+	if (say_id < 0 || say_t <= 0.0f || ui_start_reading()) return;
 	say_t -= 1.0f / 30.0f;
+	dlg_z = 0.2f;
 	if (say_id == MSG_COUNT) ui_note(say_text, 40, 100);
-	else { ui_dialog_fit(msgs[say_id]); ui_dialog(msgs[say_id], 0, 100, 0); } /* speaker 0 = Aidan */
+	else { ui_dialog_fit(msgs[say_id]); ui_dialog(msgs[say_id], 40, 240 - SAY_H, 0); } /* speaker 0 = Aidan */
+	dlg_z = 0.0f;
 }
 
 bool ui_load(void)
@@ -157,7 +161,7 @@ void ui_note(const char *text, float x, float y)
 	for (const char *p = text; *p; p++) lines += *p == 10; /* line breaks */
 	float h = font_height(sc) * (1.0f + (lines - 1) * 1.1f), w = font_width(text, sc);
 	/* lines start at one left edge so the block stays readable; the block is centred in the banner's 104 px body */
-	font_draw(text, x + (320 - w) / 2, y + (104 - h) / 2, 0.6f, sc, C2D_Color32(255, 255, 255, 255));
+	font_draw(text, x + (320 - w) / 2, y + (104 - h) / 2, 0.6f + dlg_z, sc, C2D_Color32(255, 255, 255, 255));
 }
 
 /* Fit the next ui_dialog's text to the box width by the whole line (so typing doesn't change the size). */
@@ -171,17 +175,17 @@ void ui_dialog(const char *text, float x, float y, int speaker)
 {
 	if (win) { /* the speech window, Cond2D COM_BER_SERIF (rounded brown box), the full screen width */
 		C2D_Image box = C2D_SpriteSheetGetImage(win, W_SPEECH);
-		C2D_DrawImageAt(box, x, y + 4, 0.5f, NULL, 320.0f / box.subtex->width, SPEECH_H / box.subtex->height);
+		C2D_DrawImageAt(box, x, y + 4, 0.5f + dlg_z, NULL, 320.0f / box.subtex->width, SPEECH_H / box.subtex->height);
 	} else {
 		C2D_Image top = C2D_SpriteSheetGetImage(sheet, SPR_BANNER_TOP);
 		C2D_Image mid = C2D_SpriteSheetGetImage(sheet, SPR_BANNER_MID);
 		C2D_Image bot = C2D_SpriteSheetGetImage(sheet, SPR_BANNER_BOTTOM);
 		float sx = 320.0f / top.subtex->width;
-		C2D_DrawImageAt(top, x, y, 0.5f, NULL, sx, 16.0f / top.subtex->height);
-		C2D_DrawImageAt(mid, x, y + 16, 0.5f, NULL, sx, 72.0f / mid.subtex->height);
-		C2D_DrawImageAt(bot, x, y + 88, 0.5f, NULL, sx, 16.0f / bot.subtex->height);
+		C2D_DrawImageAt(top, x, y, 0.5f + dlg_z, NULL, sx, 16.0f / top.subtex->height);
+		C2D_DrawImageAt(mid, x, y + 16, 0.5f + dlg_z, NULL, sx, 72.0f / mid.subtex->height);
+		C2D_DrawImageAt(bot, x, y + 88, 0.5f + dlg_z, NULL, sx, 16.0f / bot.subtex->height);
 	}
-	font_draw(text, x + 12, y + 22, 0.6f, dlg_scale, C2D_Color32(255, 255, 255, 255));
+	font_draw(text, x + 12, y + 22, 0.6f + dlg_z, dlg_scale, C2D_Color32(255, 255, 255, 255));
 	dlg_scale = 0.7f;
 	int who = (speaker >= 0 && speaker < 15) ? speaker_map[speaker] : -1;
 	if (who >= 0 && who + 2 < MAX_NAMES && names[who + 2][0]) {
@@ -193,9 +197,9 @@ void ui_dialog(const char *text, float x, float y, int speaker)
 		C2D_ImageTint tint;
 		C2D_PlainImageTint(&tint, C2D_Color32(plate_rgb[who][0], plate_rgb[who][1], plate_rgb[who][2], 255), 1.0f);
 		C2D_SetTintMode(C2D_TintMult);
-		C2D_DrawImageAt(plate, px, py, 0.7f, &tint, pw / plate.subtex->width, ph / plate.subtex->height);
+		C2D_DrawImageAt(plate, px, py, 0.7f + dlg_z, &tint, pw / plate.subtex->width, ph / plate.subtex->height);
 		C2D_SetTintMode(C2D_TintSolid);
-		font_draw(names[who + 2], px + PLATE_PAD * 0.25f, py + 1.0f, 0.75f, 0.6f, C2D_Color32(255, 255, 255, 255));
+		font_draw(names[who + 2], px + PLATE_PAD * 0.25f, py + 1.0f, 0.75f + dlg_z, 0.6f, C2D_Color32(255, 255, 255, 255));
 	}
 }
 

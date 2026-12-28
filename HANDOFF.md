@@ -58,7 +58,7 @@ Confirmed by the user ✔, built but not confirmed ○.
 - **TESTING.md** is the user's checklist of everything not yet confirmed; add to it, remove what they confirm.
 - Session 4b (2026-12-29): scene 0007 at EVBOX_106 once slept, suitcase / raft (camp.c C_CASE / C_CASE2 / C_RAFT by
   raft_stage), materials page (pause.c SCR_RAFT), building minigame (carp.c), scenes 0008 / 0009 at the finished raft,
-  item regrowth (items_new_day) ○. Debug: AUTOSTART_SUITCASE. Save flags bits 6 slept, 7 scene 0007, 8-9 raft stage.
+  item regrowth (items_new_day) ✔ (user, 2026-12-29; regrowth itself not mentioned). Debug: AUTOSTART_SUITCASE. Save flags bits 6 slept, 7 scene 0007, 8-9 raft stage.
 - Session 4 (2026-12-28): **Grilling minigame** (cook01.c, swipe = turn over, second swipe = take off; ends in
   cook00.c's result plate via cook_result_open) ✔ (user, 2026-12-28).
 - Session 3c (2026-12-01): result plate (dish model + name + stars), eat scene 0001c-0005c by stars and dish values

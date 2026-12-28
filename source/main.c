@@ -805,7 +805,7 @@ overlay:
 #endif
 	}
 	if (!paused) ui_start_draw(); /* tutorial window / got-item banner, top screen */
-	ui_say_draw(true);
+	ui_say_draw();
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	if (fire_active()) { fire_draw3d(bottom); C2D_Prepare(); }
@@ -823,7 +823,6 @@ overlay:
 	if (!sh.on && !dig_active() && !fire_active() && !cook00_active() && !cook01_active() && !carp_active()) {
 		hud_buttons(menu_pressed);
 	}
-	ui_say_draw(false);
 }
 
 /* 3DS-only: skip the remaining opening scenes straight to gameplay (SELECT, or tap the bottom strip). */

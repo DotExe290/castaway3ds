@@ -345,7 +345,7 @@ void ui_start_dig(void);            /* the digging tutorial (first dig) */      
 bool ui_start_update(bool a_pressed);
 void ui_start_draw(void);
 void ui_tutorial(const char *text);
-void ui_say_draw(bool top);
+void ui_say_draw(void); /* top screen */
 /* font.c: the game's own text font */
 bool font_load(void);
 float font_width(const char *s, float scale);
