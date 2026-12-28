@@ -28,5 +28,5 @@ materials; `castaway3ds_cooktest.3dsx` starts at the kitchen rock with food. **T
 - [ ] Result plate: dish model, name, stars. The five reactions. Water and food go up.
 
 ## From before
-- [ ] Title screen's Load list cross-fade; rain after the night scene stops the next day; Lighter relights a fuelled
+- [ ] Title screen's Load list cross-fade (the logo now fades out instead of popping off); digging takes 20 minutes; rain after the night scene stops the next day; Lighter relights a fuelled
       fire that went out; Key Items screen; bushes sway and rustle.

@@ -83,14 +83,13 @@ Confirmed by the user ✔, built but not confirmed ○.
    area converted (stage, items, objects), so it is a big step.
 1. **Cooking.** 3DS controls (user, 2026-12-01): Cutting Board = swipe across the food on the touch
    screen (replaces the Wiimote swing); Grilling = swipe on the items on the touch screen (replaces grab + twist).
-   Cutting Board, Grilling, result plate and eat scene done (the last three need the user's test). Next: ingredient
-   status effects on generic dishes (FUN_8018e4dc / FUN_800cf0ec); keeping a dish instead of eating (FUN_800cab48, what picks it untraced).
+   Cutting Board, Grilling, result plate and eat scene done (the last three need the user's test). Ingredient
+   status effects are the eight mushrooms only (0x802d6d98), none on Area00: later. Open: keeping a dish instead of eating (FUN_800cab48, what picks it untraced).
 2. Kitchen upgrades, then Pan-Frying / Boiling / Steaming / Deep-Frying (Cook03-06).
 3. Fire Starter needs Tree Bark, which does not exist on Area00 (Wii data) – later areas.
-4. Changelist leftovers: camera faces Aidan on tall ledge drops; climb prompt missing when too close (need user repro).
+4. (free)
 5. Unknown in Wii code: game start hour on Area00 (port uses 07:00), what starts the story rain, field A-at-campfire
    handler.
-6. Rough edge: title logo pops off at the end of the Load cross-fade (no alpha in layout_draw).
 
 ## Where things are
 - `REFERENCE.md`: formats, text/art groups, motions, lighting, story order, story triggers, fire/fuel, effects,

@@ -368,7 +368,7 @@ static void game_update(u32 down, u32 held)
 		if (kneel < dlen) skel_pose(player, anim_pick[0], kneel, false);
 		else skel_pose(player, anim_pick[1], kneel - dlen, true);
 		int ev = dig_update(down, held);
-		if (!dig_active()) { kneel = 0.0f; pick_t = dlen + anim_length(anim_pick[1]); } /* done: stand up (clip 11) */
+		if (!dig_active()) { survival_pass(20); kneel = 0.0f; /* 20 minutes, 0x802c3b3a */ pick_t = dlen + anim_length(anim_pick[1]); } /* done: stand up (clip 11) */
 		if (ev == DIG_EV_TAKEN || ev == DIG_EV_DONE_TAKEN) sound_play(snd_item[ITEM_EV_PICK], CH_ITEM, false, 1.0f);
 		if (ev == DIG_EV_FULL) ui_say(MSG_BAG_FULL);
 		return;

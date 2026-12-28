@@ -111,6 +111,7 @@ bool menu_load(void)
 	return true;
 }
 
+static float lay_alpha = 1.0f; /* the title art fades with the Load list's cross-fade */
 static void layout_draw(int l, float t, float sx, float sy, float ox, float oy)
 {
 	int k = (int)(t * CAE_KEYS_PER_SEC);
@@ -120,7 +121,7 @@ static void layout_draw(int l, float t, float sx, float sy, float ox, float oy)
 		if (key->hw <= 0.0f || key->hh <= 0.0f || key->alpha <= 0.0f) continue;
 		C2D_Image img = C2D_SpriteSheetGetImage(sheet, e->sprite);
 		C2D_ImageTint tint;
-		C2D_AlphaImageTint(&tint, key->alpha / 255.0f);
+		C2D_AlphaImageTint(&tint, key->alpha / 255.0f * lay_alpha);
 		if (e->blend) { /* TIT_LIGHT: additive, so only its rays brighten what is behind it */
 			C2D_Flush();
 			C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE, GPU_SRC_ALPHA, GPU_ONE);
@@ -344,7 +345,9 @@ void menu_draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 
 	C2D_Prepare();
 	C2D_SceneBegin(top);
+	lay_alpha = 1.0f - list_k;
 	if (list_k < 1.0f) layout_draw(LAYOUT_TITLE, t_title, 400.0f / 640.0f, 240.0f / 480.0f, 0.0f, 0.0f);
+	lay_alpha = 1.0f;
 	if (fade) C2D_DrawRectSolid(0, 0, 0.9f, 400, 240, C2D_Color32(0, 0, 0, fade));
 
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
