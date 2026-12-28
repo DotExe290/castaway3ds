@@ -34,6 +34,10 @@ typedef struct { ItemRec r; float y, vy; u8 state, hung; } Placed; /* hung: stil
 enum { RESTING, FALLING, TAKEN };
 
 static Placed placed[MAX_PLACED];
+/* romfs:/item/area00_days.bin: days until an item first appears / comes back once taken (0 = never). Days left count
+ * in r.pad while TAKEN (a spare byte, so older saves still load; their taken items have 0 there and are back the
+ * next day). */
+static u8 days[MAX_PLACED][2];
 static int n_placed;
 static int kinds[MAX_KINDS], n_kinds;
 static Mesh meshes[MAX_KINDS];
@@ -72,6 +76,8 @@ bool items_load(void)
 		}
 	}
 	free(d);
+	if ((d = read_file("romfs:/item/area00_days.bin", &size))) memcpy(days, d, size < sizeof(days) ? size : sizeof(days));
+	free(d);
 	FILE *f = fopen("romfs:/item/names.txt", "r");
 	if (!f) return false;
 	for (int i = 0; i < NAME_COUNT && fgets(names[i], sizeof(names[i]), f); i++) names[i][strcspn(names[i], "\r\n")] = 0;
@@ -105,7 +111,19 @@ bool items_load(void)
 void items_reset(void)
 {
 	for (int i = 0; i < n_placed; i++) { placed[i].state = RESTING; placed[i].hung = placed[i].r.on_obj; placed[i].y = placed[i].r.y; placed[i].vy = 0.0f; }
+	for (int i = 0; i < n_placed; i++) if ((placed[i].r.pad = days[i][0])) placed[i].state = TAKEN; /* not there yet */
 	n_inv = 0;
+}
+
+/* Dawn: FUN_800c42f4 counts every item's days down, FUN_800c743c puts it back at 0.
+ * shortcut: the season / weather conditions (+0x14 / +0x15, FUN_800c7758) are 0 = always for all of Area00. */
+void items_new_day(void)
+{
+	for (int i = 0; i < n_placed; i++) {
+		Placed *p = &placed[i];
+		if (p->state != TAKEN || (p->r.pad && --p->r.pad)) continue;
+		p->state = RESTING; p->hung = p->r.on_obj; p->y = p->r.y; p->vy = 0.0f;
+	}
 }
 
 const char *item_name(int kind) { return kind >= 0 && kind < NAME_COUNT ? names[kind] : ""; }
@@ -270,6 +288,7 @@ int items_update(float px, float py, float pz, bool act, int *event)
 	if (best >= 0) {
 		if (!inv_add(placed[best].r.kind)) { *event = ITEM_EV_FULL; return -1; } /* bag full: leave it */
 		placed[best].state = TAKEN;
+		placed[best].r.pad = days[best][1] ? days[best][1] : 0xff; /* FUN_800788c8: 0 days -> -1 */
 		lift_i = best; lift_t = 0.0f;
 		*event = ITEM_EV_PICK;
 		return placed[best].r.kind;

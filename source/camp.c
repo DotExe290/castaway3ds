@@ -11,6 +11,8 @@
  * vertex colour, alpha 0..76 fading outward) is added onto the scene without writing depth.
  * shortcut: which object indices group 0xd / +0x210 hold is read off the video and the models, not the object table;
  * the light's GX blend mode is not traced (additive is used).
+ * Step 7 (scene 0007) opens building project 10, the suitcase raft: object group 0x18 (the suitcase), then 0x1b (one
+ * stage built, suitcase02), then 0x19 (done, suitcaseraft), all on the same spot by EVBOX_106.
  * Also the island on the horizon (model 24 OBJ_M_iland / ilanddown, a flat card at the OBJSET_iland_01 marker far out
  * to sea, seen in scene 0004's "Land, ho!"), which the stage always draws. */
 #include "common.h"
@@ -19,8 +21,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { C_BED, C_PIT, C_ROCK, C_FIRE, C_LIGHT, C_ISLAND, C_COUNT };
-static const char *const names[C_COUNT] = { "basebed", "basecamp", "baserock", "basefire", "campfirelig", "iland" };
+enum { C_BED, C_PIT, C_ROCK, C_FIRE, C_LIGHT, C_ISLAND, C_CASE, C_CASE2, C_RAFT, C_COUNT };
+static const char *const names[C_COUNT] = { "basebed", "basecamp", "baserock", "basefire", "campfirelig", "iland", "suitcase", "suitcase02", "suitcaseraft" };
 static Skel *mdl[C_COUNT];
 static float W[C_COUNT][12], hull[C_COUNT][5];
 static bool shown[C_COUNT];
@@ -43,8 +45,9 @@ bool camp_load(void)
 }
 
 /* Each frame from the story state: rock after scene 0004, pit and bed once the log is down, flames while lit. */
-void camp_set(bool rock, bool camp, bool lit)
+void camp_set(bool rock, bool camp, bool lit, int raft) /* raft: stages built, -1 = no suitcase yet */
 {
+	for (int i = 0; i < 3; i++) shown[C_CASE + i] = raft == i;
 	shown[C_ROCK] = rock;
 	shown[C_PIT] = shown[C_BED] = camp;
 	shown[C_FIRE] = shown[C_LIGHT] = lit;
@@ -62,12 +65,17 @@ bool camp_near_fire(float x, float z, float reach)
 	return dx * dx + dz * dz <= m * m;
 }
 /* The same for the kitchen rock: its hull keeps Aidan out of EVBOX_2 (user: couldn't open Cooking at the rock). */
-bool camp_near_rock(float x, float z, float reach)
+static bool near_hull(int i, float x, float z, float reach)
 {
-	const float *c = hull[C_ROCK];
-	if (!shown[C_ROCK] || c[2] <= 0.0f) return false;
+	const float *c = hull[i];
+	if (!shown[i] || c[2] <= 0.0f) return false;
 	float dx = x - c[0], dz = z - c[1], m = c[2] + reach;
 	return dx * dx + dz * dz <= m * m;
+}
+bool camp_near_rock(float x, float z, float reach) { return near_hull(C_ROCK, x, z, reach); }
+bool camp_near_raft(float x, float z, float reach)
+{
+	return near_hull(C_CASE, x, z, reach) || near_hull(C_CASE2, x, z, reach) || near_hull(C_RAFT, x, z, reach);
 }
 
 /* Push a body out of the shown pieces' hulls (called from objcol_push, so Aidan and Hobo both). */
@@ -102,6 +110,7 @@ void camp_draw(const C3D_Mtx *view)
 	draw(C_PIT, view, 0.0f);
 	draw(C_ROCK, view, 0.0f);
 	draw(C_ISLAND, view, 0.0f);
+	for (int i = C_CASE; i <= C_RAFT; i++) draw(i, view, 0.0f);
 	if (!shown[C_FIRE] || !mdl[C_FIRE]) return;
 	Mesh *m = (Mesh *)skel_mesh(mdl[C_FIRE]);
 	u32 f = (u32)(osGetTime() * 30 / 1000);

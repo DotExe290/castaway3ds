@@ -55,8 +55,11 @@ Confirmed by the user ✔, built but not confirmed ○.
 - Fire-starting minigame (CMiniGameHiokosi logic, the Wii's own 3D scene on the touch screen) ✔ look.
 - Sleep at the bed (to 06:00, Wii sleep rates, fire burns overnight, "too cold" if out) ✔.
 - Cooking + campfire tutorials on first visit ○.
+- Session 4b (2026-12-29): scene 0007 at EVBOX_106 once slept, suitcase on the beach (camp.c C_CASE / C_CASE2 / C_RAFT
+  by raft_stage), materials page (pause.c SCR_RAFT), item regrowth (items_new_day) ○. raft_stage never advances yet:
+  building needs MG_CarpMix. Debug: AUTOSTART_SUITCASE. Save flags bits 6 slept, 7 scene 0007, 8-9 raft stage.
 - Session 4 (2026-12-28): **Grilling minigame** (cook01.c, swipe = turn over, second swipe = take off; ends in
-  cook00.c's result plate via cook_result_open) ○, played only by a PC harness, not in Azahar.
+  cook00.c's result plate via cook_result_open) ✔ (user, 2026-12-28).
 - Session 3c (2026-12-01): result plate (dish model + name + stars), eat scene 0001c-0005c by stars and dish values
   by stars x recipe factor, both from FUN_8018e4dc; ingredients used (water -> glass bottle) ○.
 - Session 3b (2026-12-01): **Cutting Board minigame** (cook00.c, swipe = swing; tutorial via ui_start_cut) ✔.
@@ -75,6 +78,8 @@ Confirmed by the user ✔, built but not confirmed ○.
   DEBUG_PERF (cpu/gpu ms), DEBUG_GUARD (aim-label overwrite check). Baseline: ~50.7 MB linear free, ~2.2 MB heap used.
 
 ## Open / next (priority)
+0. **Building minigame** MG_CarpMix (raft stages: data sets 9 and 6), then raft done -> scenes 0008 / 0009 -> paddling
+   minigame MG_IkadaLake -> next area. It also opens the camp projects (kitchen upgrades).
 1. **Cooking.** 3DS controls (user, 2026-12-01): Cutting Board = swipe across the food on the touch
    screen (replaces the Wiimote swing); Grilling = swipe on the items on the touch screen (replaces grab + twist).
    Cutting Board, Grilling, result plate and eat scene done (the last three need the user's test). Next: ingredient
@@ -83,7 +88,7 @@ Confirmed by the user ✔, built but not confirmed ○.
 3. Fire Starter needs Tree Bark, which does not exist on Area00 (Wii data) – later areas.
 4. Changelist leftovers: camera faces Aidan on tall ledge drops; climb prompt missing when too close (need user repro).
 5. Unknown in Wii code: game start hour on Area00 (port uses 07:00), what starts the story rain, field A-at-campfire
-   handler. Next story: scene 0007 (box 106, suitcase).
+   handler.
 6. Rough edge: title logo pops off at the end of the Load cross-fade (no alpha in layout_draw).
 
 ## Where things are

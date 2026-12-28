@@ -22,7 +22,7 @@ typedef struct { char name[16]; s32 image; u16 frames, visible, group, keys; flo
 typedef struct { C2D_SpriteSheet sheet; El *el; int n; } Lay;
 
 #define OX 40.0f /* (400 - 640 / 2) / 2: canvas centred on the top screen */
-enum { SCR_MAIN, SCR_ITEM, SCR_MAKE_CAT, SCR_MAKE_LIST, SCR_SAVE, SCR_SAVE_ASK, SCR_SAVING, SCR_FIRE, SCR_KEY, SCR_COOK_METHOD, SCR_COOK };
+enum { SCR_MAIN, SCR_ITEM, SCR_MAKE_CAT, SCR_MAKE_LIST, SCR_SAVE, SCR_SAVE_ASK, SCR_SAVING, SCR_FIRE, SCR_KEY, SCR_COOK_METHOD, SCR_COOK, SCR_RAFT };
 #define SAVING_FRAMES 45
 #define BGM_CH 23
 #define WHITE C2D_Color32(255, 255, 255, 255)
@@ -83,7 +83,7 @@ static C2D_SpriteSheet sheet_load(const char *base)
 /* Per-screen sheets: free what the screen doesn't use first (lower peak), then load what it does. */
 static bool sheets_for(int s)
 {
-	bool make = s == SCR_MAKE_CAT || s == SCR_MAKE_LIST || s == SCR_COOK_METHOD || s == SCR_COOK;
+	bool make = s == SCR_MAKE_CAT || s == SCR_MAKE_LIST || s == SCR_COOK_METHOD || s == SCR_COOK || s == SCR_RAFT;
 	bool item = make || s == SCR_ITEM || s == SCR_FIRE || s == SCR_KEY;
 	bool save = s == SCR_MAIN || (s >= SCR_SAVE && s < SCR_FIRE);
 	struct { C2D_SpriteSheet *sh; bool want; const char *name; } t[] = {
@@ -215,6 +215,30 @@ bool pause_open_fire(void)
 	return true;
 }
 int pause_fire_request(void) { int r = fire_req; fire_req = -1; return r; }
+/* The suitcase raft (building project 10; FUN_8017fdd4 / FUN_80179250): the project and what its next stage needs, in the
+ * Make list's frame with the projects' own title (DA_TITLE_DAIKU). A builds when everything is in the bag.
+ * shortcut: the building minigame (MG_CarpMix: saw, bind, join, hammer) is not ported yet, so A only says so. */
+static int raft_need[2][4][2], raft_stage;
+static char raft_name[32];
+bool pause_open_raft(int stage)
+{
+	size_t n;
+	u8 *d = read_file("romfs:/item/raft.bin", &n);
+	if (!d || n < 4 + sizeof(raft_need)) { free(d); ui_sound(3); return false; }
+	memcpy(raft_need, d + 4, sizeof(raft_need));
+	free(d);
+	FILE *f = fopen("romfs:/ui/raft.txt", "r");
+	if (f) { if (fgets(raft_name, sizeof(raft_name), f)) raft_name[strcspn(raft_name, "\r\n")] = 0; fclose(f); }
+	if (!pause_open()) return false;
+	scr = SCR_RAFT; raft_stage = stage;
+	if (!sheets_for(scr)) { sheets_free(); sound_stop(BGM_CH); ui_sound(3); return false; }
+	return true;
+}
+static bool raft_ready(void)
+{
+	for (int i = 0; i < 4; i++) if (raft_need[raft_stage][i][0] > 0 && inv_total(raft_need[raft_stage][i][1]) < raft_need[raft_stage][i][0]) return false;
+	return true;
+}
 /* Cooking (A at the kitchen rock). Cooking Method (group 55, CysPauseMakeCookMethod, FUN_80186604): Cutting Board
  * always, Grilling with fuel in the campfire (FUN_800ca66c >= 1 h); the two lower buttons are the kitchen's
  * upgrades (FUN_800ca98c level, frame 4 = not built yet). Then the bag with "Cooking" (CO_TITLE_COOKIN where the
@@ -336,6 +360,9 @@ static int input(u32 down)
 			ui_sound(r == KINDLE_FUEL || r == KINDLE_LIT ? 0 : 3);
 			if (slot >= inv_count() && slot) slot--;
 		}
+	} else if (scr == SCR_RAFT) {
+		if (down & KEY_B) { ui_sound(1); return PAUSE_CLOSED; }
+		if (down & KEY_A) { ui_sound(3); if (raft_ready()) ui_say_text("Building isn't in the port yet."); }
 	} else if (scr == SCR_COOK_METHOD) { /* 2 x 2 buttons, then Return (PM_COM_RE) = 4 */
 		int b = cook_m;
 		if (dx && b < 4) b ^= 1;
@@ -499,6 +526,31 @@ static void draw_key(void)
 		if (cur) draw_img(litem.sheet, cur->image, s->x + 10, s->y + 10, cur->px, cur->py, 1, 1, 0, 1);
 	}
 	text(item_name(KIND_LIGHTER), 30, 210, 0.5f, INK);
+}
+
+static void draw_raft(void)
+{
+	static const int g[] = { 46 };
+	for (int i = 0; i < lmake.n; i++)
+		if (lmake.el[i].group == 42 && lmake.el[i].visible && strcmp(lmake.el[i].name, "PM_TITLE_MAKE")) draw_el(&lmake, &lmake.el[i], 0, 1.0f);
+	draw_el(&lmake, find(&lmake, 42, "DA_TITLE_DAIKU", 0), 0, 1.0f);
+	draw_groups(&lmake, g, 1);
+	u32 white = C2D_Color32(255, 255, 255, 255), grey = C2D_Color32(255, 255, 255, 110);
+	bool ok = raft_ready();
+	const El *f = find(&lmake, 46, "PI_IWAKU_USUALL", 0);
+	if (f) text(raft_name, f->x + 12, f->y - 7, 0.4f, ok ? white : grey);
+	text("Materials", 172, 60, 0.42f, C2D_Color32(0xf4, 0xe4, 0xbc, 255));
+	for (int i = 0; i < 4; i++) {
+		int c = raft_need[raft_stage][i][0], k = raft_need[raft_stage][i][1];
+		if (c <= 0) continue;
+		bool have = inv_total(k) >= c;
+		char b[48];
+		snprintf(b, sizeof(b), "%s  %d / %d", item_name(k), inv_total(k), c);
+		icon(k, 180, 82 + i * 15, have ? 1.0f : 0.4f, 0.5f);
+		text(b, 192, 76 + i * 15, 0.38f, have ? white : grey);
+	}
+	const El *mk = find(&lmake, 49, NULL, 0), *mon = find(&lmake, 49, NULL, 1);
+	if (mk) draw_img(lmake.sheet, (ok && mon) ? mon->image : mk->image, mk->x, mk->y, mk->px, mk->py, 1, 1, 0, 1);
 }
 
 static void draw_cook(void) /* the Ingredients row + Cook over the bag */
@@ -820,6 +872,7 @@ void pause_draw(void)
 	else if (scr == SCR_ITEM || scr == SCR_FIRE) draw_item();
 	else if (scr == SCR_KEY) draw_key();
 	else if (scr == SCR_COOK) draw_cook();
+	else if (scr == SCR_RAFT) draw_raft();
 	else if (scr == SCR_COOK_METHOD) draw_cook_method();
 	else if (scr == SCR_MAKE_CAT) draw_make_cat();
 	else draw_make_list();

@@ -97,6 +97,14 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-29 (session 4, the suitcase)
+- **Next story scene:** after the first night at camp, walk east along the beach and Aidan finds the suitcase (scene
+  0007) and decides to build a raft.
+- **Suitcase raft site:** the suitcase stays on the beach with a mallet prompt; A lists what the next stage needs and
+  how much of it is in the bag. Building it (the Wii's saw / tie / join / hammer minigame) is not in yet.
+- **Items come back:** beach items return after the Wii's own number of days (sticks and driftwood 1, vines 1-2;
+  water bottles never). Driftwood first washes up on day 2.
+
 ### 2026-12-28 (session 4, grilling)
 - **Grilling minigame:** 1-4 foods become 4-8 pieces on the Wii's hot slab. Each browns at its own speed; swipe a piece
   to turn it over, swipe it again to take it off on a leaf. A "!" warns when a side is about to burn, burnt pieces

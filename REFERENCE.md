@@ -82,8 +82,19 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
   writing its number to byte +0x78 and calling FUN_801029f0. Step 1: scene 1 on trigger 0x68; step 2: scene 2 when an
   object of group 0x14 is taken (the coconut); step 3: scene 3 (0003 = sound only) on trigger 0x66; step 4: scene 4 on
   trigger 0x67; step 5: object 0xf (the log) state 2 -> camp fire 0 gets 4 h of fuel (FUN_800ca758(fire mgr, 4, 0);
-  FUN_801a6024 is a register-save helper, the int arg is hours) and scenes 10, 5, 6 back to back; step 7: scene 7 on
-  trigger 0x6a.
+  FUN_801a6024 is a register-save helper, the int arg is hours) and scenes 10, 5, 6 back to back; step 6: the player
+  has slept (state 2 = asleep); step 7 (needs 6): scene 7 on trigger 0x6a, then project 10 opens (FUN_801041a4).
+  Raft done (bit 0x1a) + A at it (action 0x1b): 18:00-05:59 scene 8 "too dangerous", 06:00-17:59 scene 9 "We're
+  off!" then minigame 0x10 (MG_IkadaLake, paddling); area 4 follows (param 0x6f = 4).
+- Building projects: state words gamedata +0x9ae8 + id * 4 (bit 0x1b open, 0x1a done, top nibble = stages built,
+  FUN_80035634 adds one). Table 0x802b0188 + id * 0x68: u8 stages, then per stage (0xc B at +8) {list of 4 x {u8 count,
+  s32 item}, u8 minigame data set, u32 minigame id}. Names TextLink section 7 (0-9 camp: shelves, beds, kitchen, racks;
+  10 Suitcase Raft, 11 Small Raft, 12 Large Raft, 13-15 Signal Fire, ..). Projects 0-9 unlock the camp facilities,
+  incl. the kitchen levels (FUN_8002b2d8). Building runs minigame 9 = MG_CarpMix (saw / bind / insert / hammer
+  parts CMinigameCarpMix00-03, data MG_CarpMix/%02d/%02d.bin); after it lines 0xa3 / 0xa4 (one stage left) / 0xa5
+  (failed). Minigame ids: pointer table 0x802f04b8 + 4 * id (0 = MG_Search, 9 = MG_CarpMix, 0x13 = MG_Cook00).
+- Item regrowth: event record +0x10 days to first appearance, +0x12 days to return after taking (0 = never), +0x14 /
+  +0x15 season / weather conditions (0 = always); daily FUN_800c42f4 -> FUN_800c743c.
 - Fires: manager gamedata +0x9c0c, fuel per fire (7 slots, slot by fire id FUN_800ca610: area 0 -> 0) in game ms at
   +0x8dc, burnt by elapsed game seconds x 1000 (FUN_800c9ca4), added in hours capped at 48 h (0xa4cb800); hours left
   ms / 3600000 (+1 below 48) (FUN_800ca66c). Fuel menu FUN_8015525c: Firewood (68) +8 h, Twigs (63) +4 h.

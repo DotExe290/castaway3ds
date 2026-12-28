@@ -322,7 +322,7 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              "grill_fire": "G22_COOKING_FIRE01_LP", "grill_catch": "G22_COOKING_CATCH",
              "grill_turn": "G22_COOKING_REVERSE", "grill_danger": "G22_COOKING_DANGER"}
 # Aidan's item lines, Text/ENG/TextLink.bin section 1 by index: bag full, can't eat raw, empty bottle
-ITEM_MESSAGES = (65, 73, 74, 55)  # + "It's too cold to sleep." (bed, fire out)
+ITEM_MESSAGES = (65, 73, 74, 55, 136)  # + "It's too cold to sleep." (bed, fire out)
 CLIMB_CLIPS = {# ledges by height (root trans keys): up 10 = 3, up 20 = 5, down 10 = 4, down 20 = 6
                "ledge_up": 3, "ledge_up_high": 5, "ledge_down": 4, "climb_drop": 6,
                # wall: motions the movement dispatcher FUN_8004e66c groups for states 29 / 27: grab (12), the two
@@ -410,6 +410,7 @@ def main():
     sky()
     print("hud images/elements:", hud_assets())
     print("pause layouts/recipes:", pause_assets())
+    print("item days / suitcase raft stages:", item_days(), raft_data())
     print("cutting board:", cook00_assets())
     print("grilling:", cook01_assets())
     print("font glyphs:", font_assets())
@@ -539,10 +540,11 @@ PAUSE_SCREENS = {  # sheet name -> groups drawn together
                                  # Item / Make / Save tabs as shortcut buttons
 }
 PAUSE_MAKE_TITLE = 15  # group 6 TPL index of PM_TITLE_MAKE02 ("Make Tools")
+PAUSE_BUILD_TITLE = 1  # group 6 TPL index of DA_TITLE_DAIKU (building projects)
 PAUSE_FIRE_TITLE = 3   # group 6 TPL index of F_TITLE_FIRE ("Campfire")
 PAUSE_KEY_TITLE = 16   # group 6 TPL index of PT_TITLE_TREASU ("Key Items")
 PAUSE_COOK_TITLE = 0   # group 6 TPL index of CO_TITLE_COOKIN ("Cooking", CysPauseMakeCook)
-CONTEXT_ICONS = (0, 13, 19, 11, 17, 24, 26, 23)  # A, grab hand (pick up), palm (shake), monkey (Hobo), figure (climb),
+CONTEXT_ICONS = (0, 13, 19, 11, 17, 24, 26, 23, 32)  # A, grab hand (pick up), palm (shake), monkey (Hobo), figure (climb),
 #                 Zz (sleep: the bed), campfire (the fire), cooking pot (cooking, once built)
 HUD_BUTTON_GROUPS = (9, 10, 12)  # touch buttons: Items, Make Tools, Save
 PAUSE_TITLE_KEEP = {"P_TITLE_DODAI_1", "P_TITLE_DODAI_2", "P_TITLE_MENU", "P_WAKU01_OFF_01", "P_WAKU01_OFF_02"}
@@ -653,6 +655,13 @@ def pause_assets():
                 w, h, _, px = list(tpl.images(d, t6[tix][1]))[0]
                 images.append(_half(w, h, px))
                 els.append(ti[:1] + (tname, len(images) - 1, 1, False) + ti[5:8] + (w / 4, h / 4) + ti[10:])
+        if name == "p_make":  # the building projects' title (CysPauseDaiku, group 6 DA_TITLE_DAIKU), hidden
+            g6 = wiiarc.parse(d, gs[6][1])
+            t6 = wiiarc.parse(d, [o for _, o, _ in g6 if d[o:o + 4] == b"WII\0"][0])
+            w, h, _, px = list(tpl.images(d, t6[PAUSE_BUILD_TITLE][1]))[0]
+            ti = next(e for e in els if e[1] == "PM_TITLE_MAKE")
+            images.append(_half(w, h, px))
+            els.append(ti[:1] + ("DA_TITLE_DAIKU", len(images) - 1, 1, False) + ti[5:8] + (w / 4, h / 4) + ti[10:])
         if name == "p_make":  # group 42's own title frame 0 is untranslated: the ENG title is group 6 PM_TITLE_MAKE02
             g6 = wiiarc.parse(d, gs[6][1])
             t6 = wiiarc.parse(d, [o for _, o, _ in g6 if d[o:o + 4] == b"WII\0"][0])
@@ -726,6 +735,44 @@ def pause_assets():
     with open(os.path.join(OUT, "ui", "save.txt"), "w", encoding="latin1") as f:
         f.write("\n".join(w.replace("\n", "|") for w in words) + "\n")
     return {n: len(g) for n, g in PAUSE_SCREENS.items()}, RECIPE_COUNT, len(icons)
+
+def item_days():
+    """romfs:/item/area00_days.bin: per record of area00.bin u8 {days until it first appears (+0x10), days until it
+    comes back once taken (+0x12, 0 = never)} (FUN_800c7324, FUN_800788c8, daily FUN_800c42f4)."""
+    import dol
+    d = dol.Dol(os.path.join(ROOT, "original_assets", "extracted", "DATA", "sys", "main.dol"))
+    count, lst = d.u32(DOL_AREA_EVENTS, 2)
+    out = bytearray()
+    for r in range(count >> 24):
+        rec = d.read(lst + r * 0x18, 0x18)
+        if struct.unpack_from(">I", rec, 0xc)[0] <= ITEM_EVENT_SPECIAL: out += bytes((rec[0x10], rec[0x12]))
+    n = struct.unpack_from("<I", open(os.path.join(OUT, "item", "area00.bin"), "rb").read(), 4)[0]
+    assert len(out) == 2 * n, "area00.bin skipped a record"
+    open(os.path.join(OUT, "item", "area00_days.bin"), "wb").write(out)
+    return n
+
+PROJECTS, SUITCASE_RAFT = 0x802b0188, 10  # building projects: 0x68 B each, u8 stages, then per stage {u32 list, ..} (0xc)
+
+def raft_data():
+    """romfs:/item/raft.bin: the suitcase raft (project 10): u32 stages; per stage 4 x {s32 count, s32 kind} (-1 = none).
+    ui/raft.txt: its name (TextLink section 7 #10); ui/tut_raft.txt: its tutorial (section 0 #52)."""
+    import dol
+    d = dol.Dol(os.path.join(ROOT, "original_assets", "extracted", "DATA", "sys", "main.dol"))
+    at = PROJECTS + SUITCASE_RAFT * 0x68
+    n = d.read(at, 1)[0]
+    out = bytearray(struct.pack("<I", n))
+    for s in range(n):
+        p, end = d.u32(at + 8 + s * 0xc)[0], False
+        for k in range(4):
+            c, kind = d.read(p + 8 * k, 1)[0], struct.unpack(">i", d.read(p + 8 * k + 4, 4))[0]
+            end = end or kind == -1
+            out += struct.pack("<2i", 0 if end else c, -1 if end else kind)
+    open(os.path.join(OUT, "item", "raft.bin"), "wb").write(out)
+    with open(os.path.join(OUT, "ui", "raft.txt"), "w", encoding="latin1") as f:
+        f.write(item_names(7)[SUITCASE_RAFT] + "\n")
+    with open(os.path.join(OUT, "ui", "tut_raft.txt"), "w", encoding="latin1") as f:
+        f.write(text_pages(0, 52)[0].rstrip("\n").replace("#ba", "A").replace("\n", "|") + "\n")
+    return n
 
 COOK_LISTS, COOK_COUNTS, COOK_GROUPS = 0x802edf30, 0x802b8638, 0x802ecf40  # FUN_8017cbb8 / FUN_8017f1f8
 COOK_FACTORS = 0x802b09a8      # f32 per recipe 74.., FUN_8018e4dc: dish value = sum + sum x stars x factor
@@ -1037,7 +1084,7 @@ def stage_objects(a, e, lz, world):
 
 # Story chapter 0 step 0, mode 0 (FUN_801922b0): 7100-7105 on the ship, then Area00 whose event 0 plays 0000.
 # In-game story scenes (chapter 0 steps, FUN_8018cab4): 0004 camp spot, 0010 log falls, 0005 nightfall, 0006 campfire
-INGAME_SCENES = ["0004", "0010", "0005", "0006"]
+INGAME_SCENES = ["0004", "0010", "0005", "0006", "0007"]  # 0007: the suitcase on the beach (step 7)
 # Eating after cooking (FUN_8018e4dc): scene "<area><n>C" with n = {5, 4, 3, 2, 1}[stars - 1] (r2-0x4bbc), +10 with
 # Lucy. Area 0 (the beach camp): 0001c "Mmm! This is great!" .. 0005c "Definitely leaves something to be desired."
 COOK_SCENES = ["0001c", "0002c", "0003c", "0004c", "0005c"]
@@ -1491,7 +1538,7 @@ def cook01_assets():
 
 # The camp's story props (Stage/Area00.bin model entries, TPL 28 later), in the order of romfs:/stage/camp.bin
 CAMP_OBJECTS = [("basebed", 20), ("basecamp", 21), ("baserock", 22), ("basefire", 23), ("campfirelig", 37),
-                ("iland", 24)]  # + the island on the horizon ("Land, ho!" in scene 0004), always there
+                ("iland", 24), ("suitcase", 35), ("suitcase02", 38), ("suitcaseraft", 36)]  # + the island on the horizon ("Land, ho!" in scene 0004), always there
 
 def camp_objects():
     """romfs:/stage/camp_<name>.cskn / _NN.t3x and romfs:/stage/camp.bin ('CCMP', u32 n, n x f32 world[12] row-major

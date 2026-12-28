@@ -29,7 +29,7 @@ static char msgs[MSG_COUNT][64];
 #define START_MAX 8
 static char start[START_MAX][1024]; /* a whole multi-page tutorial per line */
 static int n_start;
-static char tut_tree[512], tut_zl[512], tut_push[512], tut_dig[512], tut_sleep[512], tut_cook[512], tut_campfire[512], tut_cut[256], tut_grill[256];
+static char tut_tree[512], tut_zl[512], tut_push[512], tut_dig[512], tut_sleep[512], tut_cook[512], tut_campfire[512], tut_cut[256], tut_grill[256], tut_raft[256];
 const char *ui_tree_tutorial(void) { return tut_tree; }
 int ui_start_count(void) { return n_start; }
 const char *ui_start_line(int i) { return start[i]; }
@@ -71,6 +71,11 @@ bool ui_load(void)
 	if ((f = fopen("romfs:/ui/tut_grill.txt", "r"))) {
 		if (fgets(tut_grill, sizeof(tut_grill), f))
 			for (char *c = tut_grill; *c; c++) { if (*c == '|') *c = 10; else if (*c == 13 || *c == 10) *c = 0; }
+		fclose(f);
+	}
+	if ((f = fopen("romfs:/ui/tut_raft.txt", "r"))) {
+		if (fgets(tut_raft, sizeof(tut_raft), f))
+			for (char *c = tut_raft; *c; c++) { if (*c == '|') *c = 10; else if (*c == 13 || *c == 10) *c = 0; }
 		fclose(f);
 	}
 	if ((f = fopen("romfs:/ui/tut_cut.txt", "r"))) {
@@ -226,7 +231,7 @@ static const float banner_x[21] = { 1200, 1144, 1073, 996, 919, 844, 773, 707, 6
 static struct { int msg, end, page; float t, typed, btn; } sm;
 /* message i: the start lines, then (index n_start) the tree-shaking tutorial shown after scene 0001, then the
  * first-person / Hobo tutorial shown after scene 0002 (reference video 7:10 / 8:00) */
-static const char *msg_text(int i) { return i < n_start ? start[i] : i == n_start ? tut_tree : i == n_start + 1 ? tut_zl : i == n_start + 2 ? tut_push : i == n_start + 3 ? tut_dig : i == n_start + 4 ? tut_sleep : i == n_start + 5 ? tut_cook : i == n_start + 6 ? tut_campfire : i == n_start + 7 ? tut_cut : tut_grill; }
+static const char *msg_text(int i) { return i < n_start ? start[i] : i == n_start ? tut_tree : i == n_start + 1 ? tut_zl : i == n_start + 2 ? tut_push : i == n_start + 3 ? tut_dig : i == n_start + 4 ? tut_sleep : i == n_start + 5 ? tut_cook : i == n_start + 6 ? tut_campfire : i == n_start + 7 ? tut_cut : i == n_start + 8 ? tut_grill : tut_raft; }
 
 bool ui_win_load(void)
 {
@@ -328,6 +333,7 @@ void ui_start_cook(void) { sm_go(n_start + 5); sm.end = n_start + 6; }     /* fi
 void ui_start_campfire(void) { sm_go(n_start + 6); sm.end = n_start + 7; } /* first time at the campfire */
 void ui_start_cut(void) { sm_go(n_start + 7); sm.end = n_start + 8; }      /* Cutting Board minigame (MG_common text) */
 void ui_start_grill(void) { sm_go(n_start + 8); sm.end = n_start + 9; }    /* Grilling minigame */
+void ui_start_raft(void) { sm_go(n_start + 9); sm.end = n_start + 10; }    /* after scene 0007 at the suitcase */
 bool ui_start_reading(void) { return sm.msg < sm.end; }
 
 /* One frame of the start messages (A = a_pressed). Returns true while one is up. */
