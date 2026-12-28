@@ -1,7 +1,7 @@
 # Castaway3DS – handoff (read this first)
 
 New 3DS port of *Lost in Blue: Shipwrecked* (Wii). Repo `C:\dev\castaway3ds` → GitHub `DotExe290/castaway3ds` (main).
-Last updated 2026-12-01.
+Last updated 2026-12-28.
 
 ## Rules (from the user – always)
 - **Wii files only.** Logic/content comes from the Wii decomp / data / reference video `C:\dev\LIBSRefvid.mp4`. Never
@@ -55,13 +55,15 @@ Confirmed by the user ✔, built but not confirmed ○.
 - Fire-starting minigame (CMiniGameHiokosi logic, the Wii's own 3D scene on the touch screen) ✔ look.
 - Sleep at the bed (to 06:00, Wii sleep rates, fire burns overnight, "too cold" if out) ✔.
 - Cooking + campfire tutorials on first visit ○.
+- Session 4 (2026-12-28): **Grilling minigame** (cook01.c, swipe = turn over, second swipe = take off; ends in
+  cook00.c's result plate via cook_result_open) ○, played only by a PC harness, not in Azahar.
 - Session 3c (2026-12-01): result plate (dish model + name + stars), eat scene 0001c-0005c by stars and dish values
   by stars x recipe factor, both from FUN_8018e4dc; ingredients used (water -> glass bottle) ○.
-- Session 3b (2026-12-01): **Cutting Board minigame** (cook00.c, swipe = swing; tutorial via ui_start_cut) ○, not
-  tested in Azahar yet. On Completed: ingredients taken, dish eaten at once (ingredient sums), dbg_phase "<dish> N*".
+- Session 3b (2026-12-01): **Cutting Board minigame** (cook00.c, swipe = swing; tutorial via ui_start_cut) ✔.
 - Session 3 (2026-12-01): **Cooking menu** at the kitchen rock (EVBOX_002, A): Cooking Method (cut / grill) ->
   bag + Ingredients row + Cook, Wii rules and recipe/generic-dish matcher in cook.c (host self-test passes:
-  `-DCOOK_SELFTEST`) ○. Cook currently closes the menu and only sets dbg_phase to the dish name (nothing consumed). Walk-through bushes that sway + PC_ACT_GRASS ○ (latest).
+  `-DCOOK_SELFTEST`) ✔.
+- Walk-through bushes that sway + PC_ACT_GRASS ○.
 
 - Session 2 (2026-12-01), all ✔ unless noted: ZR sprint + mirrored tab, touch-screen HUD grid (Aidan block + Lucy
   slot via hud_draw(..., lucy), pause-art location/day row, Items/Make/Save/Menu shortcut buttons that also switch pages
@@ -73,11 +75,11 @@ Confirmed by the user ✔, built but not confirmed ○.
   DEBUG_PERF (cpu/gpu ms), DEBUG_GUARD (aim-label overwrite check). Baseline: ~50.7 MB linear free, ~2.2 MB heap used.
 
 ## Open / next (priority)
-1. **Cooking part 2** (next). 3DS controls (user, 2026-12-01): Cutting Board = swipe across the food on the touch
+1. **Cooking.** 3DS controls (user, 2026-12-01): Cutting Board = swipe across the food on the touch
    screen (replaces the Wiimote swing); Grilling = swipe on the items on the touch screen (replaces grab + twist).
-   Cutting Board + result + eat scene done (test). Next: Grilling minigame (Cook01, swipe the items to flip,
-   video 29:30), then the other methods; keeping a dish instead of eating (FUN_800cab48, what picks it untraced).
-2. Cooking part 3: Grilling minigame (Cook01, video 29:30) and the rest; kitchen upgrades.
+   Cutting Board, Grilling, result plate and eat scene done (the last three need the user's test). Next: ingredient
+   status effects on generic dishes (FUN_8018e4dc / FUN_800cf0ec); keeping a dish instead of eating (FUN_800cab48, what picks it untraced).
+2. Kitchen upgrades, then Pan-Frying / Boiling / Steaming / Deep-Frying (Cook03-06).
 3. Fire Starter needs Tree Bark, which does not exist on Area00 (Wii data) – later areas.
 4. Changelist leftovers: camera faces Aidan on tall ledge drops; climb prompt missing when too close (need user repro).
 5. Unknown in Wii code: game start hour on Area00 (port uses 07:00), what starts the story rain, field A-at-campfire

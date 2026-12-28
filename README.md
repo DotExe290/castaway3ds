@@ -97,6 +97,12 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-28 (session 4, grilling)
+- **Grilling minigame:** 1-4 foods become 4-8 pieces on the Wii's hot slab. Each browns at its own speed; swipe a piece
+  to turn it over, swipe it again to take it off on a leaf. A "!" warns when a side is about to burn, burnt pieces
+  shrink and cost points, and the Time bar runs out after 40-85 s. Then the result plate and Aidan's reaction, as with
+  the Cutting Board. Browning speeds, grading, time limits and stars are the Wii's.
+
 ### 2026-12-01 (session 3, cooking part 3)
 - **Dish result:** after "Completed" the Wii's result plate: the dish's own 3D model on its leaf, the dish name and
   1-5 stars (A or a tap to go on).

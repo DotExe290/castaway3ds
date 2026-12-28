@@ -317,7 +317,10 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              "fire_fast": "G02_FIRE_FAST", "fire_take": "G02_FIRE_TAKE",
              "bow_push": "G03_FIRE_BOW_PUSH", "bow_pull": "G03_FIRE_BOW_PULL", "bow_flare": "G03_FIRE_FLARE_UP",
              "bow_fast": "G03_FIRE_FAST", "bow_take": "G03_FIRE_TAKE",
-             "cut_ok": "G20_COOKING_CUT_OK", "cut_miss": "G20_COOKING_CUT_MISS"}  # Cutting Board (ids 0x160 / 0x161)
+             "cut_ok": "G20_COOKING_CUT_OK", "cut_miss": "G20_COOKING_CUT_MISS",  # Cutting Board (ids 0x160 / 0x161)
+             # Grilling (ids 0x162 fire loop, 0x163 catch, 0x164 reverse, 0x167 danger)
+             "grill_fire": "G22_COOKING_FIRE01_LP", "grill_catch": "G22_COOKING_CATCH",
+             "grill_turn": "G22_COOKING_REVERSE", "grill_danger": "G22_COOKING_DANGER"}
 # Aidan's item lines, Text/ENG/TextLink.bin section 1 by index: bag full, can't eat raw, empty bottle
 ITEM_MESSAGES = (65, 73, 74, 55)  # + "It's too cold to sleep." (bed, fire out)
 CLIMB_CLIPS = {# ledges by height (root trans keys): up 10 = 3, up 20 = 5, down 10 = 4, down 20 = 6
@@ -335,7 +338,7 @@ ZL_TUTORIAL = 6  # first-person view + Hobo coconut, shown after scene 0002 (ref
 # Wii button icons in the game text -> the 3DS controls this port maps them to
 TUTORIAL_BUTTONS = {"#ba": "A", "#bj": "the Circle Pad", "#bd": "ZL", "#bg": "START", "#bk": "the C-Stick",
                     "#bl": "the Circle Pad"}
-BGM_SOUNDS = {"b_title": "B_TITLE", "b_search": "B_M01_SEARCH", "b_menu01": "B_MENU01", "b_fire01": "B_M02_FIRE01", "b_fire02": "B_M03_FIRE02", "b_cook20": "B_M20_COOKING"}  # title, dig minigame, pause menu
+BGM_SOUNDS = {"b_title": "B_TITLE", "b_search": "B_M01_SEARCH", "b_menu01": "B_MENU01", "b_fire01": "B_M02_FIRE01", "b_fire02": "B_M03_FIRE02", "b_cook20": "B_M20_COOKING", "b_cook22": "B_M22_COOKING"}  # title, dig minigame, pause menu
 
 def audio():
     """lib_ENG.brsar: every sound is an RSEQ. UI clips are one note on one instrument, so the instrument's DSP-ADPCM
@@ -408,6 +411,7 @@ def main():
     print("hud images/elements:", hud_assets())
     print("pause layouts/recipes:", pause_assets())
     print("cutting board:", cook00_assets())
+    print("grilling:", cook01_assets())
     print("font glyphs:", font_assets())
     print("konami logo:", konami_logo())
     audio()
@@ -1416,6 +1420,74 @@ def cook00_assets():
         tex3ds(["-f", "rgba8888", "-z", "auto", png], os.path.join(OUT, "mg", "cook", "k%d.t3x" % kind))
         n += 1
     return n
+
+# Food pieces for the pan / grill (MG_Cooking/a) by index, and FUN_800da5e8: item kind -> index (the first match wins)
+SOZAI = ["1_1", "1_2", "1_3", "1_4", "2_1", "2_2", "2_3", "2_4", "2_5", "2_6", "2_7", "2_8", "2_9", "3_1", "3_2", "3_3",
+         "3_4", "3_5", "3_6", "4_1", "4_2", "5_1", "5_2", "6_1", "6_2", "6_3"]
+SOZAI_KINDS = [
+    (0, [0x126, 0x128, 0x12a, 0x12b, 0x12c, 0x12d, 0x12e, 0x12f, 0x13c, 0x13d, 0x13e, 0x13f, 0x140, 0x131]),
+    (1, [0x119, 0x11a, 0x11b, 0x124, 0x125, 0x127, 0x130, 0x132, 0x133, 0x134, *range(0x136, 0x13c)]),
+    (2, [0x123, 0x129, 0x135]), (3, range(0xa0, 0xb5)), (4, [0x7f]), (6, [0x80]), (7, [0x93]), (8, range(0x82, 0x86)),
+    (9, [0x8c, 0x8d]), (10, range(0x8f, 0x92)), (11, [0x92]), (12, [0x8e]), (13, [0x95, 0x96]), (14, [0x8a, 0x9a]),
+    (15, [0x89]), (16, [0x97]), (17, [0x98]), (18, [0x94, 0x99, 0x122]), (19, [0x81, 0x87]), (20, [0x86]),
+    (21, [0x7a, 0x88]), (22, [0x8b]), (23, range(0x71, 0x7a)), (24, [0x9f]), (25, range(0x11c, 0x122))]
+
+def cook01_assets():
+    """Grilling (CMiniGameCook01, minigame/MG_Cook01.bin):
+    romfs:/mg/cook01/{board, flare, scorch, plate}.cskn + _NN.t3x (BG_yuka, Flare_01, base_koge, Plate = the leaf) and
+    cam.bin {f32 eye[3], target[3]} (mg22_cam01);
+    romfs:/ui/cook01.t3x: 0 title "Grilling", 1 order (lang), 2 the "!" G_F_EX, 3 the Time frame (MG_common 000/0,
+    cropped to its art), 4-6 the time bar's three colour pieces (000/4-6);
+    romfs:/mg/sozai/<index><a|b|c>.cskn + _NN.t3x: the food pieces raw / cooked / burnt (MG_Cooking/a/<name>.bin) and
+    romfs:/mg/sozai/kinds.bin: u8 index per item kind (255 = none);
+    romfs:/ui/tut_grill.txt: the instructions in 3DS wording (a swipe for the Wii Remote's grab and twist)."""
+    import dol
+    g = read("minigame/MG_Cook01.bin"); es = wiiarc.parse(g)
+    out = os.path.join(OUT, "mg", "cook01"); os.makedirs(out, exist_ok=True)
+    for name, m, t in (("board", 1, 2), ("flare", 3, 4), ("scorch", 5, 6), ("plate", 8, 9)):
+        zmb.convert_skinned(g[es[m][1]:es[m][1] + es[m][2]], os.path.join(out, name + ".cskn"))
+        tpl_to_t3x(g, es[t][1], os.path.join(out, name))
+    z = zmb.Zmb(g[es[0][1]:es[0][1] + es[0][2]]); W = z.world_matrices()
+    pos = {z.node_name(nb): [W[j][r][3] for r in range(3)] for j, nb in enumerate(z.nodes)}
+    with open(os.path.join(out, "cam.bin"), "wb") as f:
+        f.write(struct.pack("<6f", *pos["mg22_cam01"], *pos["mg22_cam01.Target"]))
+    def first_tpl(b, o):
+        while b[o:o + 4] != b"\x00\x20\xaf\x30":
+            o = wiiarc.parse(b, o)[0][1]
+        return list(tpl.images(b, o))
+    lang = read("minigame/Eng/MG_Cook01_lang.bin"); le = wiiarc.parse(lang)
+    cm = read("minigame/eng/MG_common.bin")
+    time = first_tpl(cm, wiiarc.parse(cm)[0][1])
+    w, h, fm, px = time[0]
+    x0, x1 = 113, 401  # the art's columns in the 512 wide image
+    frame = (x1 - x0, h, fm, b"".join(bytes(px[(y * w + x0) * 4:(y * w + x1) * 4]) for y in range(h)))
+    pick = [first_tpl(lang, le[0][1])[0], first_tpl(lang, le[1][1])[0], first_tpl(g, es[10][1])[0], frame, *time[4:7]]
+    t3s = os.path.join(TMP, "cook01.t3s")
+    with open(t3s, "w") as f:
+        f.write("--atlas -f rgba8888 -z auto --border edge\n")
+        for j, (w, h, fm, px) in enumerate(pick):
+            png = os.path.join(TMP, "cook01_%02d.png" % j)
+            tpl.write_png(png, w, h, px)
+            f.write(os.path.basename(png) + "\n")
+    tex3ds(["-i", t3s], os.path.join(OUT, "ui", "cook01.t3x"))
+    sz = os.path.join(OUT, "mg", "sozai"); os.makedirs(sz, exist_ok=True)
+    for k, name in enumerate(SOZAI):
+        b = open(os.path.join(SRC, "minigame", "MG_Cooking", "a", name + ".bin"), "rb").read(); be = wiiarc.parse(b)
+        for j in range(3):  # raw, cooked, burnt
+            zmb.convert_skinned(b[be[j][1]:be[j][1] + be[j][2]], os.path.join(sz, "%d%s.cskn" % (k, "abc"[j])))
+            tpl_to_t3x(b, be[3 + j][1], os.path.join(sz, "%d%s" % (k, "abc"[j])))
+    kinds = bytearray(b"\xff" * 414)
+    for k, ids in SOZAI_KINDS:
+        for i in ids:
+            if kinds[i] == 255: kinds[i] = k
+    dd = dol.Dol(os.path.join(ROOT, "original_assets", "extracted", "DATA", "sys", "main.dol"))
+    for i in range(414):  # every food the Grilling method takes (row byte +0x30 bit 1) must have a piece
+        r = struct.unpack(">13I", dd.read(DOL_ITEM_ROWS + i * 0x34, 0x34))
+        if r[12] >> 24 & 2 and r[0] in (6, 8, 10) and kinds[i] == 255: print("  no grill piece for item", i)
+    open(os.path.join(sz, "kinds.bin"), "wb").write(kinds)
+    with open(os.path.join(OUT, "ui", "tut_grill.txt"), "w", encoding="latin1") as f:
+        f.write("1. Touch a piece of food|and swipe to turn it over.|2. Swipe it again when the|other side is done to take|it off the grill.\n")
+    return len(SOZAI)
 
 # The camp's story props (Stage/Area00.bin model entries, TPL 28 later), in the order of romfs:/stage/camp.bin
 CAMP_OBJECTS = [("basebed", 20), ("basecamp", 21), ("baserock", 22), ("basefire", 23), ("campfirelig", 37),

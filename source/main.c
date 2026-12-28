@@ -320,7 +320,8 @@ static void game_update(u32 down, u32 held)
 	zr_held = held & KEY_ZR;
 	int ev;
 	/* A: climbing first (on the wall, or at a scalable wall / ledge with nothing to pick up), else items */
-	if (cook00_active()) { /* touch-screen Cutting Board: the island waits */
+	if (cook01_active()) { cook01_update(down, held); return; } /* touch-screen Grilling: ends in cook00's result plate */
+	if (cook00_active()) { /* touch-screen Cutting Board / the result plate: the island waits */
 		if (cook00_update(down, held) == COOK_EV_DONE) {
 			/* the ingredients are used (FUN_800a8650: a Water Bottle leaves its Glass Bottle) and the dish is eaten
 			 * (FUN_8018e4dc): values by stars and recipe, then the area's eat scene "<area><n>C", n = 5 .. 1 for
@@ -782,14 +783,16 @@ overlay:
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	if (fire_active()) { fire_draw3d(bottom); C2D_Prepare(); }
+	if (cook01_active()) { cook01_draw3d(bottom); C2D_Prepare(); }
 	if (cook00_active()) { cook00_draw3d(bottom); C2D_Prepare(); }
 	C2D_SceneBegin(bottom);
 	if (fire_active()) fire_draw();
+	else if (cook01_active()) cook01_draw();
 	else if (cook00_active()) cook00_draw();
 	else if (dig_active()) dig_draw();
 	else if (sh.on) hud_shake_draw(sh.sway, (float)sh.shakes / SHAKES_NEEDED, sh.kind == KIND_TWIGS);
 	else hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw, NULL); /* NULL: Lucy has not joined (later story) */
-	if (!sh.on && !dig_active() && !fire_active() && !cook00_active()) {
+	if (!sh.on && !dig_active() && !fire_active() && !cook00_active() && !cook01_active()) {
 		hud_buttons(menu_pressed);
 	}
 	ui_say_draw(false);
@@ -1301,6 +1304,7 @@ int main(void)
 				if (r) { /* Cook: Cutting Board (Cook00); the other methods' minigames are not ported yet */
 					int m, dish = pause_cook_request(cook_k, &cook_n, &m);
 					if (dish >= 0 && m == 0 && cook00_start(cook_k, cook_n, dish)) { cooking_dish = dish; ui_start_cut(); dbg_phase = "cutting board"; }
+					else if (dish >= 0 && m == 1 && cook01_start(cook_k, cook_n, dish)) { cooking_dish = dish; ui_start_grill(); dbg_phase = "grilling"; }
 					else if (dish >= 0) dbg_phase = item_name(dish);
 				}
 				if (r == PAUSE_QUIT) { sound_stop(CH_AMB_BEACH); sound_stop(CH_AMB_WAVES); ui_sand_tint(0xffffffff); menu_start(); st = ST_TITLE; }

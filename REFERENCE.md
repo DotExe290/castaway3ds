@@ -112,7 +112,7 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
   chosen kind takes a slot). No match -> FUN_8017e8a0 switch: generic recipe 125 + 5*method + {0,1,3,2,4}[class],
   class from FUN_8017f408 (1 = 0x71-0x78 / 0x7a-0x8b veg + mushrooms, 2 = 0x8c-0x99 fruit, 3 = 0x9f-0xb4 meat + egg,
   4 = 0x119-0x140 seafood, mixed or other = 0). Quirk kept: for salads class 3 gives "Fruit Salad" (recipe 127),
-  class 2 "Seafood Salad" (the dish names run ??? / Veggie / Fruit / Seafood / Meat only for salads).
+  class 2 "Seafood Salad" (the dish names run ??? / Veggie / Fruit / Seafood / Meat for salads and for Pan-Frying).
 - Dish item for a recipe = the category 9 row whose field 3 is the recipe index. Model: cook/Cooking_%03d.bin by the
   recipe's sub (FUN_80153a74), e.g. Cooking_001 = ??? Salad.
 - Add rule FUN_8017beb0 (cooking case): <= 4 foods (categories 6/8/10), <= 1 seasoning (7); row byte +0x30 bit
@@ -137,6 +137,13 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
 - Scene names "Scene/%s%02d%02d[C]" (FUN_80105624): group = area code from 0x802afa50 (index 21 = 61: 61xx are a
   later area's scenes, e.g. 6106C-6110C its own eat scenes).
 - After cooking FUN_800a8650 removes the ingredients; a Water Bottle (0x144) becomes a Glass Bottle (0x143).
+- Grilling ported (source/cook01.c, header has every address): CMiniGameCook01 update FUN_80125208, pieces
+  FUN_80126c0c (flag bits of the 0x4c records at +0x207d0: 0 lift, 1 drop, 2 turning, 3 turned, 4 burnt, 6 leaf in,
+  7 / 8 leaf away, 9 gone, 10 move finished), browning FUN_800dbce0, grade table r13-0x7970 / 0x802f4780, limits
+  0x802d96d0, places 0x802d96e0, stars 0x802d9860. Pan-Frying (0x16) uses the same base class with 6 / 6 / 8 / 10
+  pieces (FUN_800d7e24). Food pieces MG_Cooking/a (Grill, Fry, Deep-Fry) or /b (Boil, Steam), item -> file
+  FUN_800da5e8. Minigame sound ids run on from 0x160 = G20_COOKING_CUT_OK (0x162 grill fire .. 0x167 danger).
+  r13 = 0x803962e0 (r2 = 0x80397d60).
 - Result plate: MG_Cook00 cooking_completion (mg_cookcomp_cam, result_data: name box + G_C_STAR x5), leaf L_001;
   other methods' bases MG_Cooking/c (Cookbase_Coco / Kushi / Plate).
 - Cutting Board ported (source/cook00.c, header has the addresses): sweep 4 s (r2-0x5548), 5 markers (ctor

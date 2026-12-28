@@ -211,6 +211,13 @@ int cook00_stars(void);
 void cook00_draw3d(C3D_RenderTarget *target);
 void cook00_draw(void);
 void ui_start_cut(void);
+/* cook01.c: Grilling minigame; ends in cook00.c's result plate */
+bool cook01_start(const int *kinds, int n, int dish_kind);
+bool cook01_active(void);
+void cook01_update(u32 down, u32 held);
+void cook01_draw3d(C3D_RenderTarget *target);
+void cook01_draw(void);
+void ui_start_grill(void);
 void item_food_sum(const int *kinds, int n, int *drink, int *full);
 /* main.c: the camp fire for the Kindling menu */
 enum { KINDLE_NO, KINDLE_FUEL, KINDLE_LIT, KINDLE_DRILL, KINDLE_BOW, KINDLE_FULL };
@@ -253,6 +260,7 @@ bool sound_active(int channel);
 float sound_seconds(const Sound *s); /* length of one pass */
 void sound_volume(int channel, float volume);
 void sound_free(Sound *s);
+void cook_result_open(int dish_kind, int stars, Sound *music); /* cook00.c: the result plate for the other cooking minigames */
 
 /* collision.c */
 bool ground_load(const char *path);

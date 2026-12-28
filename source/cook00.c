@@ -190,6 +190,15 @@ static void result_start(void)
 		for (size_t i = 0; i < C2D_SpriteSheetCount(res); i++) C3D_TexSetFilter(C2D_SpriteSheetGetImage(res, i).tex, GPU_LINEAR, GPU_LINEAR);
 }
 
+/* Another method's minigame hands over here: straight to the result plate, its music (now ours) playing on. */
+void cook_result_open(int dish_kind, int stars, Sound *music)
+{
+	memset(&c, 0, sizeof(c));
+	c.dish = dish_kind; c.stars = stars;
+	bgm = music;
+	result_start();
+}
+
 /* Returns COOK_EV_DONE once, when the minigame has closed (stars from cook00_stars). */
 int cook00_update(u32 down, u32 held)
 {
