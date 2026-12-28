@@ -25,12 +25,10 @@ typedef struct { u32 image; float cx, cy, hw, hh; } HudElem;
 #define HUD_OY      (6.0f - 189.0f)
 
 /* Minimap, FUN_80057ef0: window = 0.25 of the 512-px area map (r2-0x7778), origin from the per-area table
- * 0x802eea40 (Area00 = 82, 284) minus 64 px (r2-0x7770), world / 2600 per UV (r2-0x776c); markers sit at
+ * 0x802eea40 (map_origin) minus 64 px (r2-0x7770), world / 2600 per UV (r2-0x776c); markers sit at
  * (world - centre) / 5 map pixels (r2-0x7764), rotated by 180 - yaw degrees (r2-0x7758, r2-0x7754). */
 #define MAP_PX      512.0f
 #define MAP_WINDOW  0.25f
-#define MAP_ORIGIN_X 82.0f
-#define MAP_ORIGIN_Z 284.0f
 #define MAP_HALF    64.0f
 #define MAP_WORLD   2600.0f
 #define MARKER_DIV  5.0f
@@ -51,15 +49,27 @@ static C2D_SpriteSheet hud, map, icons, badge, ctx, bark;
 static HudElem el[E_COUNT];
 static void names_load(void);
 
+static float map_ox, map_oz;
+/* The current area's map: romfs:/ui/minimapNN.t3x and its origin in 0x802eea40 */
+void hud_area(void)
+{
+	char p[40];
+	snprintf(p, sizeof(p), "romfs:/ui/minimap%02d.t3x", area_now());
+	if (map) C2D_SpriteSheetFree(map);
+	map = C2D_SpriteSheetLoad(p);
+	map_ox = area_now() == 4 ? 275.0f : 82.0f;
+	map_oz = area_now() == 4 ? 278.0f : 284.0f;
+}
+
 bool hud_load(void)
 {
 	hud = C2D_SpriteSheetLoad("romfs:/ui/hud.t3x");
-	map = C2D_SpriteSheetLoad("romfs:/ui/minimap.t3x");
 	icons = C2D_SpriteSheetLoad("romfs:/ui/mmicons.t3x");
 	badge = C2D_SpriteSheetLoad("romfs:/ui/badge.t3x");
 	ctx = C2D_SpriteSheetLoad("romfs:/ui/ctx.t3x");
 	size_t n;
 	u8 *d = read_file("romfs:/ui/hud.lay", &n);
+	hud_area();
 	bool ok = hud && map && icons && badge && ctx && d && n >= 8 && !memcmp(d, "CHUD", 4);
 	if (ok) {
 		u32 cnt;
@@ -161,8 +171,8 @@ static void draw_status(const float st[4], int face)
 static void draw_minimap(float px, float pz, float yaw)
 {
 	/* window origin and clamping with the player-marker offset, FUN_80057ef0 */
-	float u0 = (MAP_ORIGIN_X - MAP_HALF) / MAP_PX + px / MAP_WORLD;
-	float v0 = (MAP_ORIGIN_Z - MAP_HALF) / MAP_PX + pz / MAP_WORLD;
+	float u0 = (map_ox - MAP_HALF) / MAP_PX + px / MAP_WORLD;
+	float v0 = (map_oz - MAP_HALF) / MAP_PX + pz / MAP_WORLD;
 	float ox = 0.0f, oy = 0.0f;
 	if (u0 < 0.0f) { ox = MAP_PX * u0; u0 = 0.0f; }
 	if (v0 < 0.0f) { oy = MAP_PX * v0; v0 = 0.0f; }

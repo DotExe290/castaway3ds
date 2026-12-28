@@ -65,6 +65,7 @@ static void world_box(void)
 
 void log_draw(const C3D_Mtx *view)
 {
+	if (area_now()) return;
 	if (!up_ok) { /* the standing log's bounds, once */
 		float f = frame; frame = 0.0f; pose(); world_box(); memcpy(up_box, box, sizeof(box)); up_ok = true; frame = f; box_ok = false;
 	}
@@ -80,7 +81,7 @@ void log_draw(const C3D_Mtx *view)
 /* The fallen log's top as ground (for ground_height): true if (x, z) is on it and its top is below from_y. */
 bool log_ground(float x, float z, float from_y, float *y)
 {
-	if (!down || !box_ok) return false;
+	if (area_now() || !down || !box_ok) return false; /* the log is on Aidan's Island */
 	if (x < box[0] || x > box[3] || z < box[2] || z > box[5] || box[1] > from_y) return false; /* above its bottom: on top (never inside it) */
 	*y = box[4];
 	return true;
@@ -101,7 +102,7 @@ void log_debug(char *out, int n)
  * under it, so once it has rolled away its old place needs the cliff top's level instead (out = that place's bounds). */
 bool log_cut(float x, float z, float out[6])
 {
-	if (!down || !up_ok || x < up_box[0] || x > up_box[3] || z < up_box[2] || z > up_box[5]) return false;
+	if (area_now() || !down || !up_ok || x < up_box[0] || x > up_box[3] || z < up_box[2] || z > up_box[5]) return false;
 	memcpy(out, up_box, sizeof(up_box));
 	return true;
 }

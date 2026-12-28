@@ -144,7 +144,7 @@ static void draw_groups(const Lay *l, const int *groups, int ng)
 				if (e->keys > 60 && e->x0 != e->x) { /* a long track (the drifting clouds): one key per 60 Hz frame, looping */
 					float t = (float)(osGetTime() * 60 / 1000 % e->keys) / (e->keys - 1);
 					draw_img(l->sheet, e->image, e->x0 + (e->x - e->x0) * t, e->y, e->px, e->py, e->sx, e->sy, e->rot, e->a / 255.0f);
-				} else draw_el(l, e, 0, 1.0f);
+				} else draw_el(l, e, !strcmp(e->name, "P_T_MAP01") ? area_now() : 0, 1.0f); /* the area name: a frame per area index */
 			}
 }
 

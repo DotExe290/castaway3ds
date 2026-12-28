@@ -77,6 +77,7 @@ bool dig_active(void) { return dg.on; }
 
 int dig_near(float px, float pz)
 {
+	if (area_now()) return -1; /* only Aidan's Island has dig spots so far (area 4: none in 0x802d4d18) */
 	for (int i = 0; i < nspot; i++) {
 		float dx = spot[i].x - px, dz = spot[i].z - pz;
 		if (!dug[i] && dx * dx + dz * dz < DIG_REACH * DIG_REACH) return i;
@@ -280,7 +281,7 @@ void dig_debug_pos(float *x, float *z) { if (nspot) { *x = spot[0].x + 4.0f; *z 
 /* The undug spots' model on the ground (call in the 3D pass). */
 void dig_draw_world(const C3D_Mtx *view)
 {
-	if (!pile_ok) return;
+	if (!pile_ok || area_now()) return;
 	for (int i = 0; i < nspot; i++) {
 		if (dug[i]) continue;
 		float y = spot[i].y;

@@ -56,6 +56,10 @@ Confirmed by the user ✔, built but not confirmed ○.
 - Sleep at the bed (to 06:00, Wii sleep rates, fire burns overnight, "too cold" if out) ✔.
 - Cooking + campfire tutorials on first visit ○.
 - **TESTING.md** is the user's checklist of everything not yet confirmed; add to it, remove what they confirm.
+- Session 5 (2026-12-29) ○: **sea crossing** (cross.c, minigame 0x10 MG_IkadaTrunk; swipe down left / right half),
+  **Rocky Shoreline** (area index 4): `area_load(n)` / `area_file()` swap stage, collision, items, bushes, map; scenes 0400,
+  0401; Lucy runs ahead to the Eastern Beach exit (lucy.c). Debug: AUTOSTART_CROSS, AUTOSTART_LAND. Save flags bits
+  10-13 = area, the other areas' item states follow the camp fuel. Short lines (`ui_say`) are on the top screen.
 - Session 4b (2026-12-29): scene 0007 at EVBOX_106 once slept, suitcase / raft (camp.c C_CASE / C_CASE2 / C_RAFT by
   raft_stage), materials page (pause.c SCR_RAFT), building minigame (carp.c), scenes 0008 / 0009 at the finished raft,
   item regrowth (items_new_day) ✔ (user, 2026-12-29; regrowth itself not mentioned). Debug: AUTOSTART_SUITCASE. Save flags bits 6 slept, 7 scene 0007, 8-9 raft stage.
@@ -79,8 +83,9 @@ Confirmed by the user ✔, built but not confirmed ○.
   DEBUG_PERF (cpu/gpu ms), DEBUG_GUARD (aim-label overwrite check). Baseline: ~50.7 MB linear free, ~2.2 MB heap used.
 
 ## Open / next (priority)
-0. **The sea crossing**: minigame 0x10 MG_IkadaLake after scene 0009, then the next area (param area 4). Needs a second
-   area converted (stage, items, objects), so it is a big step.
+0. **Eastern Beach (area index 1, file Area01)**, where Lucy leads: convert it (`AREAS` in convert.py), open exit box 1001
+   (`exits_update` in main.c), chapter step 202 on (FUN_80190ca8). Lucy's own play (stats block on the HUD, commands)
+   starts there too.
 1. **Cooking.** 3DS controls (user, 2026-12-01): Cutting Board = swipe across the food on the touch
    screen (replaces the Wiimote swing); Grilling = swipe on the items on the touch screen (replaces grab + twist).
    Cutting Board, Grilling, result plate and eat scene done (the last three need the user's test). Ingredient

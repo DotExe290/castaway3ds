@@ -16,7 +16,7 @@ static float lift_t;
 
 
 #define MAX_PLACED 128
-#define MAX_KINDS  16
+#define MAX_KINDS  32
 #define NAME_COUNT 414 /* item kinds, sum of the per-category counts at 0x802c3018 */
 /* Bag: one slot per item, stacking only up to the item's own limit (item row field 4 >> 24, 0x802b0af0: 1 for most,
  * 10 for arrows). INV_SLOTS = the 3 x 7 slots of the pause ITEM layout (Game2D group 30). */
@@ -33,12 +33,19 @@ typedef struct { u16 kind; u8 on_obj, pad; float x, y, z, lift; } ItemRec; /* ro
 typedef struct { ItemRec r; float y, vy; u8 state, hung; } Placed; /* hung: still on its palm/tree */
 enum { RESTING, FALLING, TAKEN };
 
-static Placed placed[MAX_PLACED];
+/* One table per converted area, all resident; the names below are the current area's. */
+static const u8 area_ids[] = { 0, 4 };
+#define N_AREAS (int)(sizeof(area_ids))
+static Placed all_placed[N_AREAS][MAX_PLACED];
+static int all_n[N_AREAS];
+static int cur; /* index into area_ids */
+#define placed all_placed[cur]
+#define n_placed all_n[cur]
 /* romfs:/item/area00_days.bin: days until an item first appears / comes back once taken (0 = never). Days left count
  * in r.pad while TAKEN (a spare byte, so older saves still load; their taken items have 0 there and are back the
  * next day). */
-static u8 days[MAX_PLACED][2];
-static int n_placed;
+static u8 all_days[N_AREAS][MAX_PLACED][2];
+#define days all_days[cur]
 static int kinds[MAX_KINDS], n_kinds;
 static Mesh meshes[MAX_KINDS];
 static char names[NAME_COUNT][28];
@@ -57,10 +64,12 @@ static int mesh_of(int kind)
 	return -1;
 }
 
-bool items_load(void)
+static bool items_load_area(void)
 {
 	size_t size;
-	u8 *d = read_file("romfs:/item/area00.bin", &size);
+	char path[48];
+	snprintf(path, sizeof(path), "romfs:/item/area%02d.bin", area_ids[cur]);
+	u8 *d = read_file(path, &size);
 	if (!d || size < 8 || memcmp(d, "CITM", 4)) { free(d); return false; }
 	u32 n;
 	memcpy(&n, d + 4, 4);
@@ -69,15 +78,32 @@ bool items_load(void)
 		Placed *p = &placed[n_placed++];
 		memcpy(&p->r, d + 8 + i * sizeof(ItemRec), sizeof(ItemRec));
 		if (mesh_of(p->r.kind) < 0 && n_kinds < MAX_KINDS) {
-			char path[48], prefix[40];
+			char prefix[40];
 			snprintf(prefix, sizeof(prefix), "romfs:/item/k%d", p->r.kind);
 			snprintf(path, sizeof(path), "%s.cmsh", prefix);
 			if (mesh_load_static(&meshes[n_kinds], path, prefix)) kinds[n_kinds++] = p->r.kind;
 		}
 	}
 	free(d);
-	if ((d = read_file("romfs:/item/area00_days.bin", &size))) memcpy(days, d, size < sizeof(days) ? size : sizeof(days));
+	snprintf(path, sizeof(path), "romfs:/item/area%02d_days.bin", area_ids[cur]);
+	if ((d = read_file(path, &size))) memcpy(days, d, size < sizeof(days) ? size : sizeof(days));
 	free(d);
+	return true;
+}
+
+/* Aidan is in area n now */
+void items_area(int n)
+{
+	for (int i = 0; i < N_AREAS; i++) if (area_ids[i] == n) cur = i;
+	lift_i = -1;
+}
+
+bool items_load(void)
+{
+	size_t size;
+	u8 *d;
+	for (cur = 0; cur < N_AREAS; cur++) if (!items_load_area()) { cur = 0; return false; }
+	cur = 0;
 	FILE *f = fopen("romfs:/item/names.txt", "r");
 	if (!f) return false;
 	for (int i = 0; i < NAME_COUNT && fgets(names[i], sizeof(names[i]), f); i++) names[i][strcspn(names[i], "\r\n")] = 0;
@@ -110,8 +136,12 @@ bool items_load(void)
 /* New game: every item back in place, empty bag. */
 void items_reset(void)
 {
+	int here = cur;
+	for (cur = 0; cur < N_AREAS; cur++) {
 	for (int i = 0; i < n_placed; i++) { placed[i].state = RESTING; placed[i].hung = placed[i].r.on_obj; placed[i].y = placed[i].r.y; placed[i].vy = 0.0f; }
 	for (int i = 0; i < n_placed; i++) if ((placed[i].r.pad = days[i][0])) placed[i].state = TAKEN; /* not there yet */
+	}
+	cur = here;
 	n_inv = 0;
 }
 
@@ -119,11 +149,14 @@ void items_reset(void)
  * shortcut: the season / weather conditions (+0x14 / +0x15, FUN_800c7758) are 0 = always for all of Area00. */
 void items_new_day(void)
 {
+	int here = cur;
+	for (cur = 0; cur < N_AREAS; cur++)
 	for (int i = 0; i < n_placed; i++) {
 		Placed *p = &placed[i];
 		if (p->state != TAKEN || (p->r.pad && --p->r.pad)) continue;
 		p->state = RESTING; p->hung = p->r.on_obj; p->y = p->r.y; p->vy = 0.0f;
 	}
+	cur = here;
 }
 
 const char *item_name(int kind) { return kind >= 0 && kind < NAME_COUNT ? names[kind] : ""; }
@@ -315,9 +348,11 @@ void items_draw(const C3D_Mtx *view)
 	}
 }
 
-/* Save data: every placed item's state and the bag, as raw bytes (save.c). */
+/* Save data: every placed item's state of Aidan's Island (area 0, wherever he is) and the bag, as raw bytes (save.c). */
 size_t items_state(void *out)
 {
+	int here = cur;
+	cur = 0;
 	size_t n = sizeof(placed) + sizeof(n_placed) + sizeof(inv) + sizeof(n_inv);
 	if (out) {
 		u8 *o = out;
@@ -326,17 +361,44 @@ size_t items_state(void *out)
 		memcpy(o, inv, sizeof(inv)); o += sizeof(inv);
 		memcpy(o, &n_inv, sizeof(n_inv));
 	}
+	cur = here;
 	return n;
 }
 void items_restore(const void *in)
 {
 	const u8 *p = in;
 	int n;
+	cur = 0; /* items_area() follows once the area is known */
 	memcpy(&n, p + sizeof(placed), sizeof(n));
 	if (n != n_placed) return; /* different item layout (older save): keep the fresh island */
 	memcpy(placed, p, sizeof(placed)); p += sizeof(placed) + sizeof(n_placed);
 	memcpy(inv, p, sizeof(inv)); p += sizeof(inv);
 	memcpy(&n_inv, p, sizeof(n_inv));
+}
+
+/* The other areas: {state, days left, hung} per record. A falling item is saved as resting where it lands. */
+size_t items_state_far(void *out)
+{
+	u8 (*o)[MAX_PLACED][3] = out;
+	for (int a = 1; out && a < N_AREAS; a++)
+		for (int i = 0; i < MAX_PLACED; i++) {
+			const Placed *p = &all_placed[a][i];
+			o[a - 1][i][0] = p->state; o[a - 1][i][1] = p->r.pad; o[a - 1][i][2] = p->hung;
+		}
+	return (N_AREAS - 1) * MAX_PLACED * 3;
+}
+void items_restore_far(const void *in)
+{
+	const u8 (*o)[MAX_PLACED][3] = in;
+	for (int a = 1; a < N_AREAS; a++)
+		for (int i = 0; i < all_n[a]; i++) {
+			Placed *p = &all_placed[a][i];
+			p->state = o[a - 1][i][0] <= TAKEN ? o[a - 1][i][0] : RESTING;
+			p->r.pad = o[a - 1][i][1];
+			p->hung = o[a - 1][i][2] && p->r.on_obj;
+			p->y = p->r.y; p->vy = 0.0f;
+			if (p->r.on_obj && !p->hung && p->state == RESTING) p->state = FALLING; /* shaken down: settles again */
+		}
 }
 
 /* First-person pointing (3DS: the view centre is the Wii pointer): the coconut hung on a palm that the view points at

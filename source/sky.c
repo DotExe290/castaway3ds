@@ -43,16 +43,23 @@ bool sky_load(void)
 		skel_pose(rcloud[k], NULL, 0, false);
 		skel_pose(rdome[k], NULL, 0, false);
 	}
-	/* Area00 sea surface (stage entry 3, ZDRAW_zat* layers with animated wave/sun-glint textures) */
+	return true;
+}
+
+/* The current area's sea (freed first when the area changes) */
+bool sea_load(void)
+{
+	skel_free(sea); sea = NULL; n_uvs = 0;
+	/* sea surface (stage entry 3, ZDRAW_zat* layers with animated wave/sun-glint textures) */
 	size_t n;
-	u8 *d = read_file("romfs:/stage/area00_sea.uvs", &n);
+	u8 *d = read_file(area_file("_sea.uvs"), &n);
 	if (d && n >= 8 && !memcmp(d, "CUVS", 4)) {
 		u32 c;
 		memcpy(&c, d + 4, 4);
 		for (u32 i = 0; i < c && i < SEA_MAX_BATCH && 8 + (i + 1) * sizeof(UvScroll) <= n; i++) memcpy(&uvs[n_uvs++], d + 8 + i * sizeof(UvScroll), sizeof(UvScroll));
 	}
 	free(d);
-	return (sea = skel_load("romfs:/stage/area00_sea.cskn", "romfs:/stage/area00_sea")) != NULL;
+	return (sea = skel_load(area_file("_sea.cskn"), area_file("_sea"))) != NULL;
 }
 
 /* Sea layers after the opaque stage: depth-tested, no depth writes, texture animation on the stage clock.

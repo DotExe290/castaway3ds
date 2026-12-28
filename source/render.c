@@ -93,6 +93,7 @@ static size_t tanm_n;
 
 bool render_texanim_load(const char *path)
 {
+	free(tanm);
 	tanm = read_file(path, &tanm_n);
 	return tanm && tanm_n >= 8 && !memcmp(tanm, "CTAN", 4);
 }

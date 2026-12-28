@@ -50,6 +50,11 @@ void skel_set_expression(Skel *s, int eye, int mouth);
 void skel_set_cull_box(Skel *s, float pad); /* static-pose model: skip it when off screen */
 void skel_tex_anim(Skel *s, float t);
 bool sky_load(void);
+int area_now(void); /* index of the area Aidan is in: 0 Aidan's Island, 4 Rocky Shoreline (0x802afa50) */
+const char *area_file(const char *suffix); /* "romfs:/stage/areaNN<suffix>" of that area; valid until the call after next */
+bool sea_load(void);
+void climb_boxes_load(void);
+void hud_area(void);
 /* bush.c: walk-through bushes that rustle */
 bool bush_load(void);
 void bush_update(float x, float z, float dx, float dz);
@@ -98,6 +103,7 @@ void hobo_draw(const C3D_Mtx *view, const Skel *aidan, float ax, float ay, float
 bool hobo_riding(void);
 /* items.c */
 bool items_load(void);
+void items_area(int n);
 void items_reset(void);
 enum { ITEM_EV_NONE, ITEM_EV_PICK, ITEM_EV_FULL, ITEM_EV_SHAKE, ITEM_EV_LAND };
 int items_update(float px, float py, float pz, bool act, int *event);
@@ -170,6 +176,8 @@ int recipe_ingredients(int r, int out[5]);
 bool recipe_possible(int r);
 bool recipe_make(int r);
 size_t items_state(void *out);
+size_t items_state_far(void *out); /* the item states of the other areas, after the v1 save data */
+void items_restore_far(const void *in);
 void items_restore(const void *in);
 /* main.c: save / load the running game (sdmc:/3ds/castaway3ds/save.bin) */
 #define SAVE_SLOTS 10
@@ -227,6 +235,17 @@ bool carp_active(void);
 int carp_update(u32 held);
 void carp_draw3d(C3D_RenderTarget *target);
 void carp_draw(void);
+enum { CROSS_EV_NONE, CROSS_EV_DONE, CROSS_EV_FAIL };
+bool cross_start(void); /* the sea crossing on the raft */
+bool cross_active(void);
+int cross_update(u32 held);
+void cross_draw3d(C3D_RenderTarget *target);
+void cross_draw(void);
+void ui_start_cross(void);
+void lucy_area(int n);
+void lucy_update(float px, float pz);
+void lucy_draw(const C3D_Mtx *view);
+bool lucy_pos(float out[3]);
 void ui_start_carp(void);
 bool pause_raft_request(void);        /* after pause_open_raft closed: build? */
 void raft_use_materials(int stage);
@@ -327,7 +346,7 @@ void ui_sand_tint(u32 rgba);
 const C2D_ImageTint *ui_sand_tint_get(C2D_ImageTint *t);
 void ui_dialog_fit(const char *full);
 const char *ui_tree_tutorial(void); /* romfs:/ui/tut_tree.txt */ /* same banner, text centred */
-enum { MSG_BAG_FULL, MSG_CANT_EAT, MSG_EMPTY, MSG_TOO_COLD, MSG_GATHER, MSG_ALMOST, MSG_RAFT_DONE, MSG_NO_GOOD, MSG_COUNT }; /* romfs:/ui/msgs.txt, TextLink section 1 */
+enum { MSG_BAG_FULL, MSG_CANT_EAT, MSG_EMPTY, MSG_TOO_COLD, MSG_GATHER, MSG_ALMOST, MSG_RAFT_DONE, MSG_NO_GOOD, MSG_FOLLOW, MSG_COUNT }; /* romfs:/ui/msgs.txt, TextLink section 1 */
 void ui_say(int msg);
 void ui_say_text(const char *t);
 int ui_start_count(void);          /* romfs:/ui/start.txt: got-bag, got-lighter, first tutorials */

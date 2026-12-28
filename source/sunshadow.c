@@ -40,7 +40,7 @@ bool sunshadow_load(void)
 void sunshadow_draw(const C3D_Mtx *view, const float sky_w[4])
 {
 	float day = 1.0f - sky_w[3]; /* sky entry 3 = night */
-	if (day <= 0.0f) return;
+	if (day <= 0.0f || area_now()) return; /* area 4 has no sun-shadow models */
 	u32 ms = survival_time_ms();
 	float f = ms <= SUNRISE_MS ? 0.0f : ms >= SUNSET_MS ? 1.0f : (float)(ms - SUNRISE_MS) / (SUNSET_MS - SUNRISE_MS);
 	C3D_Mtx model, mv;

@@ -102,6 +102,16 @@ static void camp_fuel_add(int hours)
 typedef struct { u32 id; float lo[3], hi[3]; } EvBox;
 static EvBox *evbox;
 static u32 n_evbox;
+static int area_ix; /* index in 0x802afa50 */
+int area_now(void) { return area_ix; }
+const char *area_file(const char *suffix)
+{
+	static char buf[2][64];
+	static int k;
+	k ^= 1;
+	snprintf(buf[k], sizeof(buf[k]), "romfs:/stage/area%02d%s", area_ix, suffix);
+	return buf[k];
+}
 static bool in_evbox(u32 id, float x, float y, float z)
 {
 	for (u32 i = 0; i < n_evbox; i++) {
@@ -116,7 +126,8 @@ static bool near_kitchen_at(float x, float y, float z) { return in_evbox(2, x, y
 static void evbox_load(void)
 {
 	size_t n;
-	u8 *d = read_file("romfs:/stage/area00_evbox.bin", &n);
+	free(evbox); evbox = NULL; n_evbox = 0;
+	u8 *d = read_file(area_file("_evbox.bin"), &n);
 	if (!d || n < 8 || memcmp(d, "CEVB", 4)) { free(d); return; }
 	memcpy(&n_evbox, d + 4, 4);
 	if (8 + (size_t)n_evbox * sizeof(EvBox) > n || !(evbox = malloc(n_evbox * sizeof(EvBox)))) { n_evbox = 0; free(d); return; }
@@ -148,6 +159,8 @@ static bool scene5_pending;
  * shortcut: the fade length is read off the reference video (the event code's fade is not traced). */
 #define XFADE_SECONDS 0.5f
 #define XF_SLEEP 100 /* xf_to: fade out, sleep till morning, fade in */
+#define XF_LAND  102 /* xf_to / scene_ingame: across the sea, scene 0400 on the Rocky Shoreline (chapter step 200, FUN_80190ca8) */
+#define XF_LAND2 103 /* scene_ingame: 0401 */
 #define XF_EAT   101 /* xf_to / scene_ingame: the eat scene after cooking (eat_scene) */
 static char eat_scene[8];
 static float xfade;
@@ -225,6 +238,7 @@ static float start_fade;
 /* fp_blend 0 = third person, 1 = first person */
 #define FP_ZOOM_SECONDS 0.5f /* camera glide into/out of Aidan's head (3DS presentation) */
 
+static bool minigame(void) { return dig_active() || fire_active() || cook00_active() || cook01_active() || carp_active() || cross_active(); }
 static float wrap_angle(float a)
 {
 	while (a > TWO_PI / 2) a -= TWO_PI;
@@ -232,22 +246,62 @@ static float wrap_angle(float a)
 	return a;
 }
 
-static void game_start(void)
+/* Area change (FUN_8003a9a8: the old stage is freed, then the new one loaded). Call on a black screen. */
+static bool stage_load(void)
 {
-	rain_set(false);
-	/* Start at the stage layout's CHR_00 marker (Stage/Area00.bin entry 2, read by FUN_80066b94).
-	 * shortcut: CHR_00 = player is inferred from index/placement; the opening scene will set the exact start. */
+	return render_texanim_load(area_file(".tanm")) && mesh_load_static(&stage, area_file(".cmsh"), area_file(""))
+	       && mesh_load_static(&stage_objs, area_file("_obj.cmsh"), area_file("_obj"))
+	       && ground_load(area_file("_col.cmsh")) && objcol_load(area_file("_objcol.bin")) && sea_load();
+}
+static void area_load(int n)
+{
+	if (n == area_ix) return;
+	area_ix = n;
+	gspWaitForVBlank(); gspWaitForVBlank(); /* the GPU is done with the last frame before its buffers go */
+	mesh_free(&stage); mesh_free(&stage_objs);
+	if (!stage_load()) dbg_phase = "area load failed";
+	climb_boxes_load();
+	evbox_load();
+	bush_load();
+	items_area(n);
+	hud_area();
+	lucy_area(n);
+}
+
+/* Aidan at the area's start marker (layout CHR_00 on his island, CHR_01 on the Rocky Shoreline), the camera behind him */
+static void spawn_here(void)
+{
 	struct { char magic[4]; float x, y, z, yaw; } sp = {{0}};
 	size_t n;
-	void *d = read_file("romfs:/stage/area00_spawn.bin", &n);
+	void *d = read_file(area_file("_spawn.bin"), &n);
 	if (d && n == sizeof(sp)) memcpy(&sp, d, sizeof(sp));
 	free(d);
 	pc.x = sp.x; pc.y = sp.y; pc.z = sp.z; pc.yaw = sp.yaw;
+	ground_height(pc.x, pc.z, pc.y + 50.0f, &pc.y);
+	cam_yaw = pc.yaw + TWO_PI / 2;
+}
+
+/* The ways out of an area (STGBOX, evbox ids 1000 + area file): only the story's next one is open (0x802db7f8: Eastern
+ * Beach); at the others he says TextLink 1 #300, at most every 0x78 ticks (FUN_80069eb0). */
+static void exits_update(void)
+{
+	static int wait;
+	if (wait > 0) { wait--; return; }
+	if (!area_ix) return;
+	if (in_evbox(1001, pc.x, pc.y, pc.z)) { ui_say_text("Eastern Beach isn't in the port yet."); wait = 150; }
+	else if (in_evbox(1012, pc.x, pc.y, pc.z) || in_evbox(1032, pc.x, pc.y, pc.z)) { ui_say(MSG_FOLLOW); wait = 60; }
+}
+
+static void game_start(void)
+{
+	area_load(0);
+	rain_set(false);
+	/* Start at the stage layout's CHR_00 marker (Stage/Area00.bin entry 2, read by FUN_80066b94).
+	 * shortcut: CHR_00 = player is inferred from index/placement; the opening scene will set the exact start. */
+	spawn_here();
 	spawn_x = pc.x; spawn_z = pc.z; scene1_done = scene2_done = scene4_done = camp_lit = cook_taught = campfire_taught = false; camp_fuel = 0; want_scene = 0;
 	slept = scene7_done = false; raft_stage = 0;
 	log_set_down(false); pu.phase = PU_OFF; pu.taught = false; dig_reset(); dig_taught = false;
-	ground_height(pc.x, pc.z, pc.y + 50.0f, &pc.y);
-	cam_yaw = pc.yaw + TWO_PI / 2; /* camera behind the player */
 	pc.anim_t = 0.0f;
 	expr_reset(&pc.expr);
 	fp = false;
@@ -270,7 +324,7 @@ static bool near_log(void)
 	float c[3];
 	log_center(c);
 	float dx = c[0] - pc.x, dz = c[2] - pc.z;
-	return !log_is_down() && fabsf(pc.y - c[1]) < 10.0f && dx * dx + dz * dz < PUSH_REACH * PUSH_REACH;
+	return !area_ix && !log_is_down() && fabsf(pc.y - c[1]) < 10.0f && dx * dx + dz * dz < PUSH_REACH * PUSH_REACH;
 }
 
 static void game_update(u32 down, u32 held)
@@ -325,6 +379,10 @@ static void game_update(u32 down, u32 held)
 	zr_held = held & KEY_ZR;
 	int ev;
 	/* A: climbing first (on the wall, or at a scalable wall / ledge with nothing to pick up), else items */
+	if (cross_active()) { /* touch-screen paddling: the island waits */
+		if (cross_update(held) == CROSS_EV_DONE) xf_to = XF_LAND; /* failed: he is still at the raft (FUN_80190ca8 waits) */
+		return;
+	}
 	if (carp_active()) { /* touch-screen building: the island waits */
 		int ev = carp_update(held);
 		if (ev != CARP_EV_NONE) { /* FUN_8002b2d8 */
@@ -718,6 +776,14 @@ static void game_draw(void)
 	Mtx_Multiply(&mv, &view, &model);
 	render_set_alpha(SHADOW_ALPHA);
 	render_mesh(&shadow, &mv);
+	float lp[3];
+	if (lucy_pos(lp)) {
+		Mtx_Identity(&model);
+		Mtx_Translate(&model, lp[0], lp[1] + SHADOW_LIFT, lp[2], true);
+		Mtx_Scale(&model, SHADOW_R, 1.0f, SHADOW_R);
+		Mtx_Multiply(&mv, &view, &model);
+		render_mesh(&shadow, &mv);
+	}
 	if (!hobo_riding()) { /* on Aidan's back, Aidan's shadow is his */
 		float hp[3];
 		hobo_pos(hp);
@@ -730,6 +796,7 @@ static void game_draw(void)
 	render_set_alpha(1.0f);
 	light_mix(1, sky_w, lit); /* characters */
 	render_set_light(lit);
+	lucy_draw(&view);
 	if (!(hobo_riding() && fp_blend > 0.0f)) hobo_draw(&view, player, pc.x, pc.y, pc.z, pc.yaw); /* on his back he'd show when the view turns round (user) */
 	Mtx_Identity(&model);
 	Mtx_Translate(&model, pc.x, pc.y, pc.z, true);
@@ -810,17 +877,19 @@ overlay:
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	if (fire_active()) { fire_draw3d(bottom); C2D_Prepare(); }
 	if (carp_active()) { carp_draw3d(bottom); C2D_Prepare(); }
+	if (cross_active()) { cross_draw3d(bottom); C2D_Prepare(); }
 	if (cook01_active()) { cook01_draw3d(bottom); C2D_Prepare(); }
 	if (cook00_active()) { cook00_draw3d(bottom); C2D_Prepare(); }
 	C2D_SceneBegin(bottom);
 	if (fire_active()) fire_draw();
 	else if (carp_active()) carp_draw();
+	else if (cross_active()) cross_draw();
 	else if (cook01_active()) cook01_draw();
 	else if (cook00_active()) cook00_draw();
 	else if (dig_active()) dig_draw();
 	else if (sh.on) hud_shake_draw(sh.sway, (float)sh.shakes / SHAKES_NEEDED, sh.kind == KIND_TWIGS);
 	else hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw, NULL); /* NULL: Lucy has not joined (later story) */
-	if (!sh.on && !dig_active() && !fire_active() && !cook00_active() && !cook01_active() && !carp_active()) {
+	if (!sh.on && !minigame()) {
 		hud_buttons(menu_pressed);
 	}
 }
@@ -901,12 +970,17 @@ bool game_save(int slot)
 	if (ok) {
 		survival_state(buf);
 		items_state(buf + ns);
-		u32 flags = log_is_down() | (scene4_done << 1) | (rain_on() << 2) | (camp_lit << 3) | (cook_taught << 4) | (campfire_taught << 5) | (slept << 6) | (scene7_done << 7) | (raft_stage << 8); /* appended after the v1 data: older saves just lack it */
+		u32 flags = log_is_down() | (scene4_done << 1) | (rain_on() << 2) | (camp_lit << 3) | (cook_taught << 4) | (campfire_taught << 5) | (slept << 6) | (scene7_done << 7) | (raft_stage << 8) | ((u32)area_ix << 10); /* appended after the v1 data: older saves just lack it */
 		u8 dg[16] = {0};
 		dig_state(dg);
 		ok = fwrite(hdr, sizeof(hdr), 1, f) == 1 && fwrite(pos, sizeof(pos), 1, f) == 1 && fwrite(buf, ns + ni, 1, f) == 1
 		     && fwrite(&flags, sizeof(flags), 1, f) == 1 && fwrite(dg, dig_state(NULL), 1, f) == 1
 		     && fwrite(&camp_fuel, sizeof(camp_fuel), 1, f) == 1;
+		size_t nf = items_state_far(NULL);
+		u8 *far = malloc(nf);
+		if (far) items_state_far(far);
+		ok = ok && far && fwrite(far, nf, 1, f) == 1;
+		free(far);
 	}
 	free(buf);
 	fclose(f);
@@ -979,18 +1053,23 @@ static bool game_load(int want) /* want: slot 1..SAVE_SLOTS, 0 = the newest */
 	u8 dg[16];
 	if (ok && fread(dg, dig_state(NULL), 1, f) == 1) dig_restore(dg);
 	if (ok && fread(&camp_fuel, sizeof(camp_fuel), 1, f) != 1) camp_fuel = camp_lit ? 4u * 3600000u : 0; /* older saves */
+	size_t nf = items_state_far(NULL);
+	u8 *far = malloc(nf);
+	bool has_far = ok && far && fread(far, nf, 1, f) == 1;
 	fclose(f);
 	if (ok) {
 		pc.x = pos[0]; pc.y = pos[1]; pc.z = pos[2]; pc.yaw = pos[3];
 		cam_yaw = pc.yaw + TWO_PI / 2;
 		survival_restore(buf);
 		items_restore(buf + ns);
+		if (has_far) items_restore_far(far);
+		if ((flags >> 10 & 15) == 4) area_load(4);
 		item_day = survival_day();
 		slept = (flags >> 6 & 1) || item_day > 1; /* older saves lack the bit: past day 1 he has slept */
 		scene7_done = flags >> 7 & 1; raft_stage = flags >> 8 & 3;
 		hobo_start(pc.x, pc.y, pc.z, pc.yaw);
 	}
-	free(buf);
+	free(buf); free(far);
 	return ok;
 }
 
@@ -1010,6 +1089,7 @@ static bool scene_finish(void) /* true = back to play */
 	if (was == 10) { log_set_down(true); if (scene_load("0005")) { scene_ingame = 5; return false; } }
 	if (was == 5) rain_set(true); /* after "This is the same beach we washed up on!" it rains (reference video 25:00) */
 	if (was == 5 && scene_load("0006")) { scene_ingame = 6; return false; }
+	if (was == XF_LAND && scene_load("0401")) { scene_ingame = XF_LAND2; return false; }
 	/* play resumes where the scene leaves Aidan (kind 0) and Hobo (kind 2), on the ground under them */
 	float p[3], yaw;
 	if (was != 9 && scene_actor_pos(0, p, &yaw)) { /* 0009 ends out at sea: he stays by the raft */
@@ -1029,7 +1109,8 @@ static bool scene_finish(void) /* true = back to play */
 	if (was == 1) { ui_start_tree(); sh.taught = true; }
 	else if (was == 2) ui_start_zl();
 	else if (was == 7) { scene7_done = true; ui_start_raft(); ui_say(MSG_GATHER); } /* project 10 opens (FUN_801041a4) */
-	else if (was == 9) ui_say_text("The sea crossing isn't in the port yet."); /* minigame 0x10 MG_IkadaLake, then the next area */
+	else if (was == 9) { if (cross_start()) ui_start_cross(); } /* minigame 0x10 MG_IkadaTrunk */
+	else if (was == XF_LAND || was == XF_LAND2) { spawn_here(); hobo_start(pc.x, pc.y, pc.z, pc.yaw); }
 	else if (was == 6) { camp_lit = true; ui_start_sleep(); } /* Aidan lit it with the lighter in 0006 */
 	scene_ingame = 0;
 	return true;
@@ -1108,12 +1189,8 @@ int main(void)
 	audio_init();
 	settings_load();
 	settings_apply();
-	bool ok = font_load() && menu_load() && ui_load() && ui_win_load() && hud_load() && items_load() && cook_load() && hobo_load() && pause_load() && sunshadow_load() && render_texanim_load("romfs:/stage/area00.tanm")
-	       && mesh_load_static(&stage, "romfs:/stage/area00.cmsh", "romfs:/stage/area00")
+	bool ok = font_load() && menu_load() && ui_load() && ui_win_load() && hud_load() && items_load() && cook_load() && hobo_load() && pause_load() && sunshadow_load() && stage_load()
 	       && mesh_load_static(&shadow, "romfs:/chr/shadow.cmsh", "romfs:/chr/shadow")
-	       && mesh_load_static(&stage_objs, "romfs:/stage/area00_obj.cmsh", "romfs:/stage/area00_obj")
-	       && ground_load("romfs:/stage/area00_col.cmsh")
-	       && objcol_load("romfs:/stage/area00_objcol.bin")
 	       && (player = skel_load("romfs:/chr/chr01.cskn", "romfs:/chr/chr01"))
 	       && climb_load(player)
 	       && (anim_stand = anim_load("romfs:/anim/e01_stand.canm"))
@@ -1140,6 +1217,7 @@ int main(void)
 	snd_climb[1] = sound_load("romfs:/snd/climb01.cdsp");
 	snd_climb[2] = sound_load("romfs:/snd/climb02.cdsp");
 	snd_climb[3] = sound_load("romfs:/snd/jumpdown.cdsp");
+	climb_boxes_load();
 	evbox_load();
 	camp_load();
 	bush_load();
@@ -1240,6 +1318,21 @@ int main(void)
 	hobo_start(pc.x, pc.y, pc.z, pc.yaw);
 	{ static const int give[] = { 66, 66, 69, 73, 73, 73, 73 }; /* both raft stages' materials */
 	  for (unsigned i = 0; i < sizeof(give) / sizeof(give[0]); i++) inv_add(give[i]); }
+#endif
+#if defined(AUTOSTART_CROSS) || defined(AUTOSTART_LAND) /* debug: straight into the sea crossing / the landing after it */
+	ui_start_reset(ui_start_count());
+	scene1_done = scene2_done = scene4_done = scene7_done = cook_taught = campfire_taught = true;
+	log_set_down(true);
+	survival_sleep(); slept = true; raft_stage = 2;
+	pc.x = 1555.0f; pc.z = -395.0f; pc.yaw = atan2f(1593.7f - pc.x, -395.8f - pc.z);
+	ground_height(pc.x, pc.z, 80.0f, &pc.y);
+	cam_yaw = pc.yaw + TWO_PI / 2;
+	hobo_start(pc.x, pc.y, pc.z, pc.yaw);
+#ifdef AUTOSTART_CROSS
+	if (cross_start()) ui_start_cross();
+#else
+	xf_to = XF_LAND;
+#endif
 #endif
 #ifdef AUTOSTART_EV4 /* debug: skip the start, stand in story box EVBOX_103 (scene 0004 fires) */
 	ui_start_reset(ui_start_count());
@@ -1342,11 +1435,16 @@ int main(void)
 				static const char *const id[] = { "", "0001", "0002", "", "0004", "0005", "0006", "0007", "0008", "0009", "0010" };
 				xfade = 1.0f;
 				if (xf_to == XF_SLEEP) { /* FUN_8002baf0: the night passes, the fire burns its fuel, a new day (weather roll) */
-					u32 slept = survival_sleep(); dbg_phase = "sleep";
-					camp_fuel = camp_fuel > slept ? camp_fuel - slept : 0;
+					u32 ms = survival_sleep(); dbg_phase = "sleep";
+					camp_fuel = camp_fuel > ms ? camp_fuel - ms : 0;
 					if (!camp_fuel) camp_lit = false;
 					slept = true;
 					rain_tick();
+				}
+				else if (xf_to == XF_LAND) {
+					area_load(4);
+					spawn_here(); hobo_start(pc.x, pc.y, pc.z, pc.yaw);
+					if (scene_load("0400")) { scene_ingame = XF_LAND; st = ST_SCENE; }
 				}
 				else if (xf_to == XF_EAT && scene_load(eat_scene)) { scene_ingame = XF_EAT; st = ST_SCENE; }
 				else if (xf_to < 11 && *id[xf_to] && scene_load(id[xf_to])) { scene_ingame = xf_to; st = ST_SCENE; dbg_phase = id[xf_to]; }
@@ -1376,6 +1474,8 @@ int main(void)
 				rain_tick();
 				u32 now = survival_time_ms(), el = now >= before ? now - before : now + 86400000u - before;
 				if (camp_lit) { camp_fuel = camp_fuel > el ? camp_fuel - el : 0; if (!camp_fuel) camp_lit = false; } /* FUN_800c9ca4 */
+				lucy_update(pc.x, pc.z);
+				exits_update();
 				float wx = pc.x - spawn_x, wz = pc.z - spawn_z;
 				(void)wx; (void)wz;
 				/* chapter 0 steps (FUN_8018cab4): 1 = scene 0001 in EVBOX 104 (around the start), 4 = 0004 in EVBOX 103 */
@@ -1402,12 +1502,12 @@ int main(void)
 					else log_set_down(true);
 				}
 				if (want_scene && !ui_start_reading() && pick_t < 0.0f && !xf_to) { xf_to = want_scene; want_scene = 0; }
-				if ((down & KEY_START) && !dig_active() && !fire_active() && !sh.on) { paused = pause_open(); dbg_phase = "menu (START)"; } /* 3DS: START = the Wii pause button */
+				if ((down & KEY_START) && !minigame() && !sh.on) { paused = pause_open(); dbg_phase = "menu (START)"; } /* 3DS: START = the Wii pause button */
 				menu_pressed = -1;
 				if (held & KEY_TOUCH) {
 					touchPosition tp;
 					hidTouchRead(&tp);
-					menu_pressed = !dig_active() && !fire_active() && !sh.on ? hud_button_hit(tp.px, tp.py) : -1; /* minigames own the touch screen */
+					menu_pressed = !minigame() && !sh.on ? hud_button_hit(tp.px, tp.py) : -1; /* minigames own the touch screen */
 					if ((down & KEY_TOUCH) && menu_pressed >= 0 && !ui_start_reading()) {
 						static bool (*const open[4])(void) = { pause_open_items, pause_open_make, pause_open_save, pause_open };
 						paused = open[menu_pressed](); dbg_phase = "menu (touch)";
@@ -1418,7 +1518,8 @@ int main(void)
 
 		if (!xf_to && xfade > 0.0f) xfade -= 1.0f / (30.0f * XFADE_SECONDS);
 		for (; item_day < survival_day(); item_day++) items_new_day();
-		camp_set(scene4_done, log_is_down(), camp_lit, scene_ingame == 7 || scene_ingame == 9 ? -1 : raft_stage); /* these scenes bring their own */ /* the camp pieces by story step (camp.c) */
+		if (area_ix) camp_set(false, false, false, -1);
+		else camp_set(scene4_done, log_is_down(), camp_lit, scene_ingame == 7 || scene_ingame == 9 ? -1 : raft_stage); /* these scenes bring their own */ /* the camp pieces by story step (camp.c) */
 		audio_update();
 		C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 		if (st == ST_TITLE) {

@@ -20,6 +20,8 @@ bool ground_load(const char *path)
 	size_t size;
 	u8 *d = read_file(path, &size);
 	if (!d || memcmp(d, "CMSH", 4)) { free(d); return false; }
+	free(tri); free(tri_attr); free(cell_start); free(cell_list); /* the area before this one */
+	tri = NULL; tri_attr = NULL; cell_start = cell_list = NULL;
 	u32 ntex, nbatch;
 	memcpy(&ntex, d + 8, 4);
 	memcpy(&nbatch, d + 12, 4);
@@ -30,7 +32,7 @@ bool ground_load(const char *path)
 	/* surface codes: one per batch, batches cover consecutive triangles */
 	tri_attr = calloc(ntri ? ntri : 1, sizeof(u32));
 	size_t an;
-	u8 *a = read_file("romfs:/stage/area00_col.atr", &an);
+	u8 *a = read_file(area_file("_col.atr"), &an);
 	u32 na = 0;
 	if (a && an >= 8 && !memcmp(a, "CATR", 4)) memcpy(&na, a + 4, 4);
 	for (u32 b = 0; b < nbatch && b < na && 8 + (b + 1) * 4 <= an; b++) {
@@ -154,7 +156,8 @@ bool objcol_load(const char *path)
 	if (!d || n < 8 || memcmp(d, "COLC", 4)) { free(d); return false; }
 	u32 c;
 	memcpy(&c, d + 4, 4);
-	if (8 + (size_t)c * 20 > n || !(cyl = malloc(c * 20))) { free(d); return false; }
+	free(cyl); cyl = NULL; ncyl = 0;
+	if (8 + (size_t)c * 20 > n || !(cyl = malloc(c * 20 + 1))) { free(d); return false; }
 	memcpy(cyl, d + 8, c * 20);
 	ncyl = c;
 	free(d);

@@ -97,6 +97,15 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-29 (session 5, the second island)
+- **Sea crossing:** after "We're off!" Aidan paddles the suitcase raft on the touch screen: swipe down on the left or right
+  half to pull that oar, steer for the far shore, 60 seconds. Physics, time limit, models and music are the Wii's.
+- **Rocky Shoreline:** the second area, with its own ground, items, bushes and map, and its two landing scenes. Lucy runs
+  ahead to Eastern Beach, which is not in the port yet. Saves remember the area.
+- **Dialogue:** Aidan's short lines moved to the top screen.
+- **Fixed:** the suitcase scene did not start after sleeping until the game was saved and loaded; tapping the lower touch
+  screen during the building and cooking minigames could open the menu.
+
 ### 2026-12-29 (session 4, building the raft)
 - **Building minigame:** with a stage's materials in the bag, press A at the suitcase to build it on the touch screen, in
   80 seconds: saw the wood (rub), then tie eight knots the way their arrows point, or drive in three pegs (strike down).

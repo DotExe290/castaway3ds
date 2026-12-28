@@ -85,7 +85,7 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
   FUN_801a6024 is a register-save helper, the int arg is hours) and scenes 10, 5, 6 back to back; step 6: the player
   has slept (state 2 = asleep); step 7 (needs 6): scene 7 on trigger 0x6a, then project 10 opens (FUN_801041a4).
   Raft done (bit 0x1a) + A at it (action 0x1b): 18:00-05:59 scene 8 "too dangerous", 06:00-17:59 scene 9 "We're
-  off!" then minigame 0x10 (MG_IkadaLake, paddling); area 4 follows (param 0x6f = 4).
+  off!" then minigame 0x10 (MG_IkadaTrunk, paddling); area 4 follows (param 0x6f = 4).
 - Building projects: state words gamedata +0x9ae8 + id * 4 (bit 0x1b open, 0x1a done, top nibble = stages built,
   FUN_80035634 adds one). Table 0x802b0188 + id * 0x68: u8 stages, then per stage (0xc B at +8) {list of 4 x {u8 count,
   s32 item}, u8 minigame data set, u32 minigame id}. Names TextLink section 7 (0-9 camp: shelves, beds, kitchen, racks;
@@ -188,7 +188,19 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
   named recipes follow: Potato Salad = sub 6). Item row field 0 = category (6 veg/fruit, 10 seafood, 4 material),
   field 12 bits 24-29 = which cooking methods the ingredient allows.
 
+## Areas and the sea crossing
+- Area record 0x802edf70[n]; stage file number is not the area index (0x802afa50): index 0 = Area00, 1 = Area01 (Eastern
+  Beach), 4 = Area04 (Rocky Shoreline), 6 = Area12 (Mountain Path). STGBOX / LDBOX / MAPSTART_<nn> use the FILE number.
+- Chapter step 200 FUN_80190ca8: scenes 0400, 0401, then Aidan at CHR_01, Lucy at CHR_02. Step 201 FUN_8019030c with row
+  0x802db7f8: guide goes along ROOTMOVE_00, beckons (motion 0x26), only area 1's exit is open; others: TextLink 1 #300.
+- Character/chr_mot_12.bin set 1 = Lucy, same clip numbers as Aidan's set 0.
+- MG_IkadaTrunk (class ctor 800b22b4): physics and addresses in the head of source/cross.c. Entries: 0 camera, 1 water TPL,
+  2 / 3 sea bed, 4 / 5 far shore, 6 / 7 raft, 8 / 9 paddle, 10 Aidan's motions, 13 Hobo's, 14-16 fish, 17 / 18 bag, 19 effects.
+- Minigame sounds and music go through FUN_800a0e34(minigame id, sound id): id 0xfb = the minigame's music, 0xfc-0x1d4 depend
+  on the minigame. brsar index out. Look sounds up there, not by counting from another minigame's id.
+
 ## Dead ends (checked: NOT what they first looked like - don't re-trace)
+- MG_IkadaLake (0x11) = the later crossing with crocodiles, MG_IkadaEscape (0x12) = the escape; the first crossing is 0x10.
 - FUN_800ca758(mgr 0x9c0c, hours, fire id): campfire FUEL add (+0x8dc, cap 48 h), not a clock jump.
 - FUN_8015525c: the shared camp-facility menu (campfire / water barrel / ...), cases by facility type byte +0x104c;
   items 0x141-0x144 (Plastic / Water / Glass bottles) there fill or use the WATER BARREL (+0xba0, cap 50,

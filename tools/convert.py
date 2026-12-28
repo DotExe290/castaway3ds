@@ -185,8 +185,8 @@ MM_CX, MM_CY, MM_R, MM_MASK, MM_FSCALE, MM_RIM = 254, 62, 58, 120, 1.75, 5  # to
 
 def hud_assets():
     """ui/hud.t3x (every status image, sprite = TPL image index) + ui/hud.lay ('CHUD': u32 n, n x {u32 image,
-    f32 cx, cy, hw, hh} from each element's resting key on the 640x480 canvas); ui/minimap.t3x (sprite 0 = area00
-    map 512x512, Game2D/area00.tpl loaded by FUN_8003a9a8) and ui/mmicons.t3x (Game2D/Cond2D.bin group 4, the
+    f32 cx, cy, hw, hh} from each element's resting key on the 640x480 canvas); ui/minimapNN.t3x (sprite 0 = area NN's
+    map 512x512, Game2D/areaNN.tpl loaded by FUN_8003a9a8) and ui/mmicons.t3x (Game2D/Cond2D.bin group 4, the
     CysMiniMap layout: sprite 0 = player marker COM_MAP_ICON_M) and ui/mmmask.t3x (sand with a round hole)."""
     import cae
     d = read("Game2D/ENG/Game2D.bin")
@@ -212,14 +212,14 @@ def hud_assets():
     open(os.path.join(OUT, "ui", "hud.lay"), "wb").write(lay)
     # minimap
     import mapart
-    m = next(tpl.images(read("Game2D/area00.tpl")))
     s = read("select/select_ENG.bin")
     scene = wiiarc.parse(s, wiiarc.parse(s)[1][1])
     beach = list(tpl.images(s, wiiarc.parse(s, scene[0][1])[0][1]))  # title beach textures (names in its ZMB)
     pick = lambda i: (beach[i][0], beach[i][1], beach[i][3])
     textures = {"sand": pick(6), "grass": pick(7), "rock": pick(3), "water": pick(53)}  # l07_sd01, grass01_01, rock02_01, wat03_00
-    m = (m[0], m[1], m[2], mapart.detailed_map(m[0], m[1], m[3], textures))
-    sheet("minimap", [m], "rgb565")
+    for n in AREAS:
+        m = next(tpl.images(read("Game2D/" + os.path.basename(stage_file(n)).lower().replace(".bin", ".tpl"))))
+        sheet("minimap%02d" % n, [(m[0], m[1], m[2], mapart.detailed_map(m[0], m[1], m[3], textures))], "rgb565")
     cd = read("Game2D/Cond2D.bin")
     top = wiiarc.parse(cd)
     cg = wiiarc.parse(cd, top[0][1]) if (cd[top[0][1]:top[0][1] + 4] == b"WII\0" and len(top) <= 2) else top
@@ -314,6 +314,7 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              "rain01": "WEATHER_RAIN01", "rain02": "WEATHER_RAIN02",
              # fire starting: G02 = MG_Hiokosi (hand drill), G03 = MG_HiokosiTool (bow drill)
              "fire_stick_a": "G02_FIRE_STICK_A", "fire_stick_b": "G02_FIRE_STICK_B", "fire_flare": "G02_FIRE_FLARE_UP",
+             "raft_row": "G17_IKADA_KOGI", "raft_hit": "G17_IKADA_DANGER", "raft_sea": "G17_WAVES_FISH",  # sea crossing (FUN_800a0e34, minigame 0x10)
              "fire_fast": "G02_FIRE_FAST", "fire_take": "G02_FIRE_TAKE",
              "bow_push": "G03_FIRE_BOW_PUSH", "bow_pull": "G03_FIRE_BOW_PULL", "bow_flare": "G03_FIRE_FLARE_UP",
              "bow_fast": "G03_FIRE_FAST", "bow_take": "G03_FIRE_TAKE",
@@ -325,7 +326,7 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              "carp_saw_up": "G10_NOKO_UP", "carp_saw_down": "G10_NOKO_DOWN", "carp_drop": "G10_SOZAI_DOWN02",
              "carp_hit": "G10_HIT01", "carp_hit_end": "G10_HIT_FINISH", "carp_tie": "G10_THROUGH01"}
 # Aidan's item lines, Text/ENG/TextLink.bin section 1 by index: bag full, can't eat raw, empty bottle
-ITEM_MESSAGES = (65, 73, 74, 55, 136, 0xa4, 0x9b, 0xa5)  # + "It's too cold to sleep." (bed, fire out)
+ITEM_MESSAGES = (65, 73, 74, 55, 136, 0xa4, 0x9b, 0xa5, 300)  # + "It's too cold to sleep." (bed, fire out)
 CLIMB_CLIPS = {# ledges by height (root trans keys): up 10 = 3, up 20 = 5, down 10 = 4, down 20 = 6
                "ledge_up": 3, "ledge_up_high": 5, "ledge_down": 4, "climb_drop": 6,
                # wall: motions the movement dispatcher FUN_8004e66c groups for states 29 / 27: grab (12), the two
@@ -341,7 +342,7 @@ ZL_TUTORIAL = 6  # first-person view + Hobo coconut, shown after scene 0002 (ref
 # Wii button icons in the game text -> the 3DS controls this port maps them to
 TUTORIAL_BUTTONS = {"#ba": "A", "#bj": "the Circle Pad", "#bd": "ZL", "#bg": "START", "#bk": "the C-Stick",
                     "#bl": "the Circle Pad"}
-BGM_SOUNDS = {"b_title": "B_TITLE", "b_search": "B_M01_SEARCH", "b_menu01": "B_MENU01", "b_fire01": "B_M02_FIRE01", "b_fire02": "B_M03_FIRE02", "b_cook20": "B_M20_COOKING", "b_cook22": "B_M22_COOKING", "b_carp": "B_M10_DAIKU01"}  # title, dig minigame, pause menu
+BGM_SOUNDS = {"b_title": "B_TITLE", "b_search": "B_M01_SEARCH", "b_menu01": "B_MENU01", "b_fire01": "B_M02_FIRE01", "b_fire02": "B_M03_FIRE02", "b_cook20": "B_M20_COOKING", "b_cook22": "B_M22_COOKING", "b_carp": "B_M10_DAIKU01", "b_paddle": "B_M17_PADDLE"}  # title, dig minigame, pause menu
 
 def audio():
     """lib_ENG.brsar: every sound is an RSEQ. UI clips are one note on one instrument, so the instrument's DSP-ADPCM
@@ -391,6 +392,76 @@ def audio():
             f.write(b"CPCM" + struct.pack("<IIHHI", len(pcm), rseq.OUT_RATE, 2, 1, loop or 0) + pcm.tobytes())
         print("bgm %s: %.1f s, loop %s" % (name, len(pcm) / rseq.OUT_RATE, loop))
 
+AREAS = (0, 4)  # converted areas by index (0 Aidan's Island, 4 Rocky Shoreline)
+AREA = "area%02d"
+
+def stage_file(n):
+    """Stage archive of area index n (index -> file number table 0x802afa50)."""
+    import dol
+    return "Stage/Area%02d.bin" % dol.Dol(os.path.join(SRC, "..", "sys", "main.dol")).u32(0x802afa50, n + 1)[n]
+
+def area_objects(n):
+    """{object name: model entry}, entries between a model and its TPL. Area record 0x802edf70[n]: +0x1c first object
+    entry, +0x20 object count, +0x24 0x44-byte records, +8 name."""
+    import dol
+    d = dol.Dol(os.path.join(SRC, "..", "sys", "main.dol"))
+    r = d.u32(d.u32(0x802edf70 + 4 * n)[0], 10)
+    return ({d.cstr(d.u32(r[9] + k * 0x44 + 8)[0]): r[7] + k for k in range(r[8])} if n else STAGE_OBJECTS), r[8]
+
+def convert_area(n):
+    """romfs:/stage/areaNN*: the stage, sea, collision, climb zones, spawn, event boxes, objects and items of area n."""
+    a = read(stage_file(n)); e = wiiarc.parse(a)
+    nv, nb, tex = zmb.convert(a[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "stage", AREA % n + ".cmsh"))
+    print(AREA % n + " chunks: %d -> %d batches" % chunk_cmsh(os.path.join(OUT, "stage", AREA % n + ".cmsh")))
+    nt = tpl_to_t3x(a, e[1][1], os.path.join(OUT, "stage", AREA % n))
+    # Free-running texture flipbooks of the stage materials (channel 0 with keys, FUN_801ccee8), e.g. the beach
+    # whitewash (material 35: textures 20-31, a frame every 4 ticks at 60/s). 'CTAN', u32 n; n x {u32 frames,
+    # u32 tex[frames], u32 end_tick[frames]}: the batch drawn with tex[0] shows tex[i] until end_tick[i].
+    zs = zmb.Zmb(a[e[0][1]:e[0][1] + e[0][2]])
+    flips = [(fr, keys) for ch, fr, keys in zs.mat_anim.values() if ch == 0 and len(fr) > 1 and len(keys) == len(fr)]
+    with open(os.path.join(OUT, "stage", AREA % n + ".tanm"), "wb") as f:
+        f.write(b"CTAN" + struct.pack("<I", len(flips)))
+        for fr, keys in flips:
+            f.write(struct.pack("<I%dI%dI" % (len(fr), len(fr)), len(fr), *fr, *keys))
+    print(AREA % n + ": %d tris, %d batches, %d textures" % (nv // 3, nb, nt))
+    # stage entry 3 + TPL entry 4: sea-surface layers (ZDRAW_zat*, animated wave/sun textures), first sub-model of
+    # stage init FUN_80036014; exported as a rigid model so its texture animation runs
+    zmb.convert_skinned(a[e[3][1]:e[3][1] + e[3][2]], os.path.join(OUT, "stage", AREA % n + "_sea.cskn"))
+    tpl_to_t3x(a, e[4][1], os.path.join(OUT, "stage", AREA % n + "_sea"))
+    # entry 2 = stage layout (stage init FUN_80036014 -> FUN_80066b94): COL_base ground + CHR_/OBJSET_/LIGS markers
+    layout = a[e[2][1]:e[2][1] + e[2][2]]
+    lz = zmb.Zmb(layout)
+    ground = next(nm for nm in lz.node_index if nm.startswith("COL_b"))  # COL_base01 / COL_beach04
+    cv, _, _ = zmb.convert(layout, os.path.join(OUT, "stage", AREA % n + "_col.cmsh"), only_node=ground)
+    # Ground attribute per collision batch (zmb.convert batches by material id, sorted): the COL_base material ids are
+    # surface codes (beach sand 9, grass 4, ...); 'CATR', u32 n, u32 attr[n] in batch order. Footsteps use them.
+    lzc = zmb.Zmb(layout)
+    attrs = sorted({mat for ni, mat, _ in lzc.corners() if lzc.node_name(lzc.nodes[ni]) == ground})
+    with open(os.path.join(OUT, "stage", AREA % n + "_col.atr"), "wb") as f:
+        f.write(b"CATR" + struct.pack("<I%dI" % len(attrs), len(attrs), *attrs))
+    lz = zmb.Zmb(layout)
+    world = lz.world_matrices()
+    chr0 = world[lz.node_index["CHR_00" if n == 0 else "CHR_01"]]  # chapter step 0x71 = 1: CHR_01
+    # 'CSPN': f32 x, y, z, yaw. Yaw of the marker's +Z axis (column 2 of its rotation).
+    import math
+    with open(os.path.join(OUT, "stage", AREA % n + "_spawn.bin"), "wb") as f:
+        f.write(b"CSPN" + struct.pack("<4f", chr0[0][3], chr0[1][3], chr0[2][3], math.atan2(chr0[0][2], chr0[2][2])))
+    print(AREA % n + " collision: %d tris; spawn %s" % (cv // 3, [round(chr0[r][3], 1) for r in range(3)]))
+    # Climb zones: the layout's UPDNBOX_ boxes (scalable walls), 'CCLB', u32 n, n x {f32 min[3], max[3]} world space
+    boxes = {}
+    for ni, _, tri in lz.corners():
+        nm = lz.node_name(lz.nodes[ni])
+        if nm.startswith("UPDNBOX_"):
+            for v in tri:
+                q = zmb.xform(world[ni], v[2]); bx = boxes.setdefault(nm, [list(q), list(q)])
+                for c in range(3): bx[0][c] = min(bx[0][c], q[c]); bx[1][c] = max(bx[1][c], q[c])
+    with open(os.path.join(OUT, "stage", AREA % n + "_climb.bin"), "wb") as f:
+        f.write(b"CCLB" + struct.pack("<I", len(boxes)) + b"".join(struct.pack("<6f", *b[0], *b[1]) for b in boxes.values()))
+    print(AREA % n, "objects: %d tris, %d batches" % stage_objects(a, e, lz, world, n))
+    print(AREA % n, "items placed/kinds:", stage_items(a, e, lz, world, n), "days:", item_days(n))
+    if n == 4: print("Lucy's way:", lucy_route(n), "points")
+    print(AREA % n, "event boxes:", evboxes(n), "sea scroll:", len(sea_uv_scroll(n)))
+
 def main():
     for sub in ("ui", "stage", "chr", "anim", "snd"):
         os.makedirs(os.path.join(OUT, sub), exist_ok=True)
@@ -403,9 +474,7 @@ def main():
     print("no-climb zones:", noclimb_zones())
     print("pointing names:", pointing_names())
     print("pushable log:", stage_log())
-    print("sea texture scroll:", sea_uv_scroll())
     print("dig spots / art:", dig_assets())
-    print("event boxes:", evboxes())
     print("camp props:", camp_objects())
     print("fire starting art:", fire_assets())
     print("fire starting 3D scene:", fire_models())
@@ -413,69 +482,28 @@ def main():
     sky()
     print("hud images/elements:", hud_assets())
     print("pause layouts/recipes:", pause_assets())
-    print("item days / suitcase raft stages:", item_days(), raft_data())
+    print("suitcase raft stages:", raft_data())
     print("cutting board:", cook00_assets())
     print("grilling:", cook01_assets())
     print("carpentry:", carp_assets())
+    print("sea crossing:", cross_assets())
     print("font glyphs:", font_assets())
     print("konami logo:", konami_logo())
     audio()
 
-    a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
-    nv, nb, tex = zmb.convert(a[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "stage", "area00.cmsh"))
-    print("area00 chunks: %d -> %d batches" % chunk_cmsh(os.path.join(OUT, "stage", "area00.cmsh")))
-    nt = tpl_to_t3x(a, e[1][1], os.path.join(OUT, "stage", "area00"))
-    # Free-running texture flipbooks of the stage materials (channel 0 with keys, FUN_801ccee8), e.g. the beach
-    # whitewash (material 35: textures 20-31, a frame every 4 ticks at 60/s). 'CTAN', u32 n; n x {u32 frames,
-    # u32 tex[frames], u32 end_tick[frames]}: the batch drawn with tex[0] shows tex[i] until end_tick[i].
-    zs = zmb.Zmb(a[e[0][1]:e[0][1] + e[0][2]])
-    flips = [(fr, keys) for ch, fr, keys in zs.mat_anim.values() if ch == 0 and len(fr) > 1 and len(keys) == len(fr)]
-    with open(os.path.join(OUT, "stage", "area00.tanm"), "wb") as f:
-        f.write(b"CTAN" + struct.pack("<I", len(flips)))
-        for fr, keys in flips:
-            f.write(struct.pack("<I%dI%dI" % (len(fr), len(fr)), len(fr), *fr, *keys))
-    print("area00: %d tris, %d batches, %d textures" % (nv // 3, nb, nt))
-    # stage entry 3 + TPL entry 4: sea-surface layers (ZDRAW_zat*, animated wave/sun textures), first sub-model of
-    # stage init FUN_80036014; exported as a rigid model so its texture animation runs
-    zmb.convert_skinned(a[e[3][1]:e[3][1] + e[3][2]], os.path.join(OUT, "stage", "area00_sea.cskn"))
-    tpl_to_t3x(a, e[4][1], os.path.join(OUT, "stage", "area00_sea"))
-    # entry 2 = stage layout (stage init FUN_80036014 -> FUN_80066b94): COL_base ground + CHR_/OBJSET_/LIGS markers
-    layout = a[e[2][1]:e[2][1] + e[2][2]]
-    cv, _, _ = zmb.convert(layout, os.path.join(OUT, "stage", "area00_col.cmsh"), only_node="COL_base01")
-    # Ground attribute per collision batch (zmb.convert batches by material id, sorted): the COL_base material ids are
-    # surface codes (beach sand 9, grass 4, ...); 'CATR', u32 n, u32 attr[n] in batch order. Footsteps use them.
-    lzc = zmb.Zmb(layout)
-    attrs = sorted({mat for ni, mat, _ in lzc.corners() if lzc.node_name(lzc.nodes[ni]) == "COL_base01"})
-    with open(os.path.join(OUT, "stage", "area00_col.atr"), "wb") as f:
-        f.write(b"CATR" + struct.pack("<I%dI" % len(attrs), len(attrs), *attrs))
-    lz = zmb.Zmb(layout)
-    world = lz.world_matrices()
-    chr0 = world[lz.node_index["CHR_00"]]
-    # 'CSPN': f32 x, y, z, yaw. Yaw of the marker's +Z axis (column 2 of its rotation).
-    import math
-    with open(os.path.join(OUT, "stage", "area00_spawn.bin"), "wb") as f:
-        f.write(b"CSPN" + struct.pack("<4f", chr0[0][3], chr0[1][3], chr0[2][3], math.atan2(chr0[0][2], chr0[2][2])))
-    print("area00 collision: %d tris; CHR_00 spawn %s" % (cv // 3, [round(chr0[r][3], 1) for r in range(3)]))
-    # Climb zones: the layout's UPDNBOX_ boxes (scalable walls), 'CCLB', u32 n, n x {f32 min[3], max[3]} world space
-    boxes = {}
-    for ni, _, tri in lz.corners():
-        nm = lz.node_name(lz.nodes[ni])
-        if nm.startswith("UPDNBOX_"):
-            for v in tri:
-                q = zmb.xform(world[ni], v[2]); bx = boxes.setdefault(nm, [list(q), list(q)])
-                for c in range(3): bx[0][c] = min(bx[0][c], q[c]); bx[1][c] = max(bx[1][c], q[c])
-    with open(os.path.join(OUT, "stage", "area00_climb.bin"), "wb") as f:
-        f.write(b"CCLB" + struct.pack("<I", len(boxes)) + b"".join(struct.pack("<6f", *b[0], *b[1]) for b in boxes.values()))
+    for n in AREAS: convert_area(n)
     # Aidan's climbing motions, Character/chr_mot_12.bin set 0 (picked by root motion, the player state's motion ids
     # are not traced): 37 one step up the wall, 3 pull up over the top, 6 drop down from a ledge
     m12 = read("Character/chr_mot_12.bin"); m12s = wiiarc.parse(m12, wiiarc.parse(m12)[0][1])
     for name, i in CLIMB_CLIPS.items():
         zab.convert(m12[m12s[i][1]:m12s[i][1] + m12s[i][2]], os.path.join(OUT, "anim", name + ".canm"))
-    print("area00 trees/shadows: %d tris, %d batches" % stage_objects(a, e, lz, world))
-    print("area00 items placed/kinds:", stage_items(a, e, lz, world))
     c = read("Character/chr.bin"); e = wiiarc.parse(c)
     print("chr01 verts/tris/bones:", zmb.convert_skinned(c[e[0][1]:e[0][1] + e[0][2]], os.path.join(OUT, "chr", "chr01.cskn"), switch=CHR01_BAG),
           "textures:", tpl_to_t3x(c, e[1][1], os.path.join(OUT, "chr", "chr01"), character=True))
+
+    ms = wiiarc.parse(m12, wiiarc.parse(m12)[1][1])  # set 1 = Lucy, the same clip numbers: stand, run, beckon (motion 0x26)
+    for i in (0, 1, 39):
+        zab.convert(m12[ms[i][1]:ms[i][1] + ms[i][2]], os.path.join(OUT, "anim", "lucy_%02d.canm" % i))
 
     blob_shadow()
 
@@ -508,7 +536,7 @@ def main():
         zab.convert(p[pet[i][1]:pet[i][1] + pet[i][2]], os.path.join(OUT, "anim", "hobo_%02d.canm" % i))
 
     import scene
-    for sid in OPENING_SCENES + INGAME_SCENES + COOK_SCENES:
+    for sid in OPENING_SCENES + INGAME_SCENES + AREA4_SCENES + COOK_SCENES:
         print("scene", sid, "cuts/models/sounds:",
               scene.convert(sid, os.path.join(SRC, "Scene", "ENG"), os.path.join(OUT, "scene", sid), tpl_to_t3x))
 
@@ -740,20 +768,20 @@ def pause_assets():
         f.write("\n".join(w.replace("\n", "|") for w in words) + "\n")
     return {n: len(g) for n, g in PAUSE_SCREENS.items()}, RECIPE_COUNT, len(icons)
 
-def item_days():
+def item_days(n=0):
     """romfs:/item/area00_days.bin: per record of area00.bin u8 {days until it first appears (+0x10), days until it
     comes back once taken (+0x12, 0 = never)} (FUN_800c7324, FUN_800788c8, daily FUN_800c42f4)."""
     import dol
     d = dol.Dol(os.path.join(ROOT, "original_assets", "extracted", "DATA", "sys", "main.dol"))
-    count, lst = d.u32(DOL_AREA_EVENTS, 2)
+    count, lst = d.u32(DOL_AREA_EVENTS + 16 * n, 2)
     out = bytearray()
     for r in range(count >> 24):
         rec = d.read(lst + r * 0x18, 0x18)
         if struct.unpack_from(">I", rec, 0xc)[0] <= ITEM_EVENT_SPECIAL: out += bytes((rec[0x10], rec[0x12]))
-    n = struct.unpack_from("<I", open(os.path.join(OUT, "item", "area00.bin"), "rb").read(), 4)[0]
-    assert len(out) == 2 * n, "area00.bin skipped a record"
-    open(os.path.join(OUT, "item", "area00_days.bin"), "wb").write(out)
-    return n
+    c = struct.unpack_from("<I", open(os.path.join(OUT, "item", AREA % n + ".bin"), "rb").read(), 4)[0]
+    assert len(out) == 2 * c, "area00.bin skipped a record"
+    open(os.path.join(OUT, "item", AREA % n + "_days.bin"), "wb").write(out)
+    return c
 
 PROJECTS, SUITCASE_RAFT = 0x802b0188, 10  # building projects: 0x68 B each, u8 stages, then per stage {u32 list, ..} (0xc)
 
@@ -878,7 +906,7 @@ def item_names(section=5):
         out.append(b[so:b.index(b"\0", so)].decode("latin1"))
     return out
 
-def stage_items(a, e, lz, world):
+def stage_items(a, e, lz, world, n=0):
     """Area 0 pick-ups -> romfs:/item/k<kind>.cmsh (+ textures), romfs:/item/area00.bin, romfs:/item/names.txt.
     'CITM', u32 n; n x { u16 kind, u8 on_object, u8 pad, f32 x, y, z, lift } (LE); lift = rest height above ground.
     Ground items sit on their RANDOMOBJSET_ marker lifted by 0.9 x the model's half height (FUN_80070338, type 3:
@@ -886,7 +914,7 @@ def stage_items(a, e, lz, world):
     Items hung on objects (coconuts on palms) take the world position of the object's OBJ_<n> node."""
     import dol, re
     d = dol.Dol(os.path.join(ROOT, "original_assets", "extracted", "DATA", "sys", "main.dol"))
-    count, lst = d.u32(DOL_AREA_EVENTS, 2)
+    count, lst = d.u32(DOL_AREA_EVENTS + 16 * n, 2)
     count >>= 24
     ib = read("item/item.bin"); ie = wiiarc.parse(ib)
     by_tex = {}
@@ -895,7 +923,7 @@ def stage_items(a, e, lz, world):
         if zm.textures:
             by_tex.setdefault(zm.textures[0].lower()[:5], i)  # "G_041.tga" / "C_001_01.tga" -> "g_041"
     os.makedirs(os.path.join(OUT, "item"), exist_ok=True)
-    rand = {int(m.group(1)): world[lz.node_index[n]] for n in lz.node_index for m in [re.match(r"RANDOMOBJSET_(\d+)$", n)] if m}
+    rand = {int(m.group(1)): world[lz.node_index[nn]] for nn in lz.node_index for m in [re.match(r"RANDOMOBJSET_(\d+)$", nn)] if m}
     models, recs = {}, []
     for r in range(count):
         rec = d.read(lst + r * 0x18, 0x18)
@@ -922,14 +950,15 @@ def stage_items(a, e, lz, world):
             nm = d.cstr(name_p)                       # "<object>_<instance>_<OBJ n>", e.g. yashi01_01_02
             obj, node = nm.rsplit("_", 1)
             inst = world[lz.node_index["OBJSET_" + obj]]
-            k = STAGE_OBJECTS[obj.rsplit("_", 1)[0]]
+            k = area_objects(n)[0][obj.rsplit("_", 1)[0]]
             zm = zmb.Zmb(a[e[k][1]:e[k][1] + e[k][2]])
             mw = zm.world_matrices()[zm.node_index["OBJ_" + node]]
             wm = zmb.mat_mul(inst, mw)
             pos = (wm[0][3], wm[1][3], wm[2][3])
         recs.append(struct.pack("<HBx4f", kind, idx < 0, *pos, 0.9 * models[kind]))
-    with open(os.path.join(OUT, "item", "area00.bin"), "wb") as f:
+    with open(os.path.join(OUT, "item", AREA % n + ".bin"), "wb") as f:
         f.write(b"CITM" + struct.pack("<I", len(recs)) + b"".join(recs))
+    if n: return len(recs), sorted(models)  # the texts below are not per area
     with open(os.path.join(OUT, "item", "names.txt"), "w", encoding="latin1") as f:
         f.write("\n".join(item_names()) + "\n")
     lines = item_names(1)
@@ -1006,14 +1035,15 @@ def chunk_cmsh(path, cells=CHUNK_CELLS):
         f.write(b"CBOX" + struct.pack("<I", len(boxes)) + b"".join(boxes))
     return nb, len(out_b)
 
-def stage_objects(a, e, lz, world):
+def stage_objects(a, e, lz, world, n=0):
     """Bake every placed OBJSET instance into romfs:/stage/area00_obj.cmsh (+ area00_obj_NN.t3x), same CMSH layout as
     zmb.convert: each object model's geometry posed by its marker's world matrix, batched per (model, material)."""
     import re
+    objs, cnt = area_objects(n)
     models, inst = {}, {}
     for nb in lz.nodes:
         m = re.match(r"OBJSET_(.+)_\d+$", lz.node_name(nb))
-        if m and m.group(1) in STAGE_OBJECTS:
+        if m and m.group(1) in objs:
             inst.setdefault(m.group(1), []).append(world[lz.node_index[lz.node_name(nb)]])
     names, batches, verts, ntex, cols = [], [], bytearray(), 0, []
     # sun-following shadows: skinned model + ZAB + instance matrices ('CINS', u32 n, n x f32[12] rows of the 3x4)
@@ -1021,22 +1051,22 @@ def stage_objects(a, e, lz, world):
         m = re.match(r"OBJSET_(.+)_\d+$", lz.node_name(nb))
         if m and m.group(1) in SUN_SHADOWS:
             inst.setdefault(m.group(1), []).append(world[lz.node_index[lz.node_name(nb)]])
-    for name, (k, za) in SUN_SHADOWS.items():
+    for name, (k, za) in SUN_SHADOWS.items() if n == 0 else ():
         base = os.path.join(OUT, "stage", "shd_" + name)
         zmb.convert_skinned(a[e[k][1]:e[k][1] + e[k][2]], base + ".cskn")
-        tpl_to_t3x(a, e[k + 28][1], base)
+        tpl_to_t3x(a, e[k + cnt][1], base)
         zab.convert(a[e[za][1]:e[za][1] + e[za][2]], os.path.join(OUT, "anim", "shd_" + name + ".canm"))
         with open(base + ".bin", "wb") as f:
             f.write(b"CINS" + struct.pack("<I", len(inst.get(name, []))))
             for w in inst.get(name, []):
                 f.write(struct.pack("<12f", *[w[r][c] for r in range(3) for c in range(4)]))
-    for name in WALKTHROUGH_BUSHES:  # drawn and swayed one by one (source/bush.c), no hull
-        k = STAGE_OBJECTS[name]
+    for name in (b for b in WALKTHROUGH_BUSHES if b in objs):  # drawn and swayed one by one (source/bush.c), no hull
+        k = objs[name]
         zm = zmb.Zmb(a[e[k][1]:e[k][1] + e[k][2]]); mw = zm.world_matrices()
         hull = [zmb.xform(mw[ni], v[2]) for ni, mat, tri in zm.corners() if zm.node_name(zm.nodes[ni]).startswith("OBJCOL_") for v in tri]
-        base = os.path.join(OUT, "stage", "bush_" + name)
+        base = os.path.join(OUT, "stage", AREA % n + "_bush_" + name)
         zmb.convert_skinned(a[e[k][1]:e[k][1] + e[k][2]], base + ".cskn", skip=("OBJCOL_", "OBJLINE_", "POINTINGBOX"))
-        tpl_to_t3x(a, e[k + 28][1], base)
+        tpl_to_t3x(a, e[k + cnt][1], base)
         with open(base + ".bin", "wb") as f:  # 'CBSH', u32 n, n x {f32 world[12], f32 touch radius (the hull's)}
             f.write(b"CBSH" + struct.pack("<I", len(inst.get(name, []))))
             for w in inst.get(name, []):
@@ -1044,8 +1074,8 @@ def stage_objects(a, e, lz, world):
                 cx, cz = sum(q[0] for q in pts) / len(pts), sum(q[2] for q in pts) / len(pts)
                 r = max(((q[0] - cx) ** 2 + (q[2] - cz) ** 2) ** 0.5 for q in pts)
                 f.write(struct.pack("<13f", *[w[rr][c] for rr in range(3) for c in range(4)], r))
-    for name in sorted(n for n in inst if n in STAGE_OBJECTS and n not in WALKTHROUGH_BUSHES):
-        k = STAGE_OBJECTS[name]
+    for name in sorted(nm for nm in inst if nm in objs and nm not in WALKTHROUGH_BUSHES):
+        k = objs[name]
         zm = zmb.Zmb(a[e[k][1]:e[k][1] + e[k][2]])
         mw = zm.world_matrices()
         by_mat, hull = {}, []
@@ -1072,22 +1102,23 @@ def stage_objects(a, e, lz, world):
                 r *= BUSH_HULL_SCALE
             cols.append(struct.pack("<5f", cx, cz, r, min(p[1] for p in pts), max(p[1] for p in pts)))
         names += zm.textures
-        assert tpl_to_t3x(a, e[k + 28][1], os.path.join(OUT, "stage", "area00_obj"), start=ntex) == len(zm.textures), name
+        assert tpl_to_t3x(a, e[k + cnt][1], os.path.join(OUT, "stage", AREA % n + "_obj"), start=ntex) == len(zm.textures), name
         ntex += len(zm.textures)
-    with open(os.path.join(OUT, "stage", "area00_obj.cmsh"), "wb") as f:
+    with open(os.path.join(OUT, "stage", AREA % n + "_obj.cmsh"), "wb") as f:
         f.write(zmb.OUT_MAGIC + struct.pack("<III", 1, ntex, len(batches)))
-        for n in names:
-            f.write(n.encode("ascii", "replace")[:31].ljust(32, b"\0"))
+        for nm in names:
+            f.write(nm.encode("ascii", "replace")[:31].ljust(32, b"\0"))
         f.write(b"".join(batches) + verts)
-    print("area00_obj chunks: %d -> %d batches" % chunk_cmsh(os.path.join(OUT, "stage", "area00_obj.cmsh")))
+    print(AREA % n, "obj chunks: %d -> %d batches" % chunk_cmsh(os.path.join(OUT, "stage", AREA % n + "_obj.cmsh")))
     # 'COLC', u32 n, n x {f32 x, z, radius, y_min, y_max}: the placed objects' OBJCOL_ hulls as cylinders.
     # shortcut: the Wii resolves against the hull triangles (collision code not traced); a cylinder fits trunks.
-    with open(os.path.join(OUT, "stage", "area00_objcol.bin"), "wb") as f:
+    with open(os.path.join(OUT, "stage", AREA % n + "_objcol.bin"), "wb") as f:
         f.write(b"COLC" + struct.pack("<I", len(cols)) + b"".join(cols))
     return len(verts) // zmb.VERT.size // 3, len(batches)
 
 # Story chapter 0 step 0, mode 0 (FUN_801922b0): 7100-7105 on the ship, then Area00 whose event 0 plays 0000.
 # In-game story scenes (chapter 0 steps, FUN_8018cab4): 0004 camp spot, 0010 log falls, 0005 nightfall, 0006 campfire
+AREA4_SCENES = ["0400", "0401"]  # chapter step 200 (FUN_80190ca8): landing on the Rocky Shoreline, meeting Lucy
 INGAME_SCENES = ["0004", "0010", "0005", "0006", "0007", "0008", "0009"]  # 0007: the suitcase on the beach (step 7),
 # 0008 / 0009: at the finished raft by night / by day
 # Eating after cooking (FUN_8018e4dc): scene "<area><n>C" with n = {5, 4, 3, 2, 1}[stars - 1] (r2-0x4bbc), +10 with
@@ -1194,12 +1225,12 @@ def stage_log():
         f.write(b"CLOG" + struct.pack("<12f", *[m[r][c] for r in range(3) for c in range(4)]))
     return [round(m[r][3], 1) for r in range(3)]
 
-def sea_uv_scroll():
+def sea_uv_scroll(n=0):
     """romfs:/stage/area00_sea.uvs: per sea batch (convert_skinned order = sorted material ids, sub-passes 1000+) the
     material texture scroll the Wii applies in FUN_801cc1a8: 'CUVS', u32 n; n x {f32 su, sv, u32 nkeys, 4 x {f32 t,
     u, v}}. su / sv (material +0x20 / +0x24) move the offset by speed x 60 Hz ticks each frame; a key table
     (+0x38 count, +0x3c pointer, 16-B keys {t s, u, v, flags}) loops over its time span and replaces the scroll."""
-    a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
+    a = read(stage_file(n)); e = wiiarc.parse(a)
     z = a[e[3][1]:e[3][1] + e[3][2]]
     zm = zmb.Zmb(z)
     u32 = lambda o: struct.unpack_from(">I", z, o)[0]
@@ -1217,7 +1248,7 @@ def sea_uv_scroll():
         keys += [(0.0, 0.0, 0.0)] * (4 - len(keys))
         return struct.pack("<2fI12f", su, sv, min(nk, 4), *[v for k in keys for v in k])
     mats = sorted({mat for _, mat, _ in zm.corners()})
-    with open(os.path.join(OUT, "stage", "area00_sea.uvs"), "wb") as f:
+    with open(os.path.join(OUT, "stage", AREA % n + "_sea.uvs"), "wb") as f:
         f.write(b"CUVS" + struct.pack("<I", len(mats)) + b"".join(mat_rec(m) for m in mats))
     return mats
 
@@ -1293,25 +1324,38 @@ def dig_assets():
         f.write(chr(12).join(p.replace("#ba", "A").replace("\n", "|") for p in pages) + "\n")
     return len(recs)
 
-def evboxes():
+def lucy_route(n):
+    """romfs:/stage/areaNN_route.bin: the layout's path ROOTMOVE_00 from the marker CHR_02 on (f32 x, y, z per point)."""
+    a = read(stage_file(n)); e = wiiarc.parse(a)
+    lz = zmb.Zmb(a[e[2][1]:e[2][1] + e[2][2]]); W = lz.world_matrices(); ix = lz.node_index["ROOTMOVE_00"]
+    left = {tuple(sum(W[ix][r][k] * c[2][k] for k in range(3)) + W[ix][r][3] for r in range(3))
+            for ni, _, tri in lz.corners() if ni == ix for c in tri}
+    at = [W[lz.node_index["CHR_02"]][r][3] for r in range(3)]; route = []
+    while left:  # its points in walking order: always the nearest next
+        at = min(left, key=lambda p: sum((p[k] - at[k]) ** 2 for k in range(3))); left.remove(at); route.append(at)
+    with open(os.path.join(OUT, "stage", AREA % n + "_route.bin"), "wb") as f:
+        for p in route: f.write(struct.pack("<3f", *p))
+    return len(route)
+
+def evboxes(n=0):
     """romfs:/stage/area00_evbox.bin: the stage layout's EVBOX_<id> trigger volumes (collision hits of attribute 4,
     type 2 of 0x802c2114, read by FUN_8006e588): 'CEVB', u32 n; n x {u32 id, f32 min[3], f32 max[3]} world-space
     bounds. Story steps test them by id (FUN_8018cab4: 104 scene 0001, 102 scene 0003, 103 scene 0004, 106 scene 0007);
-    000-002 lie on the camp's bed, fire and kitchen rock."""
+    STGBOX_<nn> (the ways out: first digit = the area they lead to) are stored as 1000 + nn. 000-002 lie on the camp's bed, fire and kitchen rock."""
     import numpy as np
-    a = read("Stage/Area00.bin"); e = wiiarc.parse(a)
+    a = read(stage_file(n)); e = wiiarc.parse(a)
     lz = zmb.Zmb(a[e[2][1]:e[2][1] + e[2][2]]); W = lz.world_matrices()
     box = {}
     for ni, mat, tri in lz.corners():
         nm = lz.node_name(lz.nodes[ni])
-        if not nm.startswith("EVBOX_"):
+        if not nm.startswith(("EVBOX_", "STGBOX_")):
             continue
         m = np.array(W[ni])
         for c in tri:
             p = m[:3, :3] @ np.array(c[2]) + m[:3, 3]
-            b = box.setdefault(ni, [p.copy(), p.copy(), int(nm[6:])])
+            b = box.setdefault(ni, [p.copy(), p.copy(), int(nm[6:]) if nm[0] == "E" else 1000 + int(nm[7:])])
             b[0] = np.minimum(b[0], p); b[1] = np.maximum(b[1], p)
-    with open(os.path.join(OUT, "stage", "area00_evbox.bin"), "wb") as f:
+    with open(os.path.join(OUT, "stage", AREA % n + "_evbox.bin"), "wb") as f:
         f.write(b"CEVB" + struct.pack("<I", len(box)))
         for lo, hi, ident in box.values():
             f.write(struct.pack("<I6f", ident, *lo, *hi))
@@ -1631,6 +1675,60 @@ def carp_assets():
     with open(os.path.join(OUT, "ui", "tut_carp.txt"), "w", encoding="latin1") as f:
         f.write("1. Touch the ring and hold.|2. Saw: rub back and forth.|3. Tie: pull the way the|arrow points.|4. Pegs: strike downward.\n")
     return len(job), len(ims)
+
+def cross_assets():
+    """Sea crossing on the suitcase raft (CMiniGameIkadaTrunk, minigame/MG_IkadaTrunk.bin; variant 0 of 0x802c52e8).
+    romfs:/mg/cross/: sea (bed and near shore), land (the goal's shore), fish + anim, raft, paddle, bag, aidan (without
+    the bag on his back, textures chr/chr01), row0-5.canm (stroke / hold / change side, for each side), hobo.canm,
+    water.cmsh (batch 0 the reflection picture, 1 the glints, additive), cross.bin (LE: camera eye[3], target[3], raft
+    nodes Dummy01 Aidan, 06 Hobo, 07 bag [3] each, s32 bone_Lwepon). ui/cross.t3x: 0 title, 1 "Paddle raft.", 2 "Get
+    back on course.", 3 gauge, 4 S, 5 G, 6 marker, 7 G_F_SUCCESS, 8 G_F_FAILED. ui/tut_cross.txt."""
+    out = os.path.join(OUT, "mg", "cross"); os.makedirs(out, exist_ok=True)
+    g = read("minigame/MG_IkadaTrunk.bin"); es = wiiarc.parse(g)
+    ent = lambda i: g[es[i][1]:es[i][1] + es[i][2]]
+    sub = lambda i, k: (lambda q: g[q[1]:q[1] + q[2]])(wiiarc.parse(g, es[i][1])[k])
+    for name, m, t in (("sea", 3, 2), ("land", 5, 4), ("fish", 15, 14), ("raft", 7, 6), ("paddle", 9, 8), ("bag", 18, 17)):
+        zmb.convert_skinned(ent(m), os.path.join(out, name + ".cskn"))
+        tpl_to_t3x(g, es[t][1], os.path.join(out, name))
+    zab.convert(sub(16, 0), os.path.join(out, "fish.canm")); zab.convert(sub(13, 0), os.path.join(out, "hobo.canm"))
+    for k in range(6): zab.convert(sub(10, k), os.path.join(out, "row%d.canm" % k))
+    c = read("Character/chr.bin"); ce = wiiarc.parse(c); body = c[ce[0][1]:ce[0][1] + ce[0][2]]
+    zmb.convert_skinned(body, os.path.join(out, "aidan.cskn"), switch=CHR01_BAG, skip=("chr_01_bag",))
+    # shortcut: the Wii ripples a 70 x 200 water grid (CMgIkadaWater); here a flat sheet with its pictures
+    tpl_to_t3x(g, es[1][1], os.path.join(out, "water"))
+    q = [(-1, -1), (-1, 1), (1, 1), (-1, -1), (1, 1), (1, -1)]
+    with open(os.path.join(out, "water.cmsh"), "wb") as f:
+        f.write(zmb.OUT_MAGIC + struct.pack("<III", 1, 3, 2) + b"".join((b"water%d.tga" % k).ljust(32, bytes(1)) for k in range(3)))
+        f.write(struct.pack("<III4s4s", 0, 0, 6, bytes([255] * 4), bytes([255, 255, 255, 0])))
+        f.write(struct.pack("<III4s4s", 2, 6, 6, bytes([255] * 4), bytes([255, 255, 255, 1])))
+        for tile in (None, 64.0):
+            for x, z in q:
+                x, z = x * 180.0, z * 160.0 - 60.0
+                u, v = ((x + 180) / 360, (z + 220) / 320) if tile is None else (x / tile, -z / tile)
+                f.write(zmb.VERT.pack(x, 0, z, u, v, 0, 1, 0, 255, 255, 255, 255))
+    pos = {}
+    for i in (0, 7):
+        z = zmb.Zmb(ent(i)); W = z.world_matrices()
+        pos.update({z.node_name(n): [W[j][r][3] for r in range(3)] for j, n in enumerate(z.nodes)})
+    with open(os.path.join(out, "cross.bin"), "wb") as f:
+        for n in ("Camera01", "ikadaCam.Target", "Dummy01", "Dummy06", "Dummy07"): f.write(struct.pack("<3f", *pos[n]))
+        f.write(struct.pack("<i", zmb.Zmb(body).node_index["bone_Lwepon"]))
+    l = read("minigame/ENG/MG_IkadaTrunk_lang.bin"); cm = read("minigame/eng/MG_common.bin")
+    def pic(b, *p):
+        o = 0
+        for i in p: o = wiiarc.parse(b, o)[i][1]
+        return next(tpl.images(b, o))
+    ims = [pic(l, 0, 0, 0, 0), pic(l, 1, 0, 0, 0), pic(l, 1, 1, 0, 0)] + [pic(l, 2, 0, 0, k) for k in range(4)] + [pic(cm, 4, k, 0, 0) for k in (2, 3)]
+    t3s = os.path.join(TMP, "cross.t3s")
+    with open(t3s, "w") as f:
+        f.write("--atlas -f rgba8888 -z auto --border edge\n")
+        for j, (w, h, fm, px) in enumerate(ims):
+            tpl.write_png(os.path.join(TMP, "cross_%02d.png" % j), w, h, px)
+            f.write("cross_%02d.png\n" % j)
+    tex3ds(["-i", t3s], os.path.join(OUT, "ui", "cross.t3x"))
+    with open(os.path.join(OUT, "ui", "tut_cross.txt"), "w", encoding="latin1") as f:  # MG_common's text, the swings as swipes
+        f.write("1. Swipe down the touch screen|to paddle the raft toward the|goal.|2. The left half paddles the left|oar, and the right half the right.\n")
+    return len(ims)
 
 # The camp's story props (Stage/Area00.bin model entries, TPL 28 later), in the order of romfs:/stage/camp.bin
 CAMP_OBJECTS = [("basebed", 20), ("basecamp", 21), ("baserock", 22), ("basefire", 23), ("campfirelig", 37),

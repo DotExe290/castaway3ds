@@ -85,15 +85,22 @@ bool climb_load(Skel *player)
 	    || !clip_load(&k_up[0], player, "romfs:/anim/ledge_up.canm") || !clip_load(&k_up[1], player, "romfs:/anim/ledge_up_high.canm")
 	    || !clip_load(&k_down[0], player, "romfs:/anim/ledge_down.canm") || !clip_load(&k_down[1], player, "romfs:/anim/climb_drop.canm"))
 		return false;
+	return true;
+}
+
+/* The current area's scalable walls; needs its ground loaded */
+void climb_boxes_load(void)
+{
+	nbox = nnocl = 0;
 	size_t n;
-	u8 *nf = read_file("romfs:/stage/area00_noclimb.bin", &n);
+	u8 *nf = read_file(area_file("_noclimb.bin"), &n); /* only Aidan's Island has one */
 	if (nf && n >= 8 && !memcmp(nf, "CNCL", 4)) {
 		u32 k; memcpy(&k, nf + 4, 4);
 		for (u32 i = 0; i < k && nnocl < 4 && 8 + (i + 1) * 24 <= n; i++) memcpy(nocl[nnocl++], nf + 8 + i * 24, 24);
 	}
 	free(nf);
-	u8 *f = read_file("romfs:/stage/area00_climb.bin", &n);
-	if (!f || n < 8 || memcmp(f, "CCLB", 4)) { free(f); return false; }
+	u8 *f = read_file(area_file("_climb.bin"), &n);
+	if (!f || n < 8 || memcmp(f, "CCLB", 4)) { free(f); return; }
 	u32 cnt;
 	memcpy(&cnt, f + 4, 4);
 	for (u32 i = 0; i < cnt && nbox < MAX_BOX && 8 + (i + 1) * 24 <= n; i++) {
@@ -114,7 +121,6 @@ bool climb_load(Skel *player)
 		}
 	}
 	free(f);
-	return true;
 }
 
 static int find_box(float px, float py, float pz, bool want_bottom)

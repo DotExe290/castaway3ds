@@ -1,5 +1,5 @@
 /* The small bushes (Stage/Area00.bin bush01 / bush02 and the bush-height minitree01-04 at their OBJSET markers; tools/convert.py stage_objects writes
- * romfs:/stage/bush_<name>.cskn + .bin {world[12], touch radius from the OBJCOL_ hull}). User request: Aidan walks
+ * romfs:/stage/areaNN_bush_<name>.cskn + .bin {world[12], touch radius from the OBJCOL_ hull}). User request: Aidan walks
  * through them; a bush he moves into rustles (PC_ACT_GRASS, the game's moving-through-grass sound) and sways.
  * shortcut: the stage has no bush sway animation (its ZABs are the island, the rolling log and the sun shadows), so the
  * sway (a damped tilt away from Aidan's step) is a 3DS presentation. */
@@ -24,11 +24,12 @@ bool bush_load(void)
 {
 	static const char *names[BUSH_KINDS] = { "bush01", "bush02", "minitree01", "minitree02", "minitree03", "minitree04" };
 	char p[64], t[64];
+	for (int k = 0; k < BUSH_KINDS; k++) { skel_free(mdl[k]); mdl[k] = NULL; free(bush[k]); bush[k] = NULL; nbush[k] = 0; } /* the last area's */
 	for (int k = 0; k < BUSH_KINDS; k++) {
-		snprintf(p, sizeof(p), "romfs:/stage/bush_%s.cskn", names[k]);
-		snprintf(t, sizeof(t), "romfs:/stage/bush_%s", names[k]);
+		snprintf(p, sizeof(p), "romfs:/stage/area%02d_bush_%s.cskn", area_now(), names[k]);
+		snprintf(t, sizeof(t), "romfs:/stage/area%02d_bush_%s", area_now(), names[k]);
 		if ((mdl[k] = skel_load(p, t))) { skel_pose(mdl[k], NULL, 0, false); skel_set_cull_box(mdl[k], 5.0f); } /* 5: room for the sway tilt (0.18 rad x ~25 tall) */
-		snprintf(p, sizeof(p), "romfs:/stage/bush_%s.bin", names[k]);
+		snprintf(p, sizeof(p), "romfs:/stage/area%02d_bush_%s.bin", area_now(), names[k]);
 		size_t n;
 		u8 *d = read_file(p, &n);
 		u32 c = 0;
@@ -39,7 +40,7 @@ bool bush_load(void)
 		}
 		free(d);
 	}
-	snd = sound_load("romfs:/snd/grass.cdsp");
+	if (!snd) snd = sound_load("romfs:/snd/grass.cdsp");
 	return true;
 }
 
