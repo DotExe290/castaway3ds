@@ -8,7 +8,7 @@ Outputs only what the vertical slice uses:
   romfs/anim/*.canm        player animations from the opening scene (Scene/ENG/0000.bin Model00)
   romfs/snd/*.cdsp         opening-scene DSP-ADPCM clips (Scene/ENG/0000.bin 0000Snd.bin)
 """
-import os, struct, subprocess, sys
+import os, re, struct, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wiiarc, tpl, zmb, zab
 
@@ -320,9 +320,12 @@ UI_SOUNDS = {"ui_ok": "UI_OK", "ui_cancel": "UI_CANCEL", "ui_select": "UI_SELECT
              "cut_ok": "G20_COOKING_CUT_OK", "cut_miss": "G20_COOKING_CUT_MISS",  # Cutting Board (ids 0x160 / 0x161)
              # Grilling (ids 0x162 fire loop, 0x163 catch, 0x164 reverse, 0x167 danger)
              "grill_fire": "G22_COOKING_FIRE01_LP", "grill_catch": "G22_COOKING_CATCH",
-             "grill_turn": "G22_COOKING_REVERSE", "grill_danger": "G22_COOKING_DANGER"}
+             "grill_turn": "G22_COOKING_REVERSE", "grill_danger": "G22_COOKING_DANGER",
+             # Carpentry (ids 0x138.. = G10_NOKO_UP ..)
+             "carp_saw_up": "G10_NOKO_UP", "carp_saw_down": "G10_NOKO_DOWN", "carp_drop": "G10_SOZAI_DOWN02",
+             "carp_hit": "G10_HIT01", "carp_hit_end": "G10_HIT_FINISH", "carp_tie": "G10_THROUGH01"}
 # Aidan's item lines, Text/ENG/TextLink.bin section 1 by index: bag full, can't eat raw, empty bottle
-ITEM_MESSAGES = (65, 73, 74, 55, 136)  # + "It's too cold to sleep." (bed, fire out)
+ITEM_MESSAGES = (65, 73, 74, 55, 136, 0xa4, 0x9b, 0xa5)  # + "It's too cold to sleep." (bed, fire out)
 CLIMB_CLIPS = {# ledges by height (root trans keys): up 10 = 3, up 20 = 5, down 10 = 4, down 20 = 6
                "ledge_up": 3, "ledge_up_high": 5, "ledge_down": 4, "climb_drop": 6,
                # wall: motions the movement dispatcher FUN_8004e66c groups for states 29 / 27: grab (12), the two
@@ -338,7 +341,7 @@ ZL_TUTORIAL = 6  # first-person view + Hobo coconut, shown after scene 0002 (ref
 # Wii button icons in the game text -> the 3DS controls this port maps them to
 TUTORIAL_BUTTONS = {"#ba": "A", "#bj": "the Circle Pad", "#bd": "ZL", "#bg": "START", "#bk": "the C-Stick",
                     "#bl": "the Circle Pad"}
-BGM_SOUNDS = {"b_title": "B_TITLE", "b_search": "B_M01_SEARCH", "b_menu01": "B_MENU01", "b_fire01": "B_M02_FIRE01", "b_fire02": "B_M03_FIRE02", "b_cook20": "B_M20_COOKING", "b_cook22": "B_M22_COOKING"}  # title, dig minigame, pause menu
+BGM_SOUNDS = {"b_title": "B_TITLE", "b_search": "B_M01_SEARCH", "b_menu01": "B_MENU01", "b_fire01": "B_M02_FIRE01", "b_fire02": "B_M03_FIRE02", "b_cook20": "B_M20_COOKING", "b_cook22": "B_M22_COOKING", "b_carp": "B_M10_DAIKU01"}  # title, dig minigame, pause menu
 
 def audio():
     """lib_ENG.brsar: every sound is an RSEQ. UI clips are one note on one instrument, so the instrument's DSP-ADPCM
@@ -413,6 +416,7 @@ def main():
     print("item days / suitcase raft stages:", item_days(), raft_data())
     print("cutting board:", cook00_assets())
     print("grilling:", cook01_assets())
+    print("carpentry:", carp_assets())
     print("font glyphs:", font_assets())
     print("konami logo:", konami_logo())
     audio()
@@ -544,7 +548,7 @@ PAUSE_BUILD_TITLE = 1  # group 6 TPL index of DA_TITLE_DAIKU (building projects)
 PAUSE_FIRE_TITLE = 3   # group 6 TPL index of F_TITLE_FIRE ("Campfire")
 PAUSE_KEY_TITLE = 16   # group 6 TPL index of PT_TITLE_TREASU ("Key Items")
 PAUSE_COOK_TITLE = 0   # group 6 TPL index of CO_TITLE_COOKIN ("Cooking", CysPauseMakeCook)
-CONTEXT_ICONS = (0, 13, 19, 11, 17, 24, 26, 23, 32)  # A, grab hand (pick up), palm (shake), monkey (Hobo), figure (climb),
+CONTEXT_ICONS = (0, 13, 19, 11, 17, 24, 26, 23, 32, 33)  # A, grab hand (pick up), palm (shake), monkey (Hobo), figure (climb),
 #                 Zz (sleep: the bed), campfire (the fire), cooking pot (cooking, once built)
 HUD_BUTTON_GROUPS = (9, 10, 12)  # touch buttons: Items, Make Tools, Save
 PAUSE_TITLE_KEEP = {"P_TITLE_DODAI_1", "P_TITLE_DODAI_2", "P_TITLE_MENU", "P_WAKU01_OFF_01", "P_WAKU01_OFF_02"}
@@ -1084,7 +1088,8 @@ def stage_objects(a, e, lz, world):
 
 # Story chapter 0 step 0, mode 0 (FUN_801922b0): 7100-7105 on the ship, then Area00 whose event 0 plays 0000.
 # In-game story scenes (chapter 0 steps, FUN_8018cab4): 0004 camp spot, 0010 log falls, 0005 nightfall, 0006 campfire
-INGAME_SCENES = ["0004", "0010", "0005", "0006", "0007"]  # 0007: the suitcase on the beach (step 7)
+INGAME_SCENES = ["0004", "0010", "0005", "0006", "0007", "0008", "0009"]  # 0007: the suitcase on the beach (step 7),
+# 0008 / 0009: at the finished raft by night / by day
 # Eating after cooking (FUN_8018e4dc): scene "<area><n>C" with n = {5, 4, 3, 2, 1}[stars - 1] (r2-0x4bbc), +10 with
 # Lucy. Area 0 (the beach camp): 0001c "Mmm! This is great!" .. 0005c "Definitely leaves something to be desired."
 COOK_SCENES = ["0001c", "0002c", "0003c", "0004c", "0005c"]
@@ -1535,6 +1540,97 @@ def cook01_assets():
     with open(os.path.join(OUT, "ui", "tut_grill.txt"), "w", encoding="latin1") as f:
         f.write("1. Touch a piece of food|and swipe to turn it over.|2. Swipe it again when the|other side is done to take|it off the grill.\n")
     return len(SOZAI)
+
+CARP_JOBS = {9: 0, 6: 1}  # building job (table 0x802d6fa0, 16 B: s8 tool[5], s8 file[5], .., f32 seconds at 12) -> raft stage
+
+def carp_assets():
+    """Building minigame (CMiniGameCarpMix, minigame/MG_CarpMix.bin + MG_CarpMix/<tool>/<file>.bin), the suitcase raft's
+    two jobs: saw + tie, saw + pegs.
+    romfs:/mg/carp/: ground, shade, saw, hammer, peg .cskn + textures, saw_/hammer_ .canm; piece0 / 1, cut.canm and
+    groove00..09 (the saw's part file); beam0 / 1, shadow, rope0..7 (the knots once tied), pull (the rope being pulled) +
+    pull8..10.canm; plank; job.bin (LE f32 / s32, see carp.c)."""
+    import cae, dol
+    d = dol.Dol(os.path.join(ROOT, "original_assets", "extracted", "DATA", "sys", "main.dol"))
+    out = os.path.join(OUT, "mg", "carp"); os.makedirs(out, exist_ok=True)
+    g = read("minigame/MG_CarpMix.bin"); es = wiiarc.parse(g)
+    def part(t, f): return open(os.path.join(SRC, "minigame", "MG_CarpMix", "%02d" % t, "%02d.bin" % f), "rb").read()
+    def model(b, e, t, name, skip=()):
+        zmb.convert_skinned(b[e[1]:e[1] + e[2]], os.path.join(out, name + ".cskn"), skip=skip)
+        if t: tpl_to_t3x(b, t[1], os.path.join(out, name))
+    def nodes(b, e):
+        z = zmb.Zmb(b[e[1]:e[1] + e[2]]); W = z.world_matrices()
+        return [(z.node_name(n), [W[j][r][c] for r in range(3) for c in range(4)]) for j, n in enumerate(z.nodes)]
+    model(g, es[4], es[6], "ground"); model(g, es[5], es[7], "shade"); model(g, es[9], es[10], "saw")
+    model(g, es[25], es[26], "peg"); model(g, es[27], es[28], "hammer")
+    for k, n in ((11, "saw_in"), (12, "saw_out"), (13, "saw_cut"), (14, "saw_cutoff"), (29, "hammer_in"), (30, "hammer_out"),
+                 (31, "hammer_up"), (32, "hammer_down")):
+        zab.convert(g[es[k][1]:es[k][1] + es[k][2]], os.path.join(out, n + ".canm"))
+    jobs = {st: struct.unpack(">12bf", d.read(0x802d6fa0 + job * 16, 16)) for job, st in CARP_JOBS.items()}
+    assert [jobs[0][:3], jobs[1][:3]] == [(0, 1, -1), (0, 2, -1)] and jobs[0][5] == jobs[1][5]
+    job = bytearray()
+    for cam in (0, 1, 3):  # saw, bind, hammer (r2-0x51f0)
+        n = nodes(g, es[cam])
+        job += struct.pack("<6f", *n[1][1][3::4], *n[2][1][3::4])
+    job += struct.pack("<2f", jobs[0][12], jobs[1][12])
+    # saw: two pieces, the groove in 10 depths, where the blade starts and ends
+    b = part(0, jobs[0][5]); q = wiiarc.parse(b); p, x = wiiarc.parse(b, q[0][1]), wiiarc.parse(b, q[1][1])
+    model(b, p[0], p[2], "piece0"); model(b, p[1], p[3], "piece1")
+    zab.convert(b[p[4][1]:p[4][1] + p[4][2]], os.path.join(out, "cut.canm"))
+    n = nodes(b, x[0]); grooves = [nm for nm, _ in n if re.search(r"_x\d\d$", nm)]
+    assert len(grooves) == 10, grooves
+    for k, nm in enumerate(grooves):
+        model(b, x[0], x[1] if k == 0 else None, "groove%02d" % k, skip=tuple(o for o in grooves if o != nm))
+    m = dict(n)
+    for e in ("_s", "_e"):
+        job += struct.pack("<3f", *next(v for nm, v in m.items() if nm.endswith("_x" + e))[3::4])
+    # bind: two beams on the pattern's nodes, the knots (node k = where its rope is pulled, k + n = its mark)
+    b = part(1, jobs[0][6]); q = wiiarc.parse(b); so, ro = wiiarc.parse(b, q[0][1]), wiiarc.parse(b, q[1][1])
+    pat = wiiarc.parse(b, so[-1][1]); pn = nodes(b, pat[0]); beams = len(so) - 1
+    assert beams == 2
+    for k in range(beams):
+        be = wiiarc.parse(b, so[k][1]); model(b, be[0], be[1], "beam%d" % k)
+        job += struct.pack("<12f", *pn[k + 1][1])
+    model(b, pat[0], pat[1], "shadow")
+    rn = nodes(b, ro[0]); ropes = (len(rn) - 1) // 2; assert ropes == 8, ropes
+    seq = d.u32(0x802f5530 + 4 * d.read(0x802da834 + jobs[0][6] - 1, 1)[0])[0]
+    for k in range(ropes):
+        nm = rn[k + 1][0]
+        model(b, ro[0], ro[2] if k == 0 else None, "rope%d" % k, skip=tuple(o for o, _ in rn if o != nm and not o.endswith("_m")))
+        anim, way = d.read(seq + 2 * k, 2)
+        job += struct.pack("<12f3f2i", *rn[k + 1][1], *rn[k + 1 + ropes][1][3::4], anim, way)
+    rope = wiiarc.parse(g, es[16][1]); model(g, rope[0], rope[2], "pull")
+    for a in sorted({d.read(seq + 2 * k, 1)[0] for k in range(ropes)}):
+        e = rope[4 + a]; zab.convert(g[e[1]:e[1] + e[2]], os.path.join(out, "pull%d.canm" % a))
+    # pegs: a beam under three planks, one peg in each
+    b = part(2, jobs[1][6]); q = wiiarc.parse(b); pn = nodes(b, q[0]); planks = len(q) - 2; assert planks == 3
+    be = wiiarc.parse(b, q[1][1]); model(b, be[0], be[1], "under")
+    pl = wiiarc.parse(b, q[2][1]); model(b, pl[0], pl[1], "plank"); peg = nodes(b, pl[0])[2]; assert "nail" in peg[0]
+    job += struct.pack("<48f", *[v for k in range(4) for v in pn[k + 1][1]]) + struct.pack("<12f", *peg[1])
+    row = d.read(0x802da900 + jobs[1][6] - 1, 1)[0]
+    job += struct.pack("<2i", *d.read(0x802da8f4 + row * 2, 2))
+    open(os.path.join(out, "job.bin"), "wb").write(job)
+    # ui/carp.t3x: 0 title, 1-5 orders (lock on, cut, tie, pegs, insert), 6-8 arrow (shaft, head, ring end), 9 target ring,
+    # 10 G_F_FAILED
+    ims = []
+    def walk(b, o, depth=0):
+        if b[o:o + 4] == b"\x00\x20\xaf\x30": ims.extend(tpl.images(b, o)); return
+        for e in (wiiarc.parse(b, o) or []) if depth < 5 and b[o:o + 4] == b"WII\0" else []:
+            walk(b, e[1], depth + 1)
+    walk(read("minigame/Eng/MG_CarpMix_lang.bin"), 0)
+    assert len(ims) == 6
+    walk(g, es[17][1]); walk(g, es[15][1])
+    cm = read("minigame/eng/MG_common.bin"); walk(cm, wiiarc.parse(cm, wiiarc.parse(cm)[4][1])[3][1])
+    t3s = os.path.join(TMP, "carp.t3s")
+    with open(t3s, "w") as f:
+        f.write("--atlas -f rgba8888 -z auto --border edge\n")
+        for j, (w, h, fm, px) in enumerate(ims[:11]):
+            png = os.path.join(TMP, "carp_%02d.png" % j)
+            tpl.write_png(png, w, h, px)
+            f.write(os.path.basename(png) + "\n")
+    tex3ds(["-i", t3s], os.path.join(OUT, "ui", "carp.t3x"))
+    with open(os.path.join(OUT, "ui", "tut_carp.txt"), "w", encoding="latin1") as f:
+        f.write("1. Touch the ring and hold.|2. Saw: rub back and forth.|3. Tie: pull the way the|arrow points.|4. Pegs: strike downward.\n")
+    return len(job), len(ims)
 
 # The camp's story props (Stage/Area00.bin model entries, TPL 28 later), in the order of romfs:/stage/camp.bin
 CAMP_OBJECTS = [("basebed", 20), ("basecamp", 21), ("baserock", 22), ("basefire", 23), ("campfirelig", 37),

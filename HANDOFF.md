@@ -55,9 +55,10 @@ Confirmed by the user ✔, built but not confirmed ○.
 - Fire-starting minigame (CMiniGameHiokosi logic, the Wii's own 3D scene on the touch screen) ✔ look.
 - Sleep at the bed (to 06:00, Wii sleep rates, fire burns overnight, "too cold" if out) ✔.
 - Cooking + campfire tutorials on first visit ○.
-- Session 4b (2026-12-29): scene 0007 at EVBOX_106 once slept, suitcase on the beach (camp.c C_CASE / C_CASE2 / C_RAFT
-  by raft_stage), materials page (pause.c SCR_RAFT), item regrowth (items_new_day) ○. raft_stage never advances yet:
-  building needs MG_CarpMix. Debug: AUTOSTART_SUITCASE. Save flags bits 6 slept, 7 scene 0007, 8-9 raft stage.
+- **TESTING.md** is the user's checklist of everything not yet confirmed; add to it, remove what they confirm.
+- Session 4b (2026-12-29): scene 0007 at EVBOX_106 once slept, suitcase / raft (camp.c C_CASE / C_CASE2 / C_RAFT by
+  raft_stage), materials page (pause.c SCR_RAFT), building minigame (carp.c), scenes 0008 / 0009 at the finished raft,
+  item regrowth (items_new_day) ○. Debug: AUTOSTART_SUITCASE. Save flags bits 6 slept, 7 scene 0007, 8-9 raft stage.
 - Session 4 (2026-12-28): **Grilling minigame** (cook01.c, swipe = turn over, second swipe = take off; ends in
   cook00.c's result plate via cook_result_open) ✔ (user, 2026-12-28).
 - Session 3c (2026-12-01): result plate (dish model + name + stars), eat scene 0001c-0005c by stars and dish values
@@ -78,8 +79,8 @@ Confirmed by the user ✔, built but not confirmed ○.
   DEBUG_PERF (cpu/gpu ms), DEBUG_GUARD (aim-label overwrite check). Baseline: ~50.7 MB linear free, ~2.2 MB heap used.
 
 ## Open / next (priority)
-0. **Building minigame** MG_CarpMix (raft stages: data sets 9 and 6), then raft done -> scenes 0008 / 0009 -> paddling
-   minigame MG_IkadaLake -> next area. It also opens the camp projects (kitchen upgrades).
+0. **The sea crossing**: minigame 0x10 MG_IkadaLake after scene 0009, then the next area (param area 4). Needs a second
+   area converted (stage, items, objects), so it is a big step.
 1. **Cooking.** 3DS controls (user, 2026-12-01): Cutting Board = swipe across the food on the touch
    screen (replaces the Wiimote swing); Grilling = swipe on the items on the touch screen (replaces grab + twist).
    Cutting Board, Grilling, result plate and eat scene done (the last three need the user's test). Next: ingredient

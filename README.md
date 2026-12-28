@@ -97,6 +97,15 @@ romfs/         Converted data (generated, git-ignored)
 
 ## 📜 Update log
 
+### 2026-12-29 (session 4, building the raft)
+- **Building minigame:** with a stage's materials in the bag, press A at the suitcase to build it on the touch screen, in
+  80 seconds: saw the wood (rub), then tie eight knots the way their arrows point, or drive in three pegs (strike down).
+  Two stages finish the raft; each takes 40 minutes, and a failed try costs the materials, as on the Wii.
+- **Finished raft:** at night Aidan says it's too dangerous to leave; by day he sets off (scene 0009). The crossing
+  itself is not in yet.
+- **As on the Wii:** the suitcase lies on the beach from the start, and the island on the horizon only shows from the
+  "Land, ho!" scene.
+
 ### 2026-12-29 (session 4, the suitcase)
 - **Next story scene:** after the first night at camp, walk east along the beach and Aidan finds the suitcase (scene
   0007) and decides to build a raft.

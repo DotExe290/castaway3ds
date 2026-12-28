@@ -127,6 +127,17 @@ void survival_restore(const void *in) { memcpy(&clk, in, sizeof(clk)); memcpy(st
  * x the sleep weather factors 0x802c1ea0 (row 0: 1, 1, 1, 1). Returns the game ms slept. */
 #define SLEEP_UNTIL_MS 108000000u /* 24 h + 6 h */
 static const float sleep_rate[3] = { -3.0f, -3.0f, 5.0f };
+/* Time a minigame takes (FUN_8002b2d8, minutes from 0x802c3b3a): the clock goes on and the stats drain as they do awake. */
+void survival_pass(u32 minutes)
+{
+	for (u32 ms = 0; clk.running && ms < minutes * 60000u;) {
+		u32 before = survival_time_ms();
+		survival_tick();
+		u32 now = survival_time_ms();
+		ms += now >= before ? now - before : now + DAY_MS - before;
+	}
+}
+
 u32 survival_sleep(void)
 {
 	u32 now = survival_time_ms(), slept = SLEEP_UNTIL_MS - now;

@@ -217,8 +217,14 @@ bool pause_open_fire(void)
 int pause_fire_request(void) { int r = fire_req; fire_req = -1; return r; }
 /* The suitcase raft (building project 10; FUN_8017fdd4 / FUN_80179250): the project and what its next stage needs, in the
  * Make list's frame with the projects' own title (DA_TITLE_DAIKU). A builds when everything is in the bag.
- * shortcut: the building minigame (MG_CarpMix: saw, bind, join, hammer) is not ported yet, so A only says so. */
+ * (carp.c runs the job; the materials go when it ends, FUN_800a8650, also when it failed). */
 static int raft_need[2][4][2], raft_stage;
+static bool raft_req;
+bool pause_raft_request(void) { bool r = raft_req; raft_req = false; return r; }
+void raft_use_materials(int stage)
+{
+	for (int i = 0; i < 4; i++) for (int c = 0; c < raft_need[stage][i][0]; c++) inv_take(raft_need[stage][i][1]);
+}
 static char raft_name[32];
 bool pause_open_raft(int stage)
 {
@@ -362,7 +368,10 @@ static int input(u32 down)
 		}
 	} else if (scr == SCR_RAFT) {
 		if (down & KEY_B) { ui_sound(1); return PAUSE_CLOSED; }
-		if (down & KEY_A) { ui_sound(3); if (raft_ready()) ui_say_text("Building isn't in the port yet."); }
+		if (down & KEY_A) {
+			if (raft_ready()) { raft_req = true; ui_sound(0); return PAUSE_CLOSED; }
+			ui_sound(3);
+		}
 	} else if (scr == SCR_COOK_METHOD) { /* 2 x 2 buttons, then Return (PM_COM_RE) = 4 */
 		int b = cook_m;
 		if (dx && b < 4) b ^= 1;

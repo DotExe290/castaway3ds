@@ -141,7 +141,7 @@ void log_offset(float out[3]);
 void hud_aim_draw(const char *label, float hx, float hy); /* first person: hand cursor + pointing label at the view centre */ /* item hung on the tree A would shake, or -1 */
 void hud_context_draw(int icon, bool mash);
 void hud_shake_draw(float sway, float progress, int trunk); /* touch-screen tree-shaking minigame */ /* mash: the A presses in and out (keep pressing A) */ /* top screen: A + context icon (CTX_*) for what A does */
-enum { CTX_NONE, CTX_HAND, CTX_PALM, CTX_HOBO, CTX_CLIMB, CTX_SLEEP, CTX_FIRE, CTX_COOK, CTX_BUILD }; /* romfs:/ui/ctx.t3x (convert.py CONTEXT_ICONS) */
+enum { CTX_NONE, CTX_HAND, CTX_PALM, CTX_HOBO, CTX_CLIMB, CTX_SLEEP, CTX_FIRE, CTX_COOK, CTX_BUILD, CTX_RAFT }; /* romfs:/ui/ctx.t3x (convert.py CONTEXT_ICONS) */
 /* climb.c */
 typedef struct Anim Anim;
 enum { CLIMB_NONE, CLIMB_UP, CLIMB_DOWN };
@@ -218,7 +218,19 @@ bool cook01_active(void);
 void cook01_update(u32 down, u32 held);
 void cook01_draw3d(C3D_RenderTarget *target);
 void cook01_draw(void);
+void time_bar_draw(C2D_SpriteSheet s, float left); /* cook01.c: the Time bar, left 0..1 */
 void ui_start_grill(void);
+/* carp.c: building minigame (one stage of the suitcase raft) */
+enum { CARP_EV_NONE, CARP_EV_DONE, CARP_EV_FAIL };
+bool carp_start(int stage);
+bool carp_active(void);
+int carp_update(u32 held);
+void carp_draw3d(C3D_RenderTarget *target);
+void carp_draw(void);
+void ui_start_carp(void);
+bool pause_raft_request(void);        /* after pause_open_raft closed: build? */
+void raft_use_materials(int stage);
+void survival_pass(u32 minutes);      /* the clock and the stats go on this long */
 void ui_start_raft(void);
 bool pause_open_raft(int stage); /* building project: the suitcase raft's materials */
 void items_new_day(void);
@@ -315,7 +327,7 @@ void ui_sand_tint(u32 rgba);
 const C2D_ImageTint *ui_sand_tint_get(C2D_ImageTint *t);
 void ui_dialog_fit(const char *full);
 const char *ui_tree_tutorial(void); /* romfs:/ui/tut_tree.txt */ /* same banner, text centred */
-enum { MSG_BAG_FULL, MSG_CANT_EAT, MSG_EMPTY, MSG_TOO_COLD, MSG_GATHER, MSG_COUNT }; /* romfs:/ui/msgs.txt, TextLink section 1 */
+enum { MSG_BAG_FULL, MSG_CANT_EAT, MSG_EMPTY, MSG_TOO_COLD, MSG_GATHER, MSG_ALMOST, MSG_RAFT_DONE, MSG_NO_GOOD, MSG_COUNT }; /* romfs:/ui/msgs.txt, TextLink section 1 */
 void ui_say(int msg);
 void ui_say_text(const char *t);
 int ui_start_count(void);          /* romfs:/ui/start.txt: got-bag, got-lighter, first tutorials */

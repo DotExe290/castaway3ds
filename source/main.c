@@ -325,6 +325,16 @@ static void game_update(u32 down, u32 held)
 	zr_held = held & KEY_ZR;
 	int ev;
 	/* A: climbing first (on the wall, or at a scalable wall / ledge with nothing to pick up), else items */
+	if (carp_active()) { /* touch-screen building: the island waits */
+		int ev = carp_update(held);
+		if (ev != CARP_EV_NONE) { /* FUN_8002b2d8 */
+			raft_use_materials(raft_stage);
+			survival_pass(40);
+			if (ev == CARP_EV_DONE) raft_stage++; /* FUN_80035634 */
+			ui_say(ev == CARP_EV_FAIL ? MSG_NO_GOOD : raft_stage == 2 ? MSG_RAFT_DONE : MSG_ALMOST);
+		}
+		return;
+	}
 	if (cook01_active()) { cook01_update(down, held); return; } /* touch-screen Grilling: ends in cook00's result plate */
 	if (cook00_active()) { /* touch-screen Cutting Board / the result plate: the island waits */
 		if (cook00_update(down, held) == COOK_EV_DONE) {
@@ -387,6 +397,11 @@ static void game_update(u32 down, u32 held)
 	}
 	if (pu.phase == PU_OFF && a_press && scene7_done && raft_stage < 2 && camp_near_raft(pc.x, pc.z, FIRE_REACH)) { /* the suitcase: what the raft needs */
 		paused = pause_open_raft(raft_stage); dbg_phase = "raft materials";
+		return;
+	}
+	if (pu.phase == PU_OFF && a_press && raft_stage == 2 && camp_near_raft(pc.x, pc.z, FIRE_REACH)) {
+		u32 h = survival_time_ms() / 3600000u % 24; /* FUN_8018cab4: by night 0008 "too dangerous", by day 0009 "We're off!" */
+		want_scene = h < 6 || h > 17 ? 8 : 9;
 		return;
 	}
 	if (pu.phase == PU_OFF && a_press && log_is_down() && near_kitchen_at(pc.x, pc.y, pc.z)) { /* the kitchen rock (EVBOX_002) */
@@ -776,6 +791,7 @@ overlay:
 			else if (log_is_down() && in_evbox(0, pc.x, pc.y, pc.z)) hud_context_draw(CTX_SLEEP, false); /* the bed: the Wii's Zz action icon */
 			else if (log_is_down() && near_fire_at(pc.x, pc.y, pc.z)) hud_context_draw(CTX_FIRE, false); /* the campfire icon */
 			else if (scene7_done && raft_stage < 2 && camp_near_raft(pc.x, pc.z, FIRE_REACH)) hud_context_draw(CTX_BUILD, false); /* the suitcase: the mallet */
+			else if (raft_stage == 2 && camp_near_raft(pc.x, pc.z, FIRE_REACH)) hud_context_draw(CTX_RAFT, false);
 			else if (log_is_down() && near_kitchen_at(pc.x, pc.y, pc.z)) hud_context_draw(CTX_COOK, false); /* the kitchen rock: cooking pot */
 			else hud_context_draw(on_wall ? CTX_CLIMB : ia == ITEM_ACT_PICK ? CTX_HAND : ia == ITEM_ACT_SHAKE ? CTX_PALM : ca != CLIMB_NONE ? CTX_CLIMB : CTX_NONE, on_wall);
 		}
@@ -793,16 +809,18 @@ overlay:
 	if (start_fade > 0.0f) C2D_DrawRectSolid(0, 0, 0.99f, 400, 240, C2D_Color32(0, 0, 0, (u8)(255 * start_fade)));
 	C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
 	if (fire_active()) { fire_draw3d(bottom); C2D_Prepare(); }
+	if (carp_active()) { carp_draw3d(bottom); C2D_Prepare(); }
 	if (cook01_active()) { cook01_draw3d(bottom); C2D_Prepare(); }
 	if (cook00_active()) { cook00_draw3d(bottom); C2D_Prepare(); }
 	C2D_SceneBegin(bottom);
 	if (fire_active()) fire_draw();
+	else if (carp_active()) carp_draw();
 	else if (cook01_active()) cook01_draw();
 	else if (cook00_active()) cook00_draw();
 	else if (dig_active()) dig_draw();
 	else if (sh.on) hud_shake_draw(sh.sway, (float)sh.shakes / SHAKES_NEEDED, sh.kind == KIND_TWIGS);
 	else hud_draw(pc.x, pc.z, fp ? fp_yaw : pc.yaw, NULL); /* NULL: Lucy has not joined (later story) */
-	if (!sh.on && !dig_active() && !fire_active() && !cook00_active() && !cook01_active()) {
+	if (!sh.on && !dig_active() && !fire_active() && !cook00_active() && !cook01_active() && !carp_active()) {
 		hud_buttons(menu_pressed);
 	}
 	ui_say_draw(false);
@@ -995,7 +1013,7 @@ static bool scene_finish(void) /* true = back to play */
 	if (was == 5 && scene_load("0006")) { scene_ingame = 6; return false; }
 	/* play resumes where the scene leaves Aidan (kind 0) and Hobo (kind 2), on the ground under them */
 	float p[3], yaw;
-	if (scene_actor_pos(0, p, &yaw)) {
+	if (was != 9 && scene_actor_pos(0, p, &yaw)) { /* 0009 ends out at sea: he stays by the raft */
 		float gy;
 		pc.x = p[0]; pc.z = p[2]; pc.yaw = yaw;
 		pc.y = ground_height(p[0], p[2], p[1] + 20.0f, &gy) ? gy : p[1];
@@ -1012,6 +1030,7 @@ static bool scene_finish(void) /* true = back to play */
 	if (was == 1) { ui_start_tree(); sh.taught = true; }
 	else if (was == 2) ui_start_zl();
 	else if (was == 7) { scene7_done = true; ui_start_raft(); ui_say(MSG_GATHER); } /* project 10 opens (FUN_801041a4) */
+	else if (was == 9) ui_say_text("The sea crossing isn't in the port yet."); /* minigame 0x10 MG_IkadaLake, then the next area */
 	else if (was == 6) { camp_lit = true; ui_start_sleep(); } /* Aidan lit it with the lighter in 0006 */
 	scene_ingame = 0;
 	return true;
@@ -1210,7 +1229,7 @@ int main(void)
 	  for (unsigned i = 0; i < sizeof(give) / sizeof(give[0]); i++) inv_add(give[i]); }
 	for (int i = 0; i < STAT_COUNT; i++) survival_add(i, -50.0f); /* room to see the dish fill them */
 #endif
-#ifdef AUTOSTART_SUITCASE /* debug: day 2 on the beach just outside EVBOX_106 (scene 0007), one Driftwood in the bag */
+#ifdef AUTOSTART_SUITCASE /* debug: day 2 on the beach just outside EVBOX_106 (scene 0007), the raft's materials in the bag */
 	ui_start_reset(ui_start_count());
 	scene1_done = scene2_done = scene4_done = cook_taught = campfire_taught = true;
 	log_set_down(true);
@@ -1220,7 +1239,8 @@ int main(void)
 	ground_height(pc.x, pc.z, 80.0f, &pc.y);
 	cam_yaw = pc.yaw + TWO_PI / 2;
 	hobo_start(pc.x, pc.y, pc.z, pc.yaw);
-	inv_add(66);
+	{ static const int give[] = { 66, 66, 69, 73, 73, 73, 73 }; /* both raft stages' materials */
+	  for (unsigned i = 0; i < sizeof(give) / sizeof(give[0]); i++) inv_add(give[i]); }
 #endif
 #ifdef AUTOSTART_EV4 /* debug: skip the start, stand in story box EVBOX_103 (scene 0004 fires) */
 	ui_start_reset(ui_start_count());
@@ -1320,7 +1340,7 @@ int main(void)
 		} else if (xf_to > 0) { /* fading out of play into an in-game scene */
 			xfade += 1.0f / (30.0f * XFADE_SECONDS);
 			if (xfade >= 1.0f) {
-				static const char *const id[] = { "", "0001", "0002", "", "0004", "0005", "0006", "0007", "", "", "0010" };
+				static const char *const id[] = { "", "0001", "0002", "", "0004", "0005", "0006", "0007", "0008", "0009", "0010" };
 				xfade = 1.0f;
 				if (xf_to == XF_SLEEP) { /* FUN_8002baf0: the night passes, the fire burns its fuel, a new day (weather roll) */
 					u32 slept = survival_sleep(); dbg_phase = "sleep";
@@ -1341,6 +1361,7 @@ int main(void)
 				int r = pause_update(down);
 				if (r) paused = false;
 				if (r) { int t = pause_fire_request(); if (t >= 0) { fire_start(t); dbg_phase = "fire minigame"; } dbg_phase = t >= 0 ? dbg_phase : "menu closed"; } /* Kindling chose a Fire Starter */
+				if (r && pause_raft_request() && carp_start(raft_stage)) { ui_start_carp(); dbg_phase = "carpentry"; }
 				if (r) { /* Cook: Cutting Board (Cook00); the other methods' minigames are not ported yet */
 					int m, dish = pause_cook_request(cook_k, &cook_n, &m);
 					if (dish >= 0 && m == 0 && cook00_start(cook_k, cook_n, dish)) { cooking_dish = dish; ui_start_cut(); dbg_phase = "cutting board"; }
@@ -1398,7 +1419,7 @@ int main(void)
 
 		if (!xf_to && xfade > 0.0f) xfade -= 1.0f / (30.0f * XFADE_SECONDS);
 		for (; item_day < survival_day(); item_day++) items_new_day();
-		camp_set(scene4_done, log_is_down(), camp_lit, scene_ingame == 7 ? -1 : raft_stage); /* scene 0007 brings its own suitcase */ /* the camp pieces by story step (camp.c) */
+		camp_set(scene4_done, log_is_down(), camp_lit, scene_ingame == 7 || scene_ingame == 9 ? -1 : raft_stage); /* these scenes bring their own */ /* the camp pieces by story step (camp.c) */
 		audio_update();
 		C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 		if (st == ST_TITLE) {

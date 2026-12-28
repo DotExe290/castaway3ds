@@ -93,6 +93,16 @@ rock, "Lucky I had this lighter!") -> camp gameplay at night in rain -> sleep tu
   incl. the kitchen levels (FUN_8002b2d8). Building runs minigame 9 = MG_CarpMix (saw / bind / insert / hammer
   parts CMinigameCarpMix00-03, data MG_CarpMix/%02d/%02d.bin); after it lines 0xa3 / 0xa4 (one stage left) / 0xa5
   (failed). Minigame ids: pointer table 0x802f04b8 + 4 * id (0 = MG_Search, 9 = MG_CarpMix, 0x13 = MG_Cook00).
+- MG_CarpMix ported for the suitcase raft (source/carp.c, header has the addresses). Job table 0x802d6fa0 (16 B per data
+  set: s8 tool[5], s8 file[5], f32 seconds at 12); tools 0 saw, 1 tie, 2 pegs, 3 insert (hozo joints, not needed yet);
+  files MG_CarpMix/<tool>/<file>.bin; tie patterns 0x802f5530[0x802da834[file - 1]] = {rope anim, way} pairs; peg hits
+  0x802da8f4[0x802da900[file - 1] * 2]; cameras 0, 1, 3, 2 for tools 0-3 (r2-0x51f0). Minutes a minigame takes: u16
+  0x802c3b3a + id * 0x18 (carpentry 40, digging 20, cooking 0). Sound ids there are 3 past the brsar order
+  (0x138 = G10_NOKO_UP).
+- Object states (per placed object, +0x24 table): 0 normal, -1 / 7 hidden, 9 shown but no action (FUN_8007a9d0). A new
+  game's setup is FUN_8007dc20: area 0 hides groups 0x19, 0x1b (raft) and 0xd (the horizon island), suitcase 0x18 = 9.
+  Area 0 object groups by index: 9 bed, 10 pit, 11 rock, 12 fire, 13 island, 15 the log, 24 suitcase, 25 raft, 27 half raft.
+- In-game scene keys are in stage units / 10.
 - Item regrowth: event record +0x10 days to first appearance, +0x12 days to return after taking (0 = never), +0x14 /
   +0x15 season / weather conditions (0 = always); daily FUN_800c42f4 -> FUN_800c743c.
 - Fires: manager gamedata +0x9c0c, fuel per fire (7 slots, slot by fire id FUN_800ca610: area 0 -> 0) in game ms at

@@ -341,20 +341,25 @@ static void img_c(C2D_SpriteSheet s, int i, float x, float y, float k)
 	C2D_DrawImageAt(im, x - im.subtex->width * k / 2, y - im.subtex->height * k / 2, 0.5f, NULL, k, k);
 }
 
-void cook01_draw(void)
+/* The minigames' Time bar (sheet ui/cook01): the frame, then the time left as its three colour pieces end to end */
+void time_bar_draw(C2D_SpriteSheet s, float left)
 {
-	if (g.st == G_OFF) return;
-	/* Time: the frame, then the time left as its three colour pieces end to end */
 	const float bx = 149, by = 20, bw = 58, bh = 4;
-	img_c(art, I_TIME, 160, 22, 0.3775f);
-	float w = bw * clamp01(g.left / limit[g.nf - 1]);
+	img_c(s, I_TIME, 160, 22, 0.3775f);
+	float w = bw * clamp01(left);
 	for (int k = 0; k < 3; k++) {
 		float len = w - k * bw / 3;
 		if (len <= 0) break;
 		if (len > bw / 3) len = bw / 3;
-		C2D_Image im = C2D_SpriteSheetGetImage(art, I_FILL + k);
+		C2D_Image im = C2D_SpriteSheetGetImage(s, I_FILL + k);
 		C2D_DrawImageAt(im, bx + k * bw / 3, by, 0.51f, NULL, len / im.subtex->width, bh / im.subtex->height);
 	}
+}
+
+void cook01_draw(void)
+{
+	if (g.st == G_OFF) return;
+	time_bar_draw(art, g.left / limit[g.nf - 1]);
 	if (g.st == G_GRILL) { /* "!" over a side about to burn */
 		C3D_FVec e, f, r, u;
 		view_basis(&e, &f, &r, &u);
