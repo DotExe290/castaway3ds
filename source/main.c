@@ -385,7 +385,7 @@ static void game_update(u32 down, u32 held)
 		else { paused = pause_open_fire(); dbg_phase = "kindling menu"; }
 		return;
 	}
-	if (pu.phase == PU_OFF && a_press && raft_stage < 2 && camp_near_raft(pc.x, pc.z, FIRE_REACH)) { /* the suitcase: what the raft needs */
+	if (pu.phase == PU_OFF && a_press && scene7_done && raft_stage < 2 && camp_near_raft(pc.x, pc.z, FIRE_REACH)) { /* the suitcase: what the raft needs */
 		paused = pause_open_raft(raft_stage); dbg_phase = "raft materials";
 		return;
 	}
@@ -775,7 +775,7 @@ overlay:
 			else if (pu.phase || near_log()) hud_context_draw(CTX_HAND, pu.phase == PU_WAIT || pu.phase == PU_PUSH); /* push the log: keep pressing A */
 			else if (log_is_down() && in_evbox(0, pc.x, pc.y, pc.z)) hud_context_draw(CTX_SLEEP, false); /* the bed: the Wii's Zz action icon */
 			else if (log_is_down() && near_fire_at(pc.x, pc.y, pc.z)) hud_context_draw(CTX_FIRE, false); /* the campfire icon */
-			else if (raft_stage < 2 && camp_near_raft(pc.x, pc.z, FIRE_REACH)) hud_context_draw(CTX_BUILD, false); /* the suitcase: the mallet */
+			else if (scene7_done && raft_stage < 2 && camp_near_raft(pc.x, pc.z, FIRE_REACH)) hud_context_draw(CTX_BUILD, false); /* the suitcase: the mallet */
 			else if (log_is_down() && near_kitchen_at(pc.x, pc.y, pc.z)) hud_context_draw(CTX_COOK, false); /* the kitchen rock: cooking pot */
 			else hud_context_draw(on_wall ? CTX_CLIMB : ia == ITEM_ACT_PICK ? CTX_HAND : ia == ITEM_ACT_SHAKE ? CTX_PALM : ca != CLIMB_NONE ? CTX_CLIMB : CTX_NONE, on_wall);
 		}
@@ -1361,7 +1361,8 @@ int main(void)
 				/* chapter 0 steps (FUN_8018cab4): 1 = scene 0001 in EVBOX 104 (around the start), 4 = 0004 in EVBOX 103 */
 				if (!scene1_done && !ui_start_reading() && in_evbox(104, pc.x, pc.y, pc.z)) { scene1_done = true; want_scene = 1; }
 				if (!scene4_done && !ui_start_reading() && in_evbox(103, pc.x, pc.y, pc.z)) { scene4_done = true; want_scene = 4; }
-				if (!scene7_done && slept && !ui_start_reading() && in_evbox(106, pc.x, pc.y, pc.z)) want_scene = 7;
+				if (!scene7_done && slept && !ui_start_reading() &&
+				    (in_evbox(106, pc.x, pc.y, pc.z) || camp_near_raft(pc.x, pc.z, FIRE_REACH))) want_scene = 7; /* its hull fills most of the box */
 				/* camp tutorials the first time Aidan reaches the kitchen area / the campfire (reference video 26:20) */
 				if (log_is_down() && !ui_start_reading() && !paused) {
 					if (!cook_taught && near_kitchen_at(pc.x, pc.y, pc.z)) { cook_taught = true; ui_start_cook(); }
@@ -1397,7 +1398,7 @@ int main(void)
 
 		if (!xf_to && xfade > 0.0f) xfade -= 1.0f / (30.0f * XFADE_SECONDS);
 		for (; item_day < survival_day(); item_day++) items_new_day();
-		camp_set(scene4_done, log_is_down(), camp_lit, scene7_done ? raft_stage : -1); /* the camp pieces by story step (camp.c) */
+		camp_set(scene4_done, log_is_down(), camp_lit, scene_ingame == 7 ? -1 : raft_stage); /* scene 0007 brings its own suitcase */ /* the camp pieces by story step (camp.c) */
 		audio_update();
 		C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 		if (st == ST_TITLE) {

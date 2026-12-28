@@ -11,10 +11,11 @@
  * vertex colour, alpha 0..76 fading outward) is added onto the scene without writing depth.
  * shortcut: which object indices group 0xd / +0x210 hold is read off the video and the models, not the object table;
  * the light's GX blend mode is not traced (additive is used).
- * Step 7 (scene 0007) opens building project 10, the suitcase raft: object group 0x18 (the suitcase), then 0x1b (one
- * stage built, suitcase02), then 0x19 (done, suitcaseraft), all on the same spot by EVBOX_106.
+ * The suitcase raft's place by EVBOX_106: object group 0x18 (the suitcase), 0x1b (one stage built, suitcase02), 0x19
+ * (done, suitcaseraft). The area setup FUN_8007dc20 hides 0x19 / 0x1b and gives the suitcase state 9: there from the
+ * start, solid, but FUN_8007a9d0 finds no action on it until scene 0007 opens the project (state 0).
  * Also the island on the horizon (model 24 OBJ_M_iland / ilanddown, a flat card at the OBJSET_iland_01 marker far out
- * to sea, seen in scene 0004's "Land, ho!"), which the stage always draws. */
+ * to sea): group 0xd, hidden by FUN_8007dc20 until step 4, scene 0004's "Land, ho!". */
 #include "common.h"
 #include <math.h>
 #include <stdio.h>
@@ -45,13 +46,13 @@ bool camp_load(void)
 }
 
 /* Each frame from the story state: rock after scene 0004, pit and bed once the log is down, flames while lit. */
-void camp_set(bool rock, bool camp, bool lit, int raft) /* raft: stages built, -1 = no suitcase yet */
+void camp_set(bool rock, bool camp, bool lit, int raft) /* raft: stages built, -1 = hidden */
 {
 	for (int i = 0; i < 3; i++) shown[C_CASE + i] = raft == i;
 	shown[C_ROCK] = rock;
 	shown[C_PIT] = shown[C_BED] = camp;
 	shown[C_FIRE] = shown[C_LIGHT] = lit;
-	shown[C_ISLAND] = true; /* OBJSET_iland_01: the island on the horizon, a stage object always placed */
+	shown[C_ISLAND] = rock; /* both from step 4 */
 }
 
 /* True when (x, z) is up against the fire pit from any side: its hull (fire, else the pit) plus reach. The Wii event
