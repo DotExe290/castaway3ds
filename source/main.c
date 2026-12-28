@@ -1183,6 +1183,19 @@ int main(void)
 	camp_lit = false; camp_fuel = 0;
 	cook_taught = campfire_taught = true;
 #endif
+#ifdef AUTOSTART_COOK /* debug: at the kitchen rock, fire lit with 24 h of fuel, food and seasoning in the bag */
+	ui_start_reset(ui_start_count());
+	scene1_done = scene2_done = scene4_done = cook_taught = campfire_taught = true;
+	log_set_down(true);
+	camp_lit = true; camp_fuel = 24 * 3600000u;
+	pc.x = 1432.0f; pc.z = -235.0f; pc.yaw = atan2f(1431.1f - pc.x, -218.6f - pc.z); /* the rock's side away from the fire */
+	ground_height(pc.x, pc.z, 40.0f, &pc.y);
+	cam_yaw = pc.yaw + TWO_PI / 2;
+	hobo_start(pc.x, pc.y, pc.z, pc.yaw);
+	{ static const int give[] = { 284, 284, 284, 284, 285, 285, 300, 139, 139, 155, 150, 131, 128, 156 }; /* clams, salmon, seaweed, salt, fruit, vegetables, seeds */
+	  for (unsigned i = 0; i < sizeof(give) / sizeof(give[0]); i++) inv_add(give[i]); }
+	for (int i = 0; i < STAT_COUNT; i++) survival_add(i, -50.0f); /* room to see the dish fill them */
+#endif
 #ifdef AUTOSTART_EV4 /* debug: skip the start, stand in story box EVBOX_103 (scene 0004 fires) */
 	ui_start_reset(ui_start_count());
 	scene1_done = scene2_done = true;

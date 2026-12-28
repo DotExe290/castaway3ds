@@ -35,7 +35,7 @@ Last updated 2026-12-28.
 - Azahar capture: scratchpad `seq.ps1` (launches 3dsx, PrintWindow captures) – ask first.
 - Debug flags (main.c): AUTOSTART_GAME (skip title; required with the others), AUTOSTART_LOG (+_AUTO: auto-push the
   log → 0010/0005/0006), AUTOSTART_CAMP (+AUTOSTART_FIRE_AUTO: camp, Kindling, minigame, sleep), AUTOSTART_EV4
-  (scene 0004 box), AUTOSTART_FIRE=0/1 (minigame), AUTOSTART_RAIN, AUTOSTART_PAUSE=N, AUTOSTART_DIG(_AUTO),
+  (scene 0004 box), AUTOSTART_FIRE=0/1 (minigame), AUTOSTART_COOK (kitchen rock, lit fire, food in the bag), AUTOSTART_RAIN, AUTOSTART_PAUSE=N, AUTOSTART_DIG(_AUTO),
   MAKE_CAMP_SAVE (writes slot 1 at the camp). In-game: SELECT skips in-game cutscenes (debug, for now).
 
 ## What's built (state)
